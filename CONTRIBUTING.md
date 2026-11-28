@@ -1,0 +1,3 @@
+# Contributing
+Clone repository; checkout develop when available; branch feature/<short-task>. Keep changes scoped to assigned issue. Commit with descriptive messages; open PR into develop. Independent review before integration; main is release baseline. No forced updates. Do not use shared branches as workspaces.
+Code conventions: meaningful names, validated types, simple Java domain code, no business logic duplicated in UI. Document decision changes. Test before PR; record exact commands and unexecuted tests. Do not add credentials or restricted data. New dependencies/assets require purpose and license. No CI workflow until build commands and policy are agreed.

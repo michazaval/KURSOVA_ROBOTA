@@ -1,0 +1,35 @@
+# Java / IDE
+target/
+.gradle/
+build/
+*.class
+.idea/
+*.iml
+.vscode/
+# JS / Electron
+node_modules/
+dist/
+out/
+coverage/
+*.log
+# Runtime / private data
+.env
+.env.*
+!.env.example
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+*.gguf
+*.safetensors
+*.onnx
+*.exe
+*.msi
+*.pfx
+*.pem
+*.key
+runtime/
+.local/
+.DS_Store
+Thumbs.db
