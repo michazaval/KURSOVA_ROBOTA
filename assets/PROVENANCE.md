@@ -28,7 +28,7 @@
 | `forge-fans-chassis` | Корпусні вентилятори (3×120 мм фронт + 1×120 мм тил) | Оригінальна процедурна геометрія | FORGE Team (Antigravity) | MIT | ~4 800 tris | Орієнтовна 3D-геометрія |
 | `forge-airflow-edu` | Освітні напрямні повітряного потоку (toggle) | Оригінальна процедурна геометрія (`TubeGeometry`) | FORGE Team (Antigravity) | MIT | ~1 400 tris | Ілюстративна схема (не CFD) |
 
-**Фактичний виміряний бюджет повного кадру (включно з 2048×2048 shadow pass, `ExtrudeGeometry` фасками та 4× MSAA + Bloom):** `609–964` draw calls, `76 178–117 548` трикутників у кадрі на `RTX 2070` при **144 FPS (`6.9 ms`)**; 0 зовнішніх завантажень текстур у runtime (повна працездатність OFFLINE). У M5 заплановано інстансинг дрібних ребер радіаторів (`InstancedMesh`) для зниження draw calls без втрати Ultra-деталізації.
+**Фактичний виміряний бюджет повного кадру (включно з 2048×2048 shadow pass, `ExtrudeGeometry` фасками, `InstancedMesh` оптимізацією та 4× MSAA + Bloom):** `559` draw calls (Hero, −42% від початкових 964), `117 548` трикутників у кадрі на `RTX 2070` при **144 FPS (`6.9 ms`, `p95 7.0 ms`)**; 0 зовнішніх завантажень текстур або шрифтів у runtime (100% автономність OFFLINE).
 
 ## 2. Іконки та шрифти
 
@@ -36,7 +36,7 @@
 |---|---|---|---|
 | `lucide-react` | https://lucide.dev | ISC License | Збирається локально у bundle |
 | Custom FORGE Geometric SVG Icons | Оригінальні SVG у `desktop/src/components/Icons.tsx` | MIT | Вбудовані у код |
-| Inter, Space Grotesk, JetBrains Mono | Google Fonts CDN (опціональне завантаження) + локальний системний fallback stack | SIL Open Font License 1.1 | У режимі OFFLINE без затримок використовується системний стек (`-apple-system`, `Segoe UI`, `Cascadia Mono`, `Consolas`) |
+| Inter, Space Grotesk, JetBrains Mono (`@fontsource/*`) | Локальні npm-пакети Fontsource (WOFF2 у bundle) | SIL Open Font License 1.1 | 100% локальне завантаження OFFLINE без зовнішніх мережевих запитів |
 
 ## 3. План розширення (P1 / M5)
 За потреби підключення зовнішніх `.glb` моделей (наприклад, деталізовані корпуси або кастомні радіатори) допускаються лише ресурси з ліцензією **CC0** або **CC-BY 4.0** (із записом атрибуції у цьому файлі), стиснені через Draco/Meshopt, без платних бібліотек і без торговельних марок третіх сторін без дозволу.

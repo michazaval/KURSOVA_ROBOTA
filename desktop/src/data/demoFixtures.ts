@@ -5,6 +5,7 @@ import type {
   DiagnosticIssueDto,
   GlossaryEntry,
   PCBuildDto,
+  RuleSeverity,
 } from '../types/domain';
 import { CATEGORY_ORDER } from '../types/domain';
 
@@ -81,7 +82,8 @@ export const DEMO_CATALOG: ComponentDto[] = [
     name: 'AMD Ryzen 9 9900X',
     brand: 'AMD',
     tierUk: 'Робоча станція · Zen 5 AM5',
-    summaryUk: '12 ядер / 24 потоки, до 5.6 ГГц; потребує підтвердженої версії BIOS на платах 600-ї серії.',
+    summaryUk:
+      '12 ядер / 24 потоки, до 5.6 ГГц; потребує підтвердженої версії BIOS на платах 600-ї серії.',
     model3d: 'cpu-am5',
     specs: {
       socket: 'AM5',
@@ -260,7 +262,8 @@ export const DEMO_CATALOG: ComponentDto[] = [
     name: 'MSI GeForce RTX 4090 SUPRIM X 24GB',
     brand: 'MSI',
     tierUk: 'Флагман 4K / AI · 336 мм',
-    summaryUk: '24 ГБ GDDR6X, 3.5 слота, довжина 336 мм, 450 Вт TDP; потребує просторого корпусу та БЖ 850+ Вт.',
+    summaryUk:
+      '24 ГБ GDDR6X, 3.5 слота, довжина 336 мм, 450 Вт TDP; потребує просторого корпусу та БЖ 850+ Вт.',
     model3d: 'gpu-tri-336',
     specs: {
       vramGb: 24,
@@ -336,7 +339,8 @@ export const DEMO_CATALOG: ComponentDto[] = [
     name: 'Kingston FURY Renegade 32GB (2×16GB) DDR4-3600',
     brand: 'Kingston',
     tierUk: 'Попереднє покоління · DDR4',
-    summaryUk: '2×16 ГБ DDR4-3600 CL16 (несумісна з DDR5-платами — корисно для перевірки правил).',
+    summaryUk:
+      '2×16 ГБ DDR4-3600 CL16 (несумісна з DDR5-платами — корисно для перевірки правил).',
     model3d: 'ram-2x',
     specs: {
       memoryType: 'DDR4',
@@ -505,12 +509,13 @@ export const DEMO_CATALOG: ComponentDto[] = [
     name: 'Fractal Design North Charcoal TG',
     brand: 'Fractal Design',
     tierUk: 'Архітектурний Mid-Tower · ATX',
-    summaryUk: 'Продувний фасад із рейками, загартоване скло, GPU до 355 мм, кулер до 170 мм.',
+    summaryUk: 'Продувний фасад із рейками, загартоване скло, GPU до 355 мм, кулер до 170 мм, AIO 360 мм.',
     model3d: 'case-mesh-atx',
     specs: {
       formFactor: 'ATX',
       maxGpuLengthMm: 355,
       maxCoolerHeightMm: 170,
+      maxRadiatorMm: 360,
     },
     offer: {
       priceUah: 6890,
@@ -528,12 +533,13 @@ export const DEMO_CATALOG: ComponentDto[] = [
     name: 'Lian Li O11 Vision Panoramic',
     brand: 'Lian Li',
     tierUk: 'Панорамна вітрина · Dual Glass',
-    summaryUk: 'Подвійне безрамкове скло, простір під GPU до 410 мм та 360 мм радіатор.',
+    summaryUk: 'Подвійне безрамкове скло, простір під GPU до 410 мм, кулер до 174 мм та 360 мм радіатор.',
     model3d: 'case-panoramic',
     specs: {
       formFactor: 'ATX',
       maxGpuLengthMm: 410,
       maxCoolerHeightMm: 174,
+      maxRadiatorMm: 360,
     },
     offer: {
       priceUah: 7690,
@@ -551,12 +557,13 @@ export const DEMO_CATALOG: ComponentDto[] = [
     name: 'NZXT H5 Compact Studio',
     brand: 'NZXT',
     tierUk: 'Компактний ATX · Ліміт GPU 315 мм',
-    summaryUk: 'Стриманий компактний ATX; максимальна довжина GPU 315 мм, висота кулера 165 мм.',
+    summaryUk: 'Стриманий компактний ATX; ліміт GPU 315 мм, кулер до 165 мм, радіатор до 240 мм.',
     model3d: 'case-compact-atx',
     specs: {
       formFactor: 'ATX',
       maxGpuLengthMm: 315,
       maxCoolerHeightMm: 165,
+      maxRadiatorMm: 240,
     },
     offer: {
       priceUah: 4290,
@@ -658,6 +665,23 @@ export const DEFAULT_DEMO_BUILD: PCBuildDto = {
   },
 };
 
+export function getComponentById(
+  catalog: ComponentDto[],
+  id: string | null | undefined,
+): ComponentDto | null {
+  if (!id) return null;
+  return catalog.find((item) => item.id === id) ?? null;
+}
+
+export function computeSlotsTotalUah(slots: BuildSlots, catalog: ComponentDto[]): number {
+  let total = 0;
+  for (const cat of CATEGORY_ORDER) {
+    const comp = getComponentById(catalog, slots[cat]);
+    if (comp?.offer.priceUah) total += comp.offer.priceUah;
+  }
+  return total;
+}
+
 export interface BeginnerPreset {
   id: string;
   titleUk: string;
@@ -667,15 +691,31 @@ export interface BeginnerPreset {
   slots: BuildSlots;
 }
 
+function makePreset(
+  id: string,
+  titleUk: string,
+  subtitleUk: string,
+  explanationUk: string,
+  slots: BuildSlots,
+): BeginnerPreset {
+  const sum = computeSlotsTotalUah(slots, DEMO_CATALOG);
+  return {
+    id,
+    titleUk,
+    subtitleUk,
+    budgetRangeUk: `${formatUah(sum)} (DEMO)`,
+    explanationUk,
+    slots,
+  };
+}
+
 export const BEGINNER_PRESETS: BeginnerPreset[] = [
-  {
-    id: 'preset-balanced-1440p',
-    titleUk: 'Оптимальний 1440p + Навчання',
-    subtitleUk: 'Тиха збалансована платформа AM5 без зайвих витрат',
-    budgetRangeUk: '~68 000 ₴ (демо-орієнтир)',
-    explanationUk:
-      'Ryzen 5 7600X + RTX 4070 SUPER забезпечують високий FPS у 1440p та запас на апгрейд платформи AM5. Баштовий кулер NH-D15 працює тихо й не потребує обслуговування.',
-    slots: {
+  makePreset(
+    'preset-balanced-1440p',
+    'Оптимальний 1440p + Навчання',
+    'Тиха збалансована платформа AM5 без зайвих витрат',
+    'Ryzen 5 7600X + RTX 4070 SUPER забезпечують високий FPS у 1440p та запас на апгрейд платформи AM5. Баштовий кулер NH-D15 працює тихо й не потребує обслуговування.',
+    {
       CPU: 'cpu-r5-7600x',
       MOTHERBOARD: 'mb-b650-tomahawk',
       GPU: 'gpu-4070s-dual',
@@ -685,15 +725,13 @@ export const BEGINNER_PRESETS: BeginnerPreset[] = [
       CASE: 'case-north-mesh',
       COOLER: 'cool-nh-d15',
     },
-  },
-  {
-    id: 'preset-creator-studio',
-    titleUk: '3D-графіка, Монтаж та 4K',
-    subtitleUk: 'ProArt AM5 + 64 ГБ DDR5 + 360 мм AIO',
-    budgetRangeUk: '~118 000 ₴ (демо-орієнтир)',
-    explanationUk:
-      '64 ГБ DDR5 у чотирьох модулях та 16 ГБ VRAM у RTX 4080 SUPER комфортні для Blender, Unreal/Three.js і монтажу 4K. 360 мм СВО стабільно тримає низькі температури під тривалим рендером.',
-    slots: {
+  ),
+  makePreset(
+    'preset-creator-studio',
+    '3D-графіка, Монтаж та 4K',
+    'ProArt AM5 + 64 ГБ DDR5 + 360 мм AIO',
+    '64 ГБ DDR5 у чотирьох модулях та 16 ГБ VRAM у RTX 4080 SUPER комфортні для Blender, Unreal/Three.js і монтажу 4K. 360 мм СВО стабільно тримає низькі температури під тривалим рендером.',
+    {
       CPU: 'cpu-r7-7800x3d',
       MOTHERBOARD: 'mb-x670e-proart',
       GPU: 'gpu-4080s-proart',
@@ -703,15 +741,13 @@ export const BEGINNER_PRESETS: BeginnerPreset[] = [
       CASE: 'case-north-mesh',
       COOLER: 'cool-aio-360',
     },
-  },
-  {
-    id: 'preset-flagship-panoramic',
-    titleUk: 'Флагманська вітрина 4K / AI',
-    subtitleUk: 'Панорамний корпус + RTX 4090 + 1000 Вт Platinum',
-    budgetRangeUk: '~163 000 ₴ (демо-орієнтир)',
-    explanationUk:
-      'Панорамний корпус O11 Vision має запас 410 мм під 336-мм флагман RTX 4090, а блок живлення 1000 Вт ATX 3.1 покриває пікові навантаження із безпечним запасом.',
-    slots: {
+  ),
+  makePreset(
+    'preset-flagship-panoramic',
+    'Флагманська вітрина 4K / AI',
+    'Панорамний корпус + RTX 4090 + 1000 Вт Platinum',
+    'Панорамний корпус O11 Vision має запас 410 мм під 336-мм флагман RTX 4090, а блок живлення 1000 Вт ATX 3.1 покриває пікові навантаження із безпечним запасом.',
+    {
       CPU: 'cpu-r7-7800x3d',
       MOTHERBOARD: 'mb-x670e-proart',
       GPU: 'gpu-4090-suprim',
@@ -721,7 +757,7 @@ export const BEGINNER_PRESETS: BeginnerPreset[] = [
       CASE: 'case-o11-panoramic',
       COOLER: 'cool-aio-360',
     },
-  },
+  ),
 ];
 
 export const GLOSSARY_ENTRIES: GlossaryEntry[] = [
@@ -741,28 +777,29 @@ export const GLOSSARY_ENTRIES: GlossaryEntry[] = [
     term: 'Габарити GPU та висота кулера (мм)',
     shortUk: 'Фізичні обмеження внутрішнього простору корпусу.',
     detailUk:
-      'Якщо довжина відеокарти (наприклад, 336 мм) перевищує ліміт корпусу (315 мм), карта не поміститься або впреться у фронтальні вентилятори.',
+      'Якщо довжина відеокарти (наприклад, 336 мм) або радіатор СВО (360 мм) перевищують ліміт корпусу, вузол фізично не поміститься.',
   },
   {
     term: 'Статус UNKNOWN (BIOS / Дані)',
     shortUk: 'Відсутність підтверджених даних не дорівнює сумісності.',
     detailUk:
-      'За стандартом FORGE (FR05), якщо версія BIOS плати для нового покоління процесора не підтверджена у каталозі, система чесно показує UNKNOWN замість хибного PASS.',
+      'За стандартом FORGE (FR05), якщо версія BIOS плати або габарити не підтверджені у каталозі, система чесно показує UNKNOWN замість хибного PASS.',
   },
 ];
 
-export function getComponentById(
-  catalog: ComponentDto[],
-  id: string | null | undefined,
-): ComponentDto | null {
-  if (!id) return null;
-  return catalog.find((item) => item.id === id) ?? null;
-}
+const SEVERITY_RANK: Record<RuleSeverity, number> = {
+  NA: 0,
+  PASS: 1,
+  WARNING: 2,
+  UNKNOWN: 3,
+  CONFLICT: 4,
+};
 
 /**
  * UI-ONLY DEMO FIXTURE PREVIEW EVALUATOR.
  * Clearly tagged `authority: 'DEMO_FIXTURE_PREVIEW'`.
  * Replaced 100% by `POST /api/v1/builds/validate` when Claude's Java API (#1) is running.
+ * Strictly respects PRD rule: missing specs/BIOS ALWAYS yield UNKNOWN, never PASS.
  */
 export function evaluateDemoFixturePreview(
   slots: BuildSlots,
@@ -803,9 +840,18 @@ export function evaluateDemoFixturePreview(
 
   const issues: DiagnosticIssueDto[] = [];
 
-  // 1. CPU <-> Motherboard Socket
+  // 1. CPU <-> Motherboard Socket & BIOS
   if (cpu && mobo) {
-    if (cpu.specs.socket && mobo.specs.socket && cpu.specs.socket !== mobo.specs.socket) {
+    if (!cpu.specs.socket || !mobo.specs.socket) {
+      issues.push({
+        ruleId: 'PREVIEW_CPU_MOBO_SOCKET',
+        severity: 'UNKNOWN',
+        affectedSlots: ['CPU', 'MOTHERBOARD'],
+        titleUk: 'Недостатньо даних про сокет процесора або плати',
+        explanationUk: 'У каталозі відсутнє поле сокета — сумісність не може бути підтверджена як PASS.',
+        source: 'DEMO_FIXTURE_PREVIEW',
+      });
+    } else if (cpu.specs.socket !== mobo.specs.socket) {
       issues.push({
         ruleId: 'PREVIEW_CPU_MOBO_SOCKET',
         severity: 'CONFLICT',
@@ -825,19 +871,20 @@ export function evaluateDemoFixturePreview(
         source: 'DEMO_FIXTURE_PREVIEW',
       });
 
-      // BIOS verification check -> UNKNOWN when unverified (FR05 acceptance example)
+      // BIOS check: missing biosVerifiedFor OR unverified cpuGeneration MUST yield UNKNOWN
       if (
-        cpu.specs.cpuGeneration &&
-        mobo.specs.biosVerifiedFor &&
+        !cpu.specs.cpuGeneration ||
+        !mobo.specs.biosVerifiedFor ||
         !mobo.specs.biosVerifiedFor.includes(cpu.specs.cpuGeneration)
       ) {
         issues.push({
           ruleId: 'PREVIEW_BIOS_VERSION',
           severity: 'UNKNOWN',
           affectedSlots: ['CPU', 'MOTHERBOARD'],
-          titleUk: `Непідтверджена версія BIOS для ${cpu.specs.cpuGeneration}`,
+          titleUk: `Непідтверджена версія BIOS для ${cpu.specs.cpuGeneration ?? cpu.name}`,
           explanationUk: `У каталозі не підтверджено заводську версію BIOS плати ${mobo.name} для ${cpu.name}. Може знадобитись оновлення через BIOS Flashback.`,
-          recommendationUk: 'Перевірте версію BIOS у специфікації виробника (статус не вважається PASS).',
+          recommendationUk:
+            'Перевірте версію BIOS у специфікації виробника (статус не вважається PASS).',
           source: 'DEMO_FIXTURE_PREVIEW',
         });
       }
@@ -846,7 +893,16 @@ export function evaluateDemoFixturePreview(
 
   // 2. RAM <-> Motherboard memory type
   if (ram && mobo) {
-    if (ram.specs.memoryType !== mobo.specs.memoryType) {
+    if (!ram.specs.memoryType || !mobo.specs.memoryType) {
+      issues.push({
+        ruleId: 'PREVIEW_RAM_TYPE',
+        severity: 'UNKNOWN',
+        affectedSlots: ['RAM', 'MOTHERBOARD'],
+        titleUk: 'Відсутні дані про стандарт оперативної пам’яті',
+        explanationUk: 'Неможливо підтвердити сумісність DDR без явної специфікації обох вузлів.',
+        source: 'DEMO_FIXTURE_PREVIEW',
+      });
+    } else if (ram.specs.memoryType !== mobo.specs.memoryType) {
       issues.push({
         ruleId: 'PREVIEW_RAM_TYPE',
         severity: 'CONFLICT',
@@ -872,60 +928,109 @@ export function evaluateDemoFixturePreview(
   if (gpu && pcCase) {
     const gpuLen = gpu.specs.lengthMm;
     const maxLen = pcCase.specs.maxGpuLengthMm;
-    if (gpuLen && maxLen) {
-      if (gpuLen > maxLen) {
+    if (!gpuLen || !maxLen) {
+      issues.push({
+        ruleId: 'PREVIEW_GPU_CLEARANCE',
+        severity: 'UNKNOWN',
+        affectedSlots: ['GPU', 'CASE'],
+        titleUk: 'Непідтверджені габарити GPU або корпусу',
+        explanationUk: 'Відсутні точні розміри в мм — фізичний зазор не підтверджено.',
+        source: 'DEMO_FIXTURE_PREVIEW',
+      });
+    } else if (gpuLen > maxLen) {
+      issues.push({
+        ruleId: 'PREVIEW_GPU_CLEARANCE',
+        severity: 'CONFLICT',
+        affectedSlots: ['GPU', 'CASE'],
+        titleUk: `Відеокарта (${gpuLen} мм) не поміщається в корпус (макс. ${maxLen} мм)`,
+        explanationUk: `${gpu.name} перевищує внутрішній ліміт корпусу ${pcCase.name} на ${gpuLen - maxLen} мм.`,
+        recommendationUk: 'Замініть корпус на просторіший (355–410 мм) або оберіть компактнішу GPU.',
+        source: 'DEMO_FIXTURE_PREVIEW',
+      });
+    } else if (maxLen - gpuLen <= 20) {
+      issues.push({
+        ruleId: 'PREVIEW_GPU_CLEARANCE',
+        severity: 'WARNING',
+        affectedSlots: ['GPU', 'CASE'],
+        titleUk: `Мінімальний запас довжини GPU (${maxLen - gpuLen} мм)`,
+        explanationUk: `Карта ${gpuLen} мм стає впритул до ліміту ${maxLen} мм корпусу ${pcCase.name}.`,
+        source: 'DEMO_FIXTURE_PREVIEW',
+      });
+    } else {
+      issues.push({
+        ruleId: 'PREVIEW_GPU_CLEARANCE',
+        severity: 'PASS',
+        affectedSlots: ['GPU', 'CASE'],
+        titleUk: `Габарити відеокарти в нормі (${gpuLen} / ${maxLen} мм)`,
+        explanationUk: `Вільний запас у корпусі становить ${maxLen - gpuLen} мм.`,
+        source: 'DEMO_FIXTURE_PREVIEW',
+      });
+    }
+  }
+
+  // 4. Cooler Height & AIO Radiator <-> Case Clearance
+  if (cooler && pcCase) {
+    if (cooler.specs.coolerType === 'AIR') {
+      const h = cooler.specs.coolerHeightMm;
+      const maxH = pcCase.specs.maxCoolerHeightMm;
+      if (!h || !maxH) {
         issues.push({
-          ruleId: 'PREVIEW_GPU_CLEARANCE',
+          ruleId: 'PREVIEW_COOLER_CLEARANCE',
+          severity: 'UNKNOWN',
+          affectedSlots: ['COOLER', 'CASE'],
+          titleUk: 'Непідтверджена висота кулера або корпусу',
+          explanationUk: 'Відсутні дані про висоту кулера або зазор корпусу в мм.',
+          source: 'DEMO_FIXTURE_PREVIEW',
+        });
+      } else if (h > maxH) {
+        issues.push({
+          ruleId: 'PREVIEW_COOLER_CLEARANCE',
           severity: 'CONFLICT',
-          affectedSlots: ['GPU', 'CASE'],
-          titleUk: `Відеокарта (${gpuLen} мм) не поміщається в корпус (макс. ${maxLen} мм)`,
-          explanationUk: `${gpu.name} перевищує внутрішній ліміт корпусу ${pcCase.name} на ${gpuLen - maxLen} мм.`,
-          recommendationUk: 'Замініть корпус на просторіший (355–410 мм) або оберіть компактнішу GPU.',
+          affectedSlots: ['COOLER', 'CASE'],
+          titleUk: `Кулер (${h} мм) вищий за ліміт корпусу (${maxH} мм)`,
+          explanationUk: `Бокова скляна панель корпусу ${pcCase.name} не закриється з баштою ${cooler.name}.`,
+          recommendationUk: 'Оберіть сумісну СВО, кулер до 165 мм або ширший корпус.',
           source: 'DEMO_FIXTURE_PREVIEW',
         });
-      } else if (maxLen - gpuLen <= 20) {
+      }
+    } else if (cooler.specs.coolerType === 'AIO_360') {
+      const maxRad = pcCase.specs.maxRadiatorMm;
+      if (!maxRad) {
         issues.push({
-          ruleId: 'PREVIEW_GPU_CLEARANCE',
-          severity: 'WARNING',
-          affectedSlots: ['GPU', 'CASE'],
-          titleUk: `Мінімальний запас довжини GPU (${maxLen - gpuLen} мм)`,
-          explanationUk: `Карта ${gpuLen} мм стає впритул до ліміту ${maxLen} мм корпусу ${pcCase.name}.`,
+          ruleId: 'PREVIEW_RADIATOR_CLEARANCE',
+          severity: 'UNKNOWN',
+          affectedSlots: ['COOLER', 'CASE'],
+          titleUk: 'Непідтверджена підтримка 360 мм радіатора корпусом',
+          explanationUk: `У каталозі не вказано максимальний розмір радіатора СВО для ${pcCase.name}.`,
           source: 'DEMO_FIXTURE_PREVIEW',
         });
-      } else {
+      } else if (maxRad < 360) {
         issues.push({
-          ruleId: 'PREVIEW_GPU_CLEARANCE',
-          severity: 'PASS',
-          affectedSlots: ['GPU', 'CASE'],
-          titleUk: `Габарити відеокарти в нормі (${gpuLen} / ${maxLen} мм)`,
-          explanationUk: `Вільний запас у корпусі становить ${maxLen - gpuLen} мм.`,
+          ruleId: 'PREVIEW_RADIATOR_CLEARANCE',
+          severity: 'CONFLICT',
+          affectedSlots: ['COOLER', 'CASE'],
+          titleUk: `СВО 360 мм не підтримується корпусом (макс. ${maxRad} мм)`,
+          explanationUk: `${pcCase.name} підтримує радіатори до ${maxRad} мм, тоді як ${cooler.name} потребує 360 мм.`,
+          recommendationUk: 'Оберіть корпус із підтримкою 360 мм або повітряне охолодження до 165 мм.',
           source: 'DEMO_FIXTURE_PREVIEW',
         });
       }
     }
   }
 
-  // 4. Cooler Height <-> Case Clearance
-  if (cooler && pcCase && cooler.specs.coolerType === 'AIR') {
-    const h = cooler.specs.coolerHeightMm;
-    const maxH = pcCase.specs.maxCoolerHeightMm;
-    if (h && maxH && h > maxH) {
-      issues.push({
-        ruleId: 'PREVIEW_COOLER_CLEARANCE',
-        severity: 'CONFLICT',
-        affectedSlots: ['COOLER', 'CASE'],
-        titleUk: `Кулер (${h} мм) вищий за ліміт корпусу (${maxH} мм)`,
-        explanationUk: `Бокова скляна панель корпусу ${pcCase.name} не закриється з баштою ${cooler.name}.`,
-        recommendationUk: 'Оберіть 360 мм AIO, кулер до 165 мм або ширший корпус.',
-        source: 'DEMO_FIXTURE_PREVIEW',
-      });
-    }
-  }
-
   // 5. PSU Headroom
   if (psu) {
-    const watt = psu.specs.wattageW ?? 0;
-    if (watt < estimatedPowerW) {
+    const watt = psu.specs.wattageW;
+    if (!watt) {
+      issues.push({
+        ruleId: 'PREVIEW_PSU_POWER',
+        severity: 'UNKNOWN',
+        affectedSlots: ['PSU'],
+        titleUk: 'Не вказана потужність блока живлення',
+        explanationUk: 'Неможливо оцінити енергобюджет без номінальної потужності БЖ у Вт.',
+        source: 'DEMO_FIXTURE_PREVIEW',
+      });
+    } else if (watt < estimatedPowerW) {
       issues.push({
         ruleId: 'PREVIEW_PSU_POWER',
         severity: 'CONFLICT',
@@ -957,16 +1062,11 @@ export function evaluateDemoFixturePreview(
     }
   }
 
-  // Overall severity precedence: CONFLICT > UNKNOWN > WARNING > PASS > NA
-  let overallStatus: BuildValidationDto['overallStatus'] = 'NA';
-  if (issues.some((i) => i.severity === 'CONFLICT')) {
-    overallStatus = 'CONFLICT';
-  } else if (issues.some((i) => i.severity === 'UNKNOWN')) {
-    overallStatus = 'UNKNOWN';
-  } else if (issues.some((i) => i.severity === 'WARNING')) {
-    overallStatus = 'WARNING';
-  } else if (issues.length > 0) {
-    overallStatus = 'PASS';
+  let overallStatus: RuleSeverity = 'NA';
+  for (const issue of issues) {
+    if (SEVERITY_RANK[issue.severity] > SEVERITY_RANK[overallStatus]) {
+      overallStatus = issue.severity;
+    }
   }
 
   return {
@@ -979,6 +1079,30 @@ export function evaluateDemoFixturePreview(
     authority: 'DEMO_FIXTURE_PREVIEW',
     evaluatedAt: new Date().toISOString(),
   };
+}
+
+/**
+ * Returns the exact worst RuleSeverity for placing `candidate` into `currentSlots`,
+ * preserving UNKNOWN and WARNING faithfully (never mislabeling them as PASS).
+ */
+export function evaluateCandidateSeverityInPreview(
+  candidate: ComponentDto,
+  currentSlots: BuildSlots,
+  catalog: ComponentDto[],
+): RuleSeverity {
+  const nextSlots: BuildSlots = {
+    ...currentSlots,
+    [candidate.category]: candidate.id,
+  };
+  const result = evaluateDemoFixturePreview(nextSlots, catalog);
+  let worst: RuleSeverity = 'PASS';
+  for (const issue of result.issues) {
+    if (!issue.affectedSlots.includes(candidate.category)) continue;
+    if (SEVERITY_RANK[issue.severity] > SEVERITY_RANK[worst]) {
+      worst = issue.severity;
+    }
+  }
+  return worst;
 }
 
 export function serializeBuildJson(build: PCBuildDto): string {
@@ -996,7 +1120,7 @@ export function parseBuildJson(
     return { ok: false, errorUk: 'Пошкоджений JSON-файл: не вдалося розпарсити структуру.' };
   }
 
-  if (!parsed || typeof parsed !== 'object') {
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
     return { ok: false, errorUk: 'Некоректний формат збірки: очікується JSON-об’єкт.' };
   }
 
@@ -1008,8 +1132,8 @@ export function parseBuildJson(
     };
   }
 
-  if (!obj.slots || typeof obj.slots !== 'object') {
-    return { ok: false, errorUk: 'У файлі відсутній блок "slots" із комплектуючими.' };
+  if (!obj.slots || typeof obj.slots !== 'object' || Array.isArray(obj.slots)) {
+    return { ok: false, errorUk: 'У файлі відсутній коректний об’єкт "slots" із комплектуючими.' };
   }
 
   const rawSlots = obj.slots as Record<string, unknown>;
@@ -1059,23 +1183,19 @@ export function parseBuildJson(
   };
 }
 
-export function isCandidateCompatibleInPreview(
-  candidate: ComponentDto,
-  currentSlots: BuildSlots,
-  catalog: ComponentDto[],
-): boolean {
-  const nextSlots: BuildSlots = {
-    ...currentSlots,
-    [candidate.category]: candidate.id,
-  };
-  const result = evaluateDemoFixturePreview(nextSlots, catalog);
-  return !result.issues.some(
-    (issue) =>
-      issue.severity === 'CONFLICT' && issue.affectedSlots.includes(candidate.category),
-  );
-}
-
 export function formatUah(amount: number | null): string {
   if (amount === null) return 'Ціна недоступна';
   return `${new Intl.NumberFormat('uk-UA').format(amount)} ₴`;
+}
+
+export function formatObservedAt(iso: string | null): string {
+  if (!iso) return 'час невідомий';
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return 'час невідомий';
+  return new Intl.DateTimeFormat('uk-UA', {
+    day: '2-digit',
+    month: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+  }).format(date);
 }

@@ -16,6 +16,8 @@ import { useForge } from '../store/useForgeStore';
 import type { VisualConcept } from '../types/ui';
 import { ForgeWordmark } from './Icons';
 
+const MAX_IMPORT_BYTES = 1024 * 1024; // 1 MB guard against oversized file reads
+
 const CONCEPTS: Array<{ id: VisualConcept; code: string; label: string }> = [
   { id: 'obsidian', code: '01', label: 'Obsidian' },
   { id: 'titanium', code: '02', label: 'Titanium' },
@@ -61,6 +63,10 @@ export const TopBar: React.FC = () => {
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
+    if (file.size > MAX_IMPORT_BYTES) {
+      showToast('Файл завеликий: максимальний розмір JSON-збірки — 1 МБ.');
+      return;
+    }
     const raw = await file.text();
     const res = importBuildJson(raw);
     if (!res.ok) {
@@ -138,7 +144,6 @@ export const TopBar: React.FC = () => {
 
       {/* Right: Beginner/Expert, Reduced Motion, JSON Roundtrip, Copilot, ONLINE/OFFLINE */}
       <div className="flex items-center gap-2">
-        {/* Experience mode toggle (FR08) */}
         <div
           className="hidden items-center rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-0.5 md:flex"
           role="group"
@@ -178,10 +183,11 @@ export const TopBar: React.FC = () => {
           </button>
         </div>
 
-        {/* Offline Beginner Guide shortcut */}
         <button
           type="button"
           onClick={() => setGuideOpen(!guideOpen)}
+          aria-label="Відкрити офлайн-гід та глосарій"
+          aria-pressed={guideOpen}
           className={`forge-btn ${guideOpen ? 'forge-btn-accent' : ''}`}
           title="Офлайн-гід та глосарій (FR08)"
         >
@@ -189,10 +195,10 @@ export const TopBar: React.FC = () => {
           <span className="hidden xl:inline">Гід</span>
         </button>
 
-        {/* Build JSON Export / Import (FR04) */}
         <button
           type="button"
           onClick={handleExport}
+          aria-label="Експорт збірки у JSON"
           className="forge-btn"
           title="Експорт збірки у JSON v1.0"
         >
@@ -202,8 +208,9 @@ export const TopBar: React.FC = () => {
         <button
           type="button"
           onClick={() => fileInputRef.current?.click()}
+          aria-label="Імпорт збірки з JSON"
           className="forge-btn"
-          title="Імпорт збірки з JSON v1.0"
+          title="Імпорт збірки з JSON v1.0 (до 1 МБ)"
         >
           <Upload className="h-3.5 w-3.5" strokeWidth={1.7} />
         </button>
@@ -211,14 +218,15 @@ export const TopBar: React.FC = () => {
           ref={fileInputRef}
           type="file"
           accept="application/json,.json"
+          aria-label="Вибір JSON-файлу збірки"
           className="hidden"
           onChange={handleImportFile}
         />
 
-        {/* Reduced Motion accessibility toggle (NFR05 - NEVER affects Ultra graphics!) */}
         <button
           type="button"
           onClick={() => setReducedMotion(!reducedMotion)}
+          aria-label="Перемкнути зменшений рух"
           aria-pressed={reducedMotion}
           className={`forge-btn ${reducedMotion ? 'forge-btn-accent' : ''}`}
           title="Зменшений рух (доступність; якість Ultra 3D не знижується)"
@@ -227,10 +235,10 @@ export const TopBar: React.FC = () => {
           <span className="hidden xl:inline">{reducedMotion ? 'Рух: мін.' : 'Рух'}</span>
         </button>
 
-        {/* Server-only Copilot drawer button */}
         <button
           type="button"
           onClick={() => setCopilotOpen(!copilotOpen)}
+          aria-label="Відкрити FORGE Copilot"
           aria-pressed={copilotOpen}
           className={`forge-btn ${copilotOpen ? 'forge-btn-accent' : ''}`}
           title="FORGE Copilot (серверний Qwen)"
@@ -239,7 +247,6 @@ export const TopBar: React.FC = () => {
           <span className="hidden sm:inline">Copilot</span>
         </button>
 
-        {/* Strictly two network modes: ONLINE / OFFLINE (FR12) */}
         <div
           title={health.detailUk}
           className="flex items-center gap-1.5 rounded-[var(--radius-pill)] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 py-1"

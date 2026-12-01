@@ -3,7 +3,7 @@ import { useForge } from '../store/useForgeStore';
 
 /**
  * Skippable / cancelable cinematic micro-intro (<= 1150ms, NFR05).
- * Automatically bypassed when Reduced Motion is active; dismissed instantly on click or Esc.
+ * Automatically bypassed when Reduced Motion is active; dismissed instantly on click, Esc, or Space.
  */
 export const IntroCurtain: React.FC = () => {
   const { introVisible, dismissIntro, reducedMotion } = useForge();
@@ -21,6 +21,7 @@ export const IntroCurtain: React.FC = () => {
   return (
     <div
       role="dialog"
+      aria-modal="true"
       aria-label="Вступна заставка FORGE"
       onClick={dismissIntro}
       className="fixed inset-0 z-50 flex cursor-pointer flex-col items-center justify-center bg-[var(--bg-canvas)] transition-opacity duration-300"
@@ -38,7 +39,7 @@ export const IntroCurtain: React.FC = () => {
           onClick={dismissIntro}
           className="mt-5 font-mono text-[10px] tracking-[0.16em] uppercase text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
         >
-          Натисніть або Esc, щоб пропустити
+          Натисніть, Space або Esc, щоб пропустити
         </button>
       </div>
     </div>

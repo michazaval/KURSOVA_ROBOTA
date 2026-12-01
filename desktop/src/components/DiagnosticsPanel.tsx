@@ -5,7 +5,7 @@ import type { DiagnosticIssueDto, RuleSeverity } from '../types/domain';
 import { useForge } from '../store/useForgeStore';
 import { DEMO_FIXTURE_NOTICE_UK } from '../data/demoFixtures';
 
-const SEVERITY_STYLE: Record<
+export const SEVERITY_STYLE: Record<
   RuleSeverity,
   { label: string; colorVar: string; bgClass: string }
 > = {
@@ -27,7 +27,7 @@ const SEVERITY_STYLE: Record<
   UNKNOWN: {
     label: 'UNKNOWN',
     colorVar: 'var(--status-unknown)',
-    bgClass: 'bg-slate-400/10 border-slate-400/30',
+    bgClass: 'bg-slate-400/12 border-slate-400/35',
   },
   NA: {
     label: 'N/A',
@@ -51,7 +51,7 @@ const SeverityIcon: React.FC<{ severity: RuleSeverity }> = ({ severity }) => {
 };
 
 export const DiagnosticsPanel: React.FC<{ compact?: boolean }> = ({ compact = false }) => {
-  const { validation, focusSlotIn3D, setLayout } = useForge();
+  const { validation, focusSlotIn3D, setLayout, concept } = useForge();
   const overall = SEVERITY_STYLE[validation.overallStatus];
 
   const handleInspect = (issue: DiagnosticIssueDto) => {
@@ -81,7 +81,6 @@ export const DiagnosticsPanel: React.FC<{ compact?: boolean }> = ({ compact = fa
         </span>
       </div>
 
-      {/* Explicit fixture provenance notice until Claude's Java API is live */}
       {validation.authority === 'DEMO_FIXTURE_PREVIEW' && (
         <div className="rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 py-1.5 text-[11px] leading-relaxed text-[var(--text-muted)]">
           <span className="font-mono text-[10px] font-semibold text-[var(--accent)]">
@@ -105,6 +104,11 @@ export const DiagnosticsPanel: React.FC<{ compact?: boolean }> = ({ compact = fa
                     <SeverityIcon severity={issue.severity} />
                   </div>
                   <div className="min-w-0">
+                    {concept === 'kinetic' && (
+                      <div className="font-mono text-[9px] tracking-wider uppercase text-[var(--text-muted)]">
+                        {issue.ruleId} · {issue.severity}
+                      </div>
+                    )}
                     <div className="text-xs font-medium text-[var(--text-primary)]">
                       {issue.titleUk}
                     </div>
@@ -135,6 +139,7 @@ export const DiagnosticsPanel: React.FC<{ compact?: boolean }> = ({ compact = fa
                   <button
                     type="button"
                     onClick={() => handleInspect(issue)}
+                    aria-label={`Показати вузол ${CATEGORY_META[issue.affectedSlots[0]].labelUk} у 3D`}
                     className="shrink-0 rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-1 text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
                     title="Фокус на вузол у 3D"
                   >

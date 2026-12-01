@@ -377,6 +377,11 @@ export function createFloorTexture(concept: VisualConcept): THREE.CanvasTexture 
   return tex;
 }
 
+export interface StudioEnvironmentHandle {
+  texture: THREE.Texture;
+  dispose: () => void;
+}
+
 /**
  * Procedural Multi-Softbox Cinema Studio HDRI Environment (PMREM).
  * Casts crisp architectural studio reflections across anodized aluminum,
@@ -385,7 +390,7 @@ export function createFloorTexture(concept: VisualConcept): THREE.CanvasTexture 
 export function createStudioEnvironment(
   renderer: THREE.WebGLRenderer,
   concept: VisualConcept,
-): THREE.Texture {
+): StudioEnvironmentHandle {
   const pmrem = new THREE.PMREMGenerator(renderer);
   pmrem.compileEquirectangularShader();
 
@@ -436,7 +441,12 @@ export function createStudioEnvironment(
     }
   });
 
-  return envRT.texture;
+  return {
+    texture: envRT.texture,
+    dispose: () => {
+      envRT.dispose();
+    },
+  };
 }
 
 export function createForgeMaterialPalette(

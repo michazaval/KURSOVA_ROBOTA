@@ -1,5 +1,6 @@
 import React from 'react';
 import { ForgeProvider, useForge } from './store/useForgeStore';
+import { TelemetryProvider } from './store/TelemetryContext';
 import { TopBar } from './components/TopBar';
 import { StudioView } from './components/StudioView';
 import { WorkspaceView } from './components/WorkspaceView';
@@ -32,9 +33,11 @@ const ForgeShell: React.FC = () => {
 };
 
 export const App: React.FC = () => (
-  <ForgeProvider>
-    <ForgeShell />
-  </ForgeProvider>
+  <TelemetryProvider>
+    <ForgeProvider>
+      <ForgeShell />
+    </ForgeProvider>
+  </TelemetryProvider>
 );
 
 export default App;

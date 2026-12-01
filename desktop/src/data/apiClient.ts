@@ -4,11 +4,15 @@ import type {
   ComponentDto,
   ServiceHealthDto,
 } from '../types/domain';
+import { CATEGORY_ORDER } from '../types/domain';
 import { DEMO_CATALOG, evaluateDemoFixturePreview } from './demoFixtures';
 
-const HEALTH_TIMEOUT_MS = 3000;
-const INITIAL_RETRY_MS = 4000;
-const MAX_RETRY_MS = 60000;
+export const HEALTH_TIMEOUT_MS = 3000;
+export const INITIAL_RETRY_MS = 4000;
+export const MAX_RETRY_MS = 60000;
+
+const VALID_CATEGORIES = new Set<string>(CATEGORY_ORDER);
+const VALID_SEVERITIES = new Set<string>(['PASS', 'CONFLICT', 'WARNING', 'UNKNOWN', 'NA']);
 
 declare global {
   interface Window {
@@ -20,25 +24,82 @@ declare global {
   }
 }
 
+export function normalizeApiBaseUrl(rawUrl: string): string {
+  return rawUrl.trim().replace(/\/+$/, '');
+}
+
+export function isValidComponentDto(item: unknown): item is ComponentDto {
+  if (!item || typeof item !== 'object' || Array.isArray(item)) return false;
+  const obj = item as Record<string, unknown>;
+  return (
+    typeof obj.id === 'string' &&
+    typeof obj.name === 'string' &&
+    typeof obj.category === 'string' &&
+    VALID_CATEGORIES.has(obj.category) &&
+    typeof obj.specs === 'object' &&
+    obj.specs !== null &&
+    typeof obj.offer === 'object' &&
+    obj.offer !== null
+  );
+}
+
+export function isValidBuildValidationDto(payload: unknown): payload is BuildValidationDto {
+  if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return false;
+  const obj = payload as Record<string, unknown>;
+  return (
+    typeof obj.overallStatus === 'string' &&
+    VALID_SEVERITIES.has(obj.overallStatus) &&
+    typeof obj.estimatedPowerW === 'number' &&
+    typeof obj.recommendedPsuW === 'number' &&
+    typeof obj.totalPriceUah === 'number' &&
+    Array.isArray(obj.issues)
+  );
+}
+
 export async function resolveApiBaseUrl(): Promise<string> {
   if (typeof window !== 'undefined' && window.forgeBridge) {
     try {
-      return await window.forgeBridge.getApiBaseUrl();
+      const fromBridge = await window.forgeBridge.getApiBaseUrl();
+      if (fromBridge) return normalizeApiBaseUrl(fromBridge);
     } catch {
       // Fallback to env/default
     }
   }
   const envUrl = (import.meta as unknown as { env?: Record<string, string | undefined> }).env
     ?.VITE_FORGE_API_URL;
-  return envUrl ?? 'http://127.0.0.1:18742/api/v1';
+  return normalizeApiBaseUrl(envUrl ?? 'http://127.0.0.1:18742/api/v1');
+}
+
+export async function openSafeExternalUrl(
+  rawUrl: string,
+): Promise<{ ok: boolean; reason?: string }> {
+  let parsed: URL;
+  try {
+    parsed = new URL(rawUrl);
+  } catch {
+    return { ok: false, reason: 'INVALID_URL' };
+  }
+  if (parsed.protocol !== 'https:' || parsed.username || parsed.password) {
+    return { ok: false, reason: 'UNSAFE_URL' };
+  }
+
+  if (typeof window !== 'undefined' && window.forgeBridge) {
+    return window.forgeBridge.openExternalUrl(rawUrl);
+  }
+  if (typeof window !== 'undefined') {
+    window.open(rawUrl, '_blank', 'noopener,noreferrer');
+    return { ok: true };
+  }
+  return { ok: false, reason: 'NO_WINDOW' };
 }
 
 export async function probeServiceHealth(baseUrl: string): Promise<ServiceHealthDto> {
+  const normalized = normalizeApiBaseUrl(baseUrl);
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), HEALTH_TIMEOUT_MS);
 
   try {
-    const res = await fetch(`${baseUrl}/health`, {
+    const res = await fetch(`${normalized}/health`, {
       method: 'GET',
       signal: controller.signal,
       headers: { Accept: 'application/json' },
@@ -111,18 +172,48 @@ export function startNonBlockingHealthMonitor(
   };
 }
 
-export async function loadCatalog(localJavaAvailable: boolean): Promise<ComponentDto[]> {
+function combineSignalWithTimeout(externalSignal?: AbortSignal): {
+  signal: AbortSignal;
+  cleanup: () => void;
+} {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), HEALTH_TIMEOUT_MS);
+  const onAbort = () => controller.abort();
+  if (externalSignal) {
+    if (externalSignal.aborted) controller.abort();
+    else externalSignal.addEventListener('abort', onAbort, { once: true });
+  }
+  return {
+    signal: controller.signal,
+    cleanup: () => {
+      clearTimeout(timer);
+      externalSignal?.removeEventListener('abort', onAbort);
+    },
+  };
+}
+
+export async function loadCatalog(
+  localJavaAvailable: boolean,
+  externalSignal?: AbortSignal,
+): Promise<ComponentDto[]> {
   if (localJavaAvailable) {
+    const { signal, cleanup } = combineSignalWithTimeout(externalSignal);
     try {
       const baseUrl = await resolveApiBaseUrl();
       const res = await fetch(`${baseUrl}/catalog/components`, {
-        signal: AbortSignal.timeout(HEALTH_TIMEOUT_MS),
+        signal,
+        headers: { Accept: 'application/json' },
       });
       if (res.ok) {
-        return (await res.json()) as ComponentDto[];
+        const raw: unknown = await res.json();
+        if (Array.isArray(raw) && raw.length > 0 && raw.every(isValidComponentDto)) {
+          return raw;
+        }
       }
     } catch {
       // Non-blocking fallback to labeled demo fixtures
+    } finally {
+      cleanup();
     }
   }
   return DEMO_CATALOG;
@@ -132,22 +223,64 @@ export async function validateBuildWithFallback(
   slots: BuildSlots,
   catalog: ComponentDto[],
   localJavaAvailable: boolean,
+  externalSignal?: AbortSignal,
 ): Promise<BuildValidationDto> {
   if (localJavaAvailable) {
+    const { signal, cleanup } = combineSignalWithTimeout(externalSignal);
     try {
       const baseUrl = await resolveApiBaseUrl();
       const res = await fetch(`${baseUrl}/builds/validate`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
         body: JSON.stringify({ schemaVersion: '1.0', slots }),
-        signal: AbortSignal.timeout(HEALTH_TIMEOUT_MS),
+        signal,
       });
       if (res.ok) {
-        return (await res.json()) as BuildValidationDto;
+        const raw: unknown = await res.json();
+        if (isValidBuildValidationDto(raw)) {
+          return raw;
+        }
       }
     } catch {
-      // Fallback without blocking user editing (FR12)
+      // Non-blocking fallback (FR12)
+    } finally {
+      cleanup();
     }
   }
   return evaluateDemoFixturePreview(slots, catalog);
+}
+
+export async function requestCopilotReply(
+  prompt: string,
+  slots: BuildSlots,
+  signal: AbortSignal,
+): Promise<{ ok: true; replyUk: string } | { ok: false; errorUk: string }> {
+  try {
+    const baseUrl = await resolveApiBaseUrl();
+    const res = await fetch(`${baseUrl}/assistant/chat`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      body: JSON.stringify({ prompt, slots }),
+      signal,
+    });
+    if (!res.ok) {
+      return { ok: false, errorUk: `Сервер Copilot повернув помилку HTTP ${res.status}.` };
+    }
+    const payload = (await res.json()) as { replyUk?: unknown; reply?: unknown };
+    const text =
+      typeof payload.replyUk === 'string'
+        ? payload.replyUk
+        : typeof payload.reply === 'string'
+          ? payload.reply
+          : null;
+    if (!text) {
+      return { ok: false, errorUk: 'Отримано некоректну відповідь від сервера Copilot.' };
+    }
+    return { ok: true, replyUk: text };
+  } catch (err) {
+    if (err instanceof DOMException && err.name === 'AbortError') {
+      return { ok: false, errorUk: 'Запит до Copilot скасовано користувачем.' };
+    }
+    return { ok: false, errorUk: 'Не вдалося з’єднатися із серверним Copilot.' };
+  }
 }

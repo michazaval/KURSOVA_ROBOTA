@@ -1,9 +1,16 @@
-import React, { useState } from 'react';
-import { Bot, Check, ShieldAlert, WifiOff, X } from 'lucide-react';
+import React, { useRef, useState } from 'react';
+import { Bot, Check, ShieldAlert, Square, WifiOff, X } from 'lucide-react';
 import { CATEGORY_META } from '../types/domain';
 import type { CopilotProposalDto } from '../types/domain';
 import { useForge } from '../store/useForgeStore';
 import { getComponentById } from '../data/demoFixtures';
+import { requestCopilotReply } from '../data/apiClient';
+
+interface ChatMessage {
+  id: string;
+  role: 'user' | 'assistant';
+  textUk: string;
+}
 
 export const CopilotDrawer: React.FC = () => {
   const {
@@ -18,13 +25,48 @@ export const CopilotDrawer: React.FC = () => {
   } = useForge();
 
   const [prompt, setPrompt] = useState('');
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [sending, setSending] = useState(false);
   const [previewProposal, setPreviewProposal] = useState<CopilotProposalDto | null>(null);
+  const abortRef = useRef<AbortController | null>(null);
 
   if (!copilotOpen) return null;
 
   const isCopilotOnline = health.networkMode === 'ONLINE' && health.copilotService === 'UP';
 
-  // Demonstrates FR11 confirmation/decline flow without fabricating live LLM output
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const trimmed = prompt.trim();
+    if (!trimmed) return;
+    if (!isCopilotOnline) {
+      showToast('Серверний Copilot недоступний у режимі OFFLINE (FR11).');
+      return;
+    }
+
+    setPrompt('');
+    setMessages((prev) => [...prev, { id: `u-${Date.now()}`, role: 'user', textUk: trimmed }]);
+    setSending(true);
+    const controller = new AbortController();
+    abortRef.current = controller;
+
+    const result = await requestCopilotReply(trimmed, build.slots, controller.signal);
+    abortRef.current = null;
+    setSending(false);
+
+    if (result.ok) {
+      setMessages((prev) => [
+        ...prev,
+        { id: `a-${Date.now()}`, role: 'assistant', textUk: result.replyUk },
+      ]);
+    } else {
+      showToast(result.errorUk);
+    }
+  };
+
+  const handleCancelRequest = () => {
+    abortRef.current?.abort();
+  };
+
   const createConflictFixPreview = () => {
     const conflict = validation.issues.find((i) => i.severity === 'CONFLICT');
     if (!conflict) {
@@ -58,18 +100,36 @@ export const CopilotDrawer: React.FC = () => {
       return;
     }
 
-    if (conflict.ruleId === 'PREVIEW_GPU_CLEARANCE') {
+    if (conflict.ruleId === 'PREVIEW_GPU_CLEARANCE' || conflict.ruleId === 'PREVIEW_RADIATOR_CLEARANCE') {
       setPreviewProposal({
         id: `prop-${Date.now()}`,
         baseBuildUpdatedAt: build.updatedAt,
-        summaryUk: 'Перейти на корпус із запасом GPU до 410 мм',
+        summaryUk: 'Перейти на корпус із запасом GPU 410 мм та радіатором 360 мм',
         rationaleUk:
-          'Демо-сценарій підтвердження (FR11): Lian Li O11 Vision Panoramic усуває конфлікт довжини відеокарти 336 мм.',
+          'Демо-сценарій підтвердження (FR11): Lian Li O11 Vision Panoramic усуває габаритний конфлікт.',
         changes: [
           {
             slot: 'CASE',
             fromComponentId: build.slots.CASE,
             toComponentId: 'case-o11-panoramic',
+          },
+        ],
+        source: 'DEMO_SIMULATION_PREVIEW',
+      });
+      return;
+    }
+
+    if (conflict.ruleId === 'PREVIEW_COOLER_CLEARANCE') {
+      setPreviewProposal({
+        id: `prop-${Date.now()}`,
+        baseBuildUpdatedAt: build.updatedAt,
+        summaryUk: 'Замінити високу башту на Noctua NH-D15 (165 мм)',
+        rationaleUk: 'Демо-сценарій підтвердження (FR11): висота 165 мм сумісна з корпусом.',
+        changes: [
+          {
+            slot: 'COOLER',
+            fromComponentId: build.slots.COOLER,
+            toComponentId: 'cool-nh-d15',
           },
         ],
         source: 'DEMO_SIMULATION_PREVIEW',
@@ -155,7 +215,6 @@ export const CopilotDrawer: React.FC = () => {
       </div>
 
       <div className="flex flex-1 flex-col gap-3 overflow-y-auto p-4">
-        {/* Honest OFFLINE / Server Unavailable notice (FR11 / FR12) */}
         {!isCopilotOnline && (
           <div className="rounded-[var(--radius-control)] border border-[var(--border-strong)] bg-[var(--bg-canvas)] p-3">
             <div className="flex items-center gap-2 text-xs font-medium text-[var(--text-primary)]">
@@ -168,12 +227,25 @@ export const CopilotDrawer: React.FC = () => {
               діагностика працюють автономно без обмежень.
             </p>
             <div className="mt-2 font-mono text-[10px] text-[var(--text-muted)]">
-              Автоповтор підключення: {health.retryInSeconds ? `через ${health.retryInSeconds} с` : 'активний'}
+              Автоповтор підключення:{' '}
+              {health.retryInSeconds ? `через ${health.retryInSeconds} с` : 'активний'}
             </div>
           </div>
         )}
 
-        {/* Grounded Mutation Confirmation UX Preview (FR11 acceptance check) */}
+        {messages.map((m) => (
+          <div
+            key={m.id}
+            className={`rounded-[var(--radius-control)] border p-2.5 text-xs leading-relaxed ${
+              m.role === 'user'
+                ? 'ml-6 border-[var(--accent-border)] bg-[var(--accent-muted)] text-[var(--text-primary)]'
+                : 'mr-4 border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)]'
+            }`}
+          >
+            {m.textUk}
+          </div>
+        ))}
+
         <div className="forge-surface flex flex-col gap-2.5 p-3">
           <div className="flex items-center justify-between">
             <span className="font-mono text-[10px] tracking-[0.12em] uppercase text-[var(--accent)]">
@@ -251,21 +323,13 @@ export const CopilotDrawer: React.FC = () => {
         )}
       </div>
 
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          if (!prompt.trim()) return;
-          showToast('Серверний Copilot недоступний у режимі OFFLINE (FR11).');
-          setPrompt('');
-        }}
-        className="border-t border-[var(--border-subtle)] p-3"
-      >
+      <form onSubmit={(e) => void handleSubmit(e)} className="border-t border-[var(--border-subtle)] p-3">
         <div className="flex gap-2">
           <input
             type="text"
             value={prompt}
             onChange={(e) => setPrompt(e.target.value)}
-            disabled={!isCopilotOnline}
+            disabled={!isCopilotOnline || sending}
             placeholder={
               isCopilotOnline
                 ? 'Запитайте про сумісність або апгрейд…'
@@ -273,13 +337,24 @@ export const CopilotDrawer: React.FC = () => {
             }
             className="flex-1 rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] disabled:cursor-not-allowed disabled:opacity-60"
           />
-          <button
-            type="submit"
-            disabled={!isCopilotOnline}
-            className="forge-btn forge-btn-accent disabled:cursor-not-allowed disabled:opacity-45"
-          >
-            Надіслати
-          </button>
+          {sending ? (
+            <button
+              type="button"
+              onClick={handleCancelRequest}
+              aria-label="Скасувати запит Copilot"
+              className="forge-btn border-red-500/40 text-[var(--status-conflict)]"
+            >
+              <Square className="h-3.5 w-3.5" />
+            </button>
+          ) : (
+            <button
+              type="submit"
+              disabled={!isCopilotOnline}
+              className="forge-btn forge-btn-accent disabled:cursor-not-allowed disabled:opacity-45"
+            >
+              Надіслати
+            </button>
+          )}
         </div>
       </form>
     </aside>

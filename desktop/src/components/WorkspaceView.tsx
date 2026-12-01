@@ -1,30 +1,36 @@
-import React, { useMemo } from 'react';
+import React, { Suspense, lazy, useMemo } from 'react';
 import {
   ArrowUpDown,
   Check,
+  ExternalLink,
   Filter,
   GitCompare,
   Maximize2,
   RotateCcw,
   Search,
+  Trash2,
   X,
 } from 'lucide-react';
 import { CATEGORY_META, CATEGORY_ORDER } from '../types/domain';
 import type { ComponentDto } from '../types/domain';
 import { useForge } from '../store/useForgeStore';
 import {
+  evaluateCandidateSeverityInPreview,
+  formatObservedAt,
   formatUah,
   getComponentById,
-  isCandidateCompatibleInPreview,
 } from '../data/demoFixtures';
-import { ForgeViewport3D } from '../scene/ForgeViewport3D';
+import { openSafeExternalUrl } from '../data/apiClient';
 import { CategoryIcon } from './Icons';
-import { DiagnosticsPanel } from './DiagnosticsPanel';
+import { DiagnosticsPanel, SEVERITY_STYLE } from './DiagnosticsPanel';
+
+const ForgeViewport3D = lazy(() => import('../scene/ForgeViewport3D'));
 
 function renderPrimarySpecs(item: ComponentDto): string {
   const parts: string[] = [];
   if (item.specs.socket) parts.push(item.specs.socket);
   if (item.specs.cores) parts.push(`${item.specs.cores} ядер`);
+  if (item.specs.m2Slots) parts.push(`${item.specs.m2Slots}×M.2`);
   if (item.specs.vramGb) parts.push(`${item.specs.vramGb} ГБ VRAM`);
   if (item.specs.memoryType) parts.push(item.specs.memoryType);
   if (item.specs.capacityGb && item.category === 'RAM') parts.push(`${item.specs.capacityGb} ГБ`);
@@ -32,6 +38,7 @@ function renderPrimarySpecs(item: ComponentDto): string {
     parts.push(`${item.specs.capacityGb / 1000} ТБ`);
   if (item.specs.lengthMm) parts.push(`${item.specs.lengthMm} мм`);
   if (item.specs.maxGpuLengthMm) parts.push(`GPU ≤ ${item.specs.maxGpuLengthMm} мм`);
+  if (item.specs.maxRadiatorMm) parts.push(`AIO ≤ ${item.specs.maxRadiatorMm} мм`);
   if (item.specs.coolerHeightMm) parts.push(`H ${item.specs.coolerHeightMm} мм`);
   if (item.specs.wattageW) parts.push(`${item.specs.wattageW} Вт ${item.specs.efficiency ?? ''}`);
   if (item.specs.tdpW) parts.push(`${item.specs.tdpW} Вт TDP`);
@@ -43,17 +50,20 @@ export const WorkspaceView: React.FC = () => {
     build,
     catalog,
     validation,
+    concept,
     filters,
     updateFilters,
     resetFilters,
     filteredCatalog,
     selectComponent,
+    renameBuild,
     compareIds,
     toggleCompare,
     clearCompare,
     setLayout,
     focusSlotIn3D,
     experience,
+    showToast,
   } = useForge();
 
   const compareItems = useMemo(
@@ -64,12 +74,25 @@ export const WorkspaceView: React.FC = () => {
     [compareIds, catalog],
   );
 
-  const showSocketFilter = filters.category === 'CPU' || filters.category === 'MOTHERBOARD';
-  const showLengthFilter = filters.category === 'GPU';
+  // Memoize per-candidate exact severity (PASS / WARNING / UNKNOWN / CONFLICT) so it never mislabels UNKNOWN as PASS
+  const candidateSeverities = useMemo(() => {
+    const map = new Map<string, ReturnType<typeof evaluateCandidateSeverityInPreview>>();
+    for (const item of filteredCatalog) {
+      map.set(item.id, evaluateCandidateSeverityInPreview(item, build.slots, catalog));
+    }
+    return map;
+  }, [filteredCatalog, build.slots, catalog]);
+
+  const handleOpenOfferUrl = async (url: string) => {
+    const res = await openSafeExternalUrl(url);
+    if (!res.ok) {
+      showToast('Небезпечне або некоректне посилання відхилено.');
+    }
+  };
 
   return (
     <main className="forge-enter grid flex-1 grid-cols-[232px_1fr_356px] overflow-hidden bg-[var(--bg-canvas)] xl:grid-cols-[264px_1fr_392px]">
-      {/* LEFT COLUMN: Categories + Multi-Criterion Filters (FR03) */}
+      {/* LEFT COLUMN: Categories + Multi-Criterion Filters for ALL 8 categories (FR03) */}
       <aside
         aria-label="Категорії та фільтри каталогу"
         className="flex flex-col overflow-y-auto border-r border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-3.5"
@@ -86,31 +109,42 @@ export const WorkspaceView: React.FC = () => {
             const active = filters.category === cat;
             const picked = getComponentById(catalog, build.slots[cat]);
             return (
-              <button
-                key={cat}
-                type="button"
-                onClick={() => updateFilters({ category: cat })}
-                className={`flex items-center justify-between rounded-[var(--radius-control)] border px-2.5 py-2 text-left text-xs transition-colors ${
-                  active
-                    ? 'border-[var(--accent-border)] bg-[var(--accent-muted)] text-[var(--text-primary)]'
-                    : 'border-transparent text-[var(--text-secondary)] hover:bg-[var(--bg-surface)] hover:text-[var(--text-primary)]'
-                }`}
-              >
-                <span className="flex items-center gap-2">
-                  <CategoryIcon category={cat} />
-                  <span className="font-medium">{CATEGORY_META[cat].labelUk}</span>
-                </span>
-                <span className="font-mono text-[10px] text-[var(--text-muted)]">
-                  {picked ? '✓' : '—'}
-                </span>
-              </button>
+              <div key={cat} className="flex items-center gap-1">
+                <button
+                  type="button"
+                  onClick={() => updateFilters({ category: cat })}
+                  className={`flex flex-1 items-center justify-between rounded-[var(--radius-control)] border px-2.5 py-2 text-left text-xs transition-colors ${
+                    active
+                      ? 'border-[var(--accent-border)] bg-[var(--accent-muted)] text-[var(--text-primary)]'
+                      : 'border-transparent text-[var(--text-secondary)] hover:bg-[var(--bg-surface)] hover:text-[var(--text-primary)]'
+                  }`}
+                >
+                  <span className="flex items-center gap-2">
+                    <CategoryIcon category={cat} />
+                    <span className="font-medium">{CATEGORY_META[cat].labelUk}</span>
+                  </span>
+                  <span className="font-mono text-[10px] text-[var(--text-muted)]">
+                    {picked ? '✓' : '—'}
+                  </span>
+                </button>
+                {picked && (
+                  <button
+                    type="button"
+                    onClick={() => selectComponent(cat, null)}
+                    aria-label={`Очистити слот ${CATEGORY_META[cat].labelUk}`}
+                    title="Прибрати зі збірки"
+                    className="rounded p-1.5 text-[var(--text-muted)] hover:bg-[var(--bg-surface)] hover:text-[var(--status-conflict)]"
+                  >
+                    <Trash2 className="h-3 w-3" />
+                  </button>
+                )}
+              </div>
             );
           })}
         </div>
 
         <div className="my-4 h-px bg-[var(--border-subtle)]" />
 
-        {/* Multi-criterion range & compatibility filters */}
         <div className="flex items-center justify-between">
           <span className="flex items-center gap-1.5 font-mono text-[10px] tracking-[0.14em] uppercase text-[var(--text-muted)]">
             <Filter className="h-3 w-3" />
@@ -127,9 +161,8 @@ export const WorkspaceView: React.FC = () => {
         </div>
 
         <div className="mt-3 flex flex-col gap-3">
-          {/* Compatible-only toggle */}
           <label className="flex cursor-pointer items-center justify-between rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 py-2">
-            <span className="text-xs text-[var(--text-primary)]">Лише сумісні зі збіркою</span>
+            <span className="text-xs text-[var(--text-primary)]">Приховати CONFLICT</span>
             <input
               type="checkbox"
               checked={filters.compatibleOnly}
@@ -138,7 +171,7 @@ export const WorkspaceView: React.FC = () => {
             />
           </label>
 
-          {/* Price range UAH */}
+          {/* Universal Range Filter: Price UAH */}
           <div className="flex flex-col gap-1.5">
             <span className="font-mono text-[10px] uppercase text-[var(--text-muted)]">
               Ціна (₴, DEMO)
@@ -146,6 +179,7 @@ export const WorkspaceView: React.FC = () => {
             <div className="grid grid-cols-2 gap-1.5">
               <input
                 type="number"
+                aria-label="Мінімальна ціна в гривнях"
                 min={0}
                 step={1000}
                 placeholder="Від"
@@ -159,6 +193,7 @@ export const WorkspaceView: React.FC = () => {
               />
               <input
                 type="number"
+                aria-label="Максимальна ціна в гривнях"
                 min={0}
                 step={1000}
                 placeholder="До"
@@ -173,72 +208,355 @@ export const WorkspaceView: React.FC = () => {
             </div>
           </div>
 
-          {/* Category-specific filter 1: Socket */}
-          {showSocketFilter && (
+          {/* CPU Filters (Socket + Max TDP) */}
+          {filters.category === 'CPU' && (
+            <>
+              <div className="flex flex-col gap-1.5">
+                <span className="font-mono text-[10px] uppercase text-[var(--text-muted)]">
+                  Сокет процесора
+                </span>
+                <div className="grid grid-cols-3 gap-1">
+                  {(['ALL', 'AM5', 'LGA1700'] as const).map((sock) => (
+                    <button
+                      key={sock}
+                      type="button"
+                      onClick={() => updateFilters({ socketFilter: sock })}
+                      className={`rounded-[var(--radius-control)] border py-1 font-mono text-[11px] ${
+                        filters.socketFilter === sock
+                          ? 'border-[var(--accent-border)] bg-[var(--accent-muted)] text-[var(--text-primary)]'
+                          : 'border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-secondary)]'
+                      }`}
+                    >
+                      {sock === 'ALL' ? 'Усі' : sock}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div className="flex flex-col gap-1.5">
+                <div className="flex justify-between font-mono text-[10px] uppercase text-[var(--text-muted)]">
+                  <span>Макс. TDP CPU</span>
+                  <span className="text-[var(--accent)]">
+                    {filters.maxTdpW ? `≤ ${filters.maxTdpW} Вт` : 'Усі'}
+                  </span>
+                </div>
+                <input
+                  type="range"
+                  aria-label="Максимальний TDP процесора"
+                  min={105}
+                  max={260}
+                  step={5}
+                  value={filters.maxTdpW ?? 260}
+                  onChange={(e) => {
+                    const val = Number(e.target.value);
+                    updateFilters({ maxTdpW: val >= 260 ? null : val });
+                  }}
+                  className="w-full accent-[var(--accent)]"
+                />
+              </div>
+            </>
+          )}
+
+          {/* Motherboard Filters (Socket + Min M.2 slots) */}
+          {filters.category === 'MOTHERBOARD' && (
+            <>
+              <div className="flex flex-col gap-1.5">
+                <span className="font-mono text-[10px] uppercase text-[var(--text-muted)]">
+                  Сокет плати
+                </span>
+                <div className="grid grid-cols-3 gap-1">
+                  {(['ALL', 'AM5', 'LGA1700'] as const).map((sock) => (
+                    <button
+                      key={sock}
+                      type="button"
+                      onClick={() => updateFilters({ socketFilter: sock })}
+                      className={`rounded-[var(--radius-control)] border py-1 font-mono text-[11px] ${
+                        filters.socketFilter === sock
+                          ? 'border-[var(--accent-border)] bg-[var(--accent-muted)] text-[var(--text-primary)]'
+                          : 'border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-secondary)]'
+                      }`}
+                    >
+                      {sock === 'ALL' ? 'Усі' : sock}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div className="flex flex-col gap-1.5">
+                <span className="font-mono text-[10px] uppercase text-[var(--text-muted)]">
+                  Мінімум слотів M.2
+                </span>
+                <div className="grid grid-cols-3 gap-1">
+                  {[null, 3, 4].map((cnt) => (
+                    <button
+                      key={String(cnt)}
+                      type="button"
+                      onClick={() => updateFilters({ minM2Slots: cnt })}
+                      className={`rounded-[var(--radius-control)] border py-1 font-mono text-[11px] ${
+                        filters.minM2Slots === cnt
+                          ? 'border-[var(--accent-border)] bg-[var(--accent-muted)] text-[var(--text-primary)]'
+                          : 'border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-secondary)]'
+                      }`}
+                    >
+                      {cnt === null ? 'Усі' : `≥ ${cnt}`}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </>
+          )}
+
+          {/* GPU Filters (Max Length + Min VRAM) */}
+          {filters.category === 'GPU' && (
+            <>
+              <div className="flex flex-col gap-1.5">
+                <div className="flex justify-between font-mono text-[10px] uppercase text-[var(--text-muted)]">
+                  <span>Макс. довжина GPU</span>
+                  <span className="text-[var(--accent)]">
+                    {filters.maxLengthMm ? `${filters.maxLengthMm} мм` : 'Без ліміту'}
+                  </span>
+                </div>
+                <input
+                  type="range"
+                  aria-label="Максимальна довжина відеокарти"
+                  min={260}
+                  max={360}
+                  step={5}
+                  value={filters.maxLengthMm ?? 360}
+                  onChange={(e) => {
+                    const val = Number(e.target.value);
+                    updateFilters({ maxLengthMm: val >= 360 ? null : val });
+                  }}
+                  className="w-full accent-[var(--accent)]"
+                />
+              </div>
+              <div className="flex flex-col gap-1.5">
+                <span className="font-mono text-[10px] uppercase text-[var(--text-muted)]">
+                  Мінімум VRAM
+                </span>
+                <div className="grid grid-cols-4 gap-1">
+                  {[null, 12, 16, 24].map((gb) => (
+                    <button
+                      key={String(gb)}
+                      type="button"
+                      onClick={() => updateFilters({ minVramGb: gb })}
+                      className={`rounded-[var(--radius-control)] border py-1 font-mono text-[10px] ${
+                        filters.minVramGb === gb
+                          ? 'border-[var(--accent-border)] bg-[var(--accent-muted)] text-[var(--text-primary)]'
+                          : 'border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-secondary)]'
+                      }`}
+                    >
+                      {gb === null ? 'Усі' : `${gb}G`}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </>
+          )}
+
+          {/* RAM Filters (DDR Type + Min Capacity) */}
+          {filters.category === 'RAM' && (
+            <>
+              <div className="flex flex-col gap-1.5">
+                <span className="font-mono text-[10px] uppercase text-[var(--text-muted)]">
+                  Тип пам’яті
+                </span>
+                <div className="grid grid-cols-3 gap-1">
+                  {(['ALL', 'DDR5', 'DDR4'] as const).map((mem) => (
+                    <button
+                      key={mem}
+                      type="button"
+                      onClick={() => updateFilters({ memoryTypeFilter: mem })}
+                      className={`rounded-[var(--radius-control)] border py-1 font-mono text-[11px] ${
+                        filters.memoryTypeFilter === mem
+                          ? 'border-[var(--accent-border)] bg-[var(--accent-muted)] text-[var(--text-primary)]'
+                          : 'border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-secondary)]'
+                      }`}
+                    >
+                      {mem === 'ALL' ? 'Усі' : mem}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div className="flex flex-col gap-1.5">
+                <span className="font-mono text-[10px] uppercase text-[var(--text-muted)]">
+                  Обсяг ОЗП (мін.)
+                </span>
+                <div className="grid grid-cols-3 gap-1">
+                  {[null, 32, 64].map((gb) => (
+                    <button
+                      key={String(gb)}
+                      type="button"
+                      onClick={() => updateFilters({ minCapacityGb: gb })}
+                      className={`rounded-[var(--radius-control)] border py-1 font-mono text-[11px] ${
+                        filters.minCapacityGb === gb
+                          ? 'border-[var(--accent-border)] bg-[var(--accent-muted)] text-[var(--text-primary)]'
+                          : 'border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-secondary)]'
+                      }`}
+                    >
+                      {gb === null ? 'Усі' : `${gb} ГБ`}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </>
+          )}
+
+          {/* Storage Filters (Min Capacity + Max TDP/Price) */}
+          {filters.category === 'STORAGE' && (
             <div className="flex flex-col gap-1.5">
               <span className="font-mono text-[10px] uppercase text-[var(--text-muted)]">
-                Сокет платформи
+                Мінімальний обсяг SSD
               </span>
-              <div className="grid grid-cols-3 gap-1">
-                {(['ALL', 'AM5', 'LGA1700'] as const).map((sock) => (
+              <div className="grid grid-cols-4 gap-1">
+                {[null, 1000, 2000, 4000].map((gb) => (
                   <button
-                    key={sock}
+                    key={String(gb)}
                     type="button"
-                    onClick={() => updateFilters({ socketFilter: sock })}
-                    className={`rounded-[var(--radius-control)] border py-1 font-mono text-[11px] ${
-                      filters.socketFilter === sock
+                    onClick={() => updateFilters({ minCapacityGb: gb })}
+                    className={`rounded-[var(--radius-control)] border py-1 font-mono text-[10px] ${
+                      filters.minCapacityGb === gb
                         ? 'border-[var(--accent-border)] bg-[var(--accent-muted)] text-[var(--text-primary)]'
                         : 'border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-secondary)]'
                     }`}
                   >
-                    {sock === 'ALL' ? 'Усі' : sock}
+                    {gb === null ? 'Усі' : `${gb / 1000}ТБ`}
                   </button>
                 ))}
               </div>
             </div>
           )}
 
-          {/* Category-specific filter 2: GPU Max Length */}
-          {showLengthFilter && (
+          {/* PSU Filters (Min Wattage + ATX 3.1) */}
+          {filters.category === 'PSU' && (
+            <>
+              <div className="flex flex-col gap-1.5">
+                <div className="flex justify-between font-mono text-[10px] uppercase text-[var(--text-muted)]">
+                  <span>Мін. потужність БЖ</span>
+                  <span className="text-[var(--accent)]">
+                    {filters.minWattageW ? `≥ ${filters.minWattageW} Вт` : 'Усі'}
+                  </span>
+                </div>
+                <input
+                  type="range"
+                  aria-label="Мінімальна потужність блока живлення"
+                  min={600}
+                  max={1000}
+                  step={50}
+                  value={filters.minWattageW ?? 600}
+                  onChange={(e) => {
+                    const val = Number(e.target.value);
+                    updateFilters({ minWattageW: val <= 600 ? null : val });
+                  }}
+                  className="w-full accent-[var(--accent)]"
+                />
+              </div>
+              <label className="flex cursor-pointer items-center justify-between rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 py-2">
+                <span className="text-xs text-[var(--text-primary)]">Лише ATX 3.1 (12V-2x6)</span>
+                <input
+                  type="checkbox"
+                  checked={filters.atx31Only}
+                  onChange={(e) => updateFilters({ atx31Only: e.target.checked })}
+                  className="h-3.5 w-3.5 accent-[var(--accent)]"
+                />
+              </label>
+            </>
+          )}
+
+          {/* Case Filters (Min GPU clearance) */}
+          {filters.category === 'CASE' && (
             <div className="flex flex-col gap-1.5">
               <div className="flex justify-between font-mono text-[10px] uppercase text-[var(--text-muted)]">
-                <span>Макс. довжина GPU</span>
+                <span>Мін. запас під GPU</span>
                 <span className="text-[var(--accent)]">
-                  {filters.maxLengthMm ? `${filters.maxLengthMm} мм` : 'Без ліміту'}
+                  {filters.minGpuClearanceMm ? `≥ ${filters.minGpuClearanceMm} мм` : 'Усі'}
                 </span>
               </div>
               <input
                 type="range"
-                min={260}
-                max={360}
+                aria-label="Мінімальний запас під відеокарту в корпусі"
+                min={300}
+                max={410}
                 step={5}
-                value={filters.maxLengthMm ?? 360}
+                value={filters.minGpuClearanceMm ?? 300}
                 onChange={(e) => {
                   const val = Number(e.target.value);
-                  updateFilters({ maxLengthMm: val >= 360 ? null : val });
+                  updateFilters({ minGpuClearanceMm: val <= 300 ? null : val });
                 }}
                 className="w-full accent-[var(--accent)]"
               />
             </div>
           )}
 
+          {/* Cooler Filters (Type AIR/AIO + Max Height) */}
+          {filters.category === 'COOLER' && (
+            <>
+              <div className="flex flex-col gap-1.5">
+                <span className="font-mono text-[10px] uppercase text-[var(--text-muted)]">
+                  Тип охолодження
+                </span>
+                <div className="grid grid-cols-3 gap-1">
+                  {(
+                    [
+                      ['ALL', 'Усі'],
+                      ['AIR', 'Повітря'],
+                      ['AIO_360', 'AIO 360'],
+                    ] as const
+                  ).map(([val, lbl]) => (
+                    <button
+                      key={val}
+                      type="button"
+                      onClick={() => updateFilters({ coolerTypeFilter: val })}
+                      className={`rounded-[var(--radius-control)] border py-1 font-mono text-[10px] ${
+                        filters.coolerTypeFilter === val
+                          ? 'border-[var(--accent-border)] bg-[var(--accent-muted)] text-[var(--text-primary)]'
+                          : 'border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-secondary)]'
+                      }`}
+                    >
+                      {lbl}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div className="flex flex-col gap-1.5">
+                <div className="flex justify-between font-mono text-[10px] uppercase text-[var(--text-muted)]">
+                  <span>Макс. висота кулера</span>
+                  <span className="text-[var(--accent)]">
+                    {filters.maxCoolerHeightMm ? `≤ ${filters.maxCoolerHeightMm} мм` : 'Усі'}
+                  </span>
+                </div>
+                <input
+                  type="range"
+                  aria-label="Максимальна висота кулера"
+                  min={70}
+                  max={175}
+                  step={5}
+                  value={filters.maxCoolerHeightMm ?? 175}
+                  onChange={(e) => {
+                    const val = Number(e.target.value);
+                    updateFilters({ maxCoolerHeightMm: val >= 175 ? null : val });
+                  }}
+                  className="w-full accent-[var(--accent)]"
+                />
+              </div>
+            </>
+          )}
+
           {experience === 'beginner' && (
             <div className="rounded-[var(--radius-control)] border border-[var(--accent-border)] bg-[var(--accent-muted)] p-2.5 text-[11px] leading-relaxed text-[var(--text-secondary)]">
-              <strong className="text-[var(--text-primary)]">Порада:</strong> увімкніть «Лише
-              сумісні», щоб приховати моделі з конфліктами сокета, DDR чи габаритів корпусу.
+              <strong className="text-[var(--text-primary)]">Порада:</strong> увімкніть «Приховати
+              CONFLICT», щоб бачити лише моделі без критичних конфліктів.
             </div>
           )}
         </div>
       </aside>
 
-      {/* CENTER COLUMN: Search Bar + Precision Spec Table + Comparison Matrix */}
+      {/* CENTER COLUMN: Search + Concept-Specific Catalog Architecture + Comparison Matrix */}
       <section className="flex min-w-0 flex-col overflow-hidden border-r border-[var(--border-subtle)]">
-        {/* Search & Sort Header */}
         <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-4 py-3">
-          <div className="relative min-w-[220px] flex-1">
+          <div className="relative min-w-[200px] flex-1">
             <Search className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-[var(--text-muted)]" />
             <input
               type="search"
+              aria-label="Текстовий пошук по каталогу"
               value={filters.query}
               onChange={(e) => updateFilters({ query: e.target.value })}
               placeholder={`Пошук у категорії «${CATEGORY_META[filters.category].labelUk}»…`}
@@ -266,15 +584,15 @@ export const WorkspaceView: React.FC = () => {
           </div>
         </div>
 
-        {/* Precision Engineering Table */}
         <div className="flex-1 overflow-y-auto p-4">
-          <div className="mb-3 flex items-center justify-between">
+          <div className="mb-3 flex items-center justify-between gap-2">
             <div>
               <h1 className="text-sm font-semibold text-[var(--text-primary)]">
                 {CATEGORY_META[filters.category].labelUk}
               </h1>
               <p className="text-[11px] text-[var(--text-muted)]">
-                Знайдено {filteredCatalog.length} позицій · Джерело: локальні DEMO_FIXTURE
+                Знайдено {filteredCatalog.length} позицій · Джерело:{' '}
+                {validation.authority === 'JAVA_API' ? 'Java Core API' : 'локальні DEMO_FIXTURE'}
               </p>
             </div>
             {compareItems.length > 0 && (
@@ -297,12 +615,98 @@ export const WorkspaceView: React.FC = () => {
                 Скинути фільтри
               </button>
             </div>
+          ) : concept === 'titanium' ? (
+            /* Concept 02 Titanium Atelier: Editorial Architectural Hardware Cards */
+            <div className="flex flex-col gap-2.5">
+              {filteredCatalog.map((item) => {
+                const isSelected = build.slots[item.category] === item.id;
+                const severity = candidateSeverities.get(item.id) ?? 'UNKNOWN';
+                const sevStyle = SEVERITY_STYLE[severity];
+                const isCompared = compareIds.includes(item.id);
+                return (
+                  <article
+                    key={item.id}
+                    className={`rounded-[var(--radius-panel)] border p-3.5 transition-colors ${
+                      isSelected
+                        ? 'border-[var(--accent-border)] bg-[var(--accent-muted)]'
+                        : 'border-[var(--border-subtle)] bg-[var(--bg-elevated)] hover:border-[var(--border-strong)]'
+                    }`}
+                  >
+                    <div className="flex flex-wrap items-start justify-between gap-3">
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="font-mono text-[10px] uppercase tracking-wider text-[var(--accent)]">
+                            {item.brand}
+                          </span>
+                          <span
+                            className={`inline-flex items-center rounded-[var(--radius-pill)] border px-2 py-0.5 font-mono text-[10px] ${sevStyle.bgClass}`}
+                            style={{ color: sevStyle.colorVar }}
+                          >
+                            {sevStyle.label}
+                          </span>
+                        </div>
+                        <h2 className="mt-1 text-sm font-semibold text-[var(--text-primary)]">
+                          {item.name}
+                        </h2>
+                        <p className="mt-1 text-xs leading-relaxed text-[var(--text-secondary)]">
+                          {item.summaryUk}
+                        </p>
+                        <div className="mt-2 font-mono text-[11px] text-[var(--text-muted)]">
+                          {renderPrimarySpecs(item)}
+                        </div>
+                      </div>
+                      <div className="flex flex-col items-end gap-2">
+                        <div className="text-right">
+                          <div className="font-mono text-base font-semibold text-[var(--text-primary)]">
+                            {formatUah(item.offer.priceUah)}
+                          </div>
+                          <div className="font-mono text-[10px] text-[var(--text-muted)]">
+                            {item.offer.freshness} · {formatObservedAt(item.offer.observedAt)}
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-1.5">
+                          {item.offer.productUrl && (
+                            <button
+                              type="button"
+                              onClick={() => void handleOpenOfferUrl(item.offer.productUrl!)}
+                              aria-label={`Відкрити пропозицію ${item.name} у магазині`}
+                              className="forge-btn !px-2 !py-1"
+                            >
+                              <ExternalLink className="h-3.5 w-3.5" />
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => toggleCompare(item.id)}
+                            aria-label={`Додати ${item.name} до порівняння`}
+                            aria-pressed={isCompared}
+                            className={`forge-btn !px-2 !py-1 ${isCompared ? 'forge-btn-accent' : ''}`}
+                          >
+                            <GitCompare className="h-3.5 w-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => selectComponent(item.category, item.id)}
+                            className={`forge-btn !py-1 ${isSelected ? 'forge-btn-accent' : ''}`}
+                          >
+                            {isSelected && <Check className="h-3.5 w-3.5" />}
+                            <span>{isSelected ? 'Обрано' : 'У збірку'}</span>
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
           ) : (
-            <div className="overflow-hidden rounded-[var(--radius-panel)] border border-[var(--border-subtle)] bg-[var(--bg-elevated)]">
-              <table className="w-full border-collapse text-left text-xs">
+            /* Concept 01 Obsidian (Spacious Table) & Concept 03 Kinetic (High-Density CAD Matrix) */
+            <div className="overflow-x-auto rounded-[var(--radius-panel)] border border-[var(--border-subtle)] bg-[var(--bg-elevated)]">
+              <table className="w-full min-w-[600px] border-collapse text-left text-xs">
                 <thead>
                   <tr className="border-b border-[var(--border-subtle)] bg-[var(--bg-canvas)] font-mono text-[10px] uppercase tracking-wider text-[var(--text-muted)]">
                     <th className="px-3.5 py-2.5">Модель</th>
+                    {concept === 'kinetic' && <th className="px-2.5 py-2.5">Код</th>}
                     <th className="px-3 py-2.5">Ключові параметри</th>
                     <th className="px-3 py-2.5">Сумісність</th>
                     <th className="px-3 py-2.5 text-right">Орієнтир (₴)</th>
@@ -312,8 +716,10 @@ export const WorkspaceView: React.FC = () => {
                 <tbody className="divide-y divide-[var(--border-subtle)]">
                   {filteredCatalog.map((item) => {
                     const isSelected = build.slots[item.category] === item.id;
-                    const isCompatible = isCandidateCompatibleInPreview(item, build.slots, catalog);
+                    const severity = candidateSeverities.get(item.id) ?? 'UNKNOWN';
+                    const sevStyle = SEVERITY_STYLE[severity];
                     const isCompared = compareIds.includes(item.id);
+                    const cellPad = concept === 'kinetic' ? 'py-2' : 'py-3';
 
                     return (
                       <tr
@@ -324,39 +730,52 @@ export const WorkspaceView: React.FC = () => {
                             : 'hover:bg-[var(--bg-surface)]'
                         }`}
                       >
-                        <td className="px-3.5 py-3">
+                        <td className={`px-3.5 ${cellPad}`}>
                           <div className="font-semibold text-[var(--text-primary)]">{item.name}</div>
                           <div className="mt-0.5 text-[11px] text-[var(--text-muted)]">
                             {item.tierUk}
                           </div>
                         </td>
-                        <td className="px-3 py-3 font-mono text-[11px] text-[var(--text-secondary)]">
+                        {concept === 'kinetic' && (
+                          <td className={`px-2.5 ${cellPad} font-mono text-[10px] text-[var(--text-muted)]`}>
+                            {item.id}
+                          </td>
+                        )}
+                        <td className={`px-3 ${cellPad} font-mono text-[11px] text-[var(--text-secondary)]`}>
                           {renderPrimarySpecs(item)}
                         </td>
-                        <td className="px-3 py-3">
+                        <td className={`px-3 ${cellPad}`}>
                           <span
-                            className={`inline-flex items-center rounded-[var(--radius-pill)] border px-2 py-0.5 font-mono text-[10px] ${
-                              isCompatible
-                                ? 'border-emerald-500/25 bg-emerald-500/10 text-[var(--status-pass)]'
-                                : 'border-red-500/35 bg-red-500/10 text-[var(--status-conflict)]'
-                            }`}
+                            className={`inline-flex items-center rounded-[var(--radius-pill)] border px-2 py-0.5 font-mono text-[10px] ${sevStyle.bgClass}`}
+                            style={{ color: sevStyle.colorVar }}
                           >
-                            {isCompatible ? 'PASS' : 'CONFLICT'}
+                            {sevStyle.label}
                           </span>
                         </td>
-                        <td className="px-3 py-3 text-right">
+                        <td className={`px-3 ${cellPad} text-right`}>
                           <div className="font-mono font-semibold text-[var(--text-primary)]">
                             {formatUah(item.offer.priceUah)}
                           </div>
                           <div className="font-mono text-[9px] text-[var(--text-muted)]">
-                            {item.offer.freshness}
+                            {item.offer.freshness} · {formatObservedAt(item.offer.observedAt)}
                           </div>
                         </td>
-                        <td className="px-3.5 py-3 text-right">
+                        <td className={`px-3.5 ${cellPad} text-right`}>
                           <div className="inline-flex items-center gap-1.5">
+                            {item.offer.productUrl && (
+                              <button
+                                type="button"
+                                onClick={() => void handleOpenOfferUrl(item.offer.productUrl!)}
+                                aria-label={`Відкрити ${item.name} у магазині`}
+                                className="forge-btn !px-2 !py-1"
+                              >
+                                <ExternalLink className="h-3.5 w-3.5" />
+                              </button>
+                            )}
                             <button
                               type="button"
                               onClick={() => toggleCompare(item.id)}
+                              aria-label={`Порівняти ${item.name}`}
                               aria-pressed={isCompared}
                               title="Додати до порівняння (до 3 моделей)"
                               className={`forge-btn !px-2 !py-1 ${
@@ -403,6 +822,7 @@ export const WorkspaceView: React.FC = () => {
                       <button
                         type="button"
                         onClick={() => toggleCompare(item.id)}
+                        aria-label={`Прибрати ${item.name} із порівняння`}
                         className="text-[var(--text-muted)] hover:text-[var(--text-primary)]"
                       >
                         <X className="h-3.5 w-3.5" />
@@ -425,16 +845,23 @@ export const WorkspaceView: React.FC = () => {
         </div>
       </section>
 
-      {/* RIGHT COLUMN: Docked Live Ultra 3D Preview + Build Summary & Diagnostics */}
+      {/* RIGHT COLUMN: Docked Live Ultra 3D Preview + Editable Build Summary & Diagnostics */}
       <aside className="flex flex-col overflow-hidden bg-[var(--bg-elevated)]">
-        {/* Live 3D viewport with 1-click expand into Studio */}
-        <div className="relative h-[285px] shrink-0 border-b border-[var(--border-subtle)] bg-[var(--bg-canvas)]">
-          <ForgeViewport3D
-            compact
-            onSlotPicked={(slot) => {
-              focusSlotIn3D(slot);
-            }}
-          />
+        <div className="relative h-[275px] shrink-0 border-b border-[var(--border-subtle)] bg-[var(--bg-canvas)]">
+          <Suspense
+            fallback={
+              <div className="flex h-full w-full items-center justify-center font-mono text-xs text-[var(--text-muted)]">
+                Завантаження Ultra 3D…
+              </div>
+            }
+          >
+            <ForgeViewport3D
+              compact
+              onSlotPicked={(slot) => {
+                focusSlotIn3D(slot);
+              }}
+            />
+          </Suspense>
           <button
             type="button"
             onClick={() => setLayout('studio')}
@@ -445,11 +872,20 @@ export const WorkspaceView: React.FC = () => {
           </button>
         </div>
 
-        {/* Summary KPI Strip */}
+        <div className="border-b border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3.5 py-2">
+          <input
+            type="text"
+            aria-label="Назва поточної збірки"
+            value={build.name}
+            onChange={(e) => renameBuild(e.target.value)}
+            className="w-full truncate rounded border border-transparent bg-transparent text-xs font-semibold text-[var(--text-primary)] hover:border-[var(--border-subtle)] focus:border-[var(--accent-border)] focus:px-1.5"
+          />
+        </div>
+
         <div className="grid grid-cols-2 divide-x divide-[var(--border-subtle)] border-b border-[var(--border-subtle)] bg-[var(--bg-canvas)]">
           <div className="px-3.5 py-2.5">
             <div className="font-mono text-[10px] uppercase text-[var(--text-muted)]">
-              Разом (DEMO)
+              Разом ({validation.authority === 'JAVA_API' ? 'JAVA' : 'DEMO'})
             </div>
             <div className="mt-0.5 font-mono text-base font-semibold text-[var(--text-primary)]">
               {formatUah(validation.totalPriceUah)}
@@ -468,7 +904,6 @@ export const WorkspaceView: React.FC = () => {
           </div>
         </div>
 
-        {/* Full Diagnostic Ledger */}
         <div className="flex-1 overflow-y-auto p-3.5">
           <DiagnosticsPanel />
         </div>

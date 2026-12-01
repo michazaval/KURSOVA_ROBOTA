@@ -3,13 +3,17 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { CATEGORY_ORDER } from '../types/domain';
 import {
+  BEGINNER_PRESETS,
+  computeSlotsTotalUah,
   DEFAULT_DEMO_BUILD,
   DEMO_CATALOG,
+  evaluateCandidateSeverityInPreview,
   evaluateDemoFixturePreview,
+  formatUah,
   parseBuildJson,
   serializeBuildJson,
 } from '../data/demoFixtures';
-import { filterAndSortCatalog } from '../store/useForgeStore';
+import { DEFAULT_FILTERS, filterAndSortCatalog } from '../store/useForgeStore';
 
 describe('FORGE M1 Demo Fixtures & Honesty Invariants', () => {
   it('covers all 8 standard PC categories and explicitly labels every fixture as DEMO_FIXTURE', () => {
@@ -24,10 +28,23 @@ describe('FORGE M1 Demo Fixtures & Honesty Invariants', () => {
     }
   });
 
+  it('derives BEGINNER_PRESETS totals dynamically to match exact DEMO_CATALOG sums', () => {
+    for (const preset of BEGINNER_PRESETS) {
+      const expected = formatUah(computeSlotsTotalUah(preset.slots, DEMO_CATALOG));
+      expect(preset.budgetRangeUk).toContain(expected);
+    }
+  });
+
   it('enforces Ultra-only constraint and 3 distinct visual concepts in DESIGN_TOKENS.json', () => {
     const raw = readFileSync(resolve(process.cwd(), 'docs/DESIGN_TOKENS.json'), 'utf8');
     const tokens = JSON.parse(raw) as {
-      meta: { constraints: { graphicsMode: string; qualitySelectors: boolean; reducedMotionSupport: boolean } };
+      meta: {
+        constraints: {
+          graphicsMode: string;
+          qualitySelectors: boolean;
+          reducedMotionSupport: boolean;
+        };
+      };
       concepts: Record<string, { colors: { accent: string }; radius: { panel: string } }>;
     };
 
@@ -57,9 +74,15 @@ describe('Build JSON v1.0 Roundtrip & Corruption Safety (FR04)', () => {
     }
   });
 
-  it('safely rejects malformed JSON, wrong schemaVersion, unknown IDs, and cross-category mismatches', () => {
+  it('rejects malformed JSON, array slots, wrong schemaVersion, unknown IDs, and cross-category mismatches', () => {
     expect(parseBuildJson('{invalid json', DEMO_CATALOG).ok).toBe(false);
-    expect(parseBuildJson(JSON.stringify({ schemaVersion: '2.0', slots: {} }), DEMO_CATALOG).ok).toBe(false);
+    expect(parseBuildJson('[]', DEMO_CATALOG).ok).toBe(false);
+    expect(parseBuildJson(JSON.stringify({ schemaVersion: '1.0', slots: [] }), DEMO_CATALOG).ok).toBe(
+      false,
+    );
+    expect(parseBuildJson(JSON.stringify({ schemaVersion: '2.0', slots: {} }), DEMO_CATALOG).ok).toBe(
+      false,
+    );
     expect(
       parseBuildJson(
         JSON.stringify({ schemaVersion: '1.0', slots: { CPU: 'non-existent-id' } }),
@@ -75,7 +98,7 @@ describe('Build JSON v1.0 Roundtrip & Corruption Safety (FR04)', () => {
   });
 });
 
-describe('Demo Preview Diagnostics Coverage (PRD Acceptance Examples)', () => {
+describe('Demo Preview Diagnostics & Candidate Severity Coverage (FR05)', () => {
   it('passes default reference build cleanly and labels preview authority', () => {
     const res = evaluateDemoFixturePreview(DEFAULT_DEMO_BUILD.slots, DEMO_CATALOG);
     expect(res.overallStatus).toBe('PASS');
@@ -89,105 +112,148 @@ describe('Demo Preview Diagnostics Coverage (PRD Acceptance Examples)', () => {
       DEMO_CATALOG,
     );
     expect(res.overallStatus).toBe('CONFLICT');
-    expect(res.issues.some((i) => i.ruleId === 'PREVIEW_CPU_MOBO_SOCKET' && i.severity === 'CONFLICT')).toBe(
-      true,
-    );
+    expect(
+      res.issues.some((i) => i.ruleId === 'PREVIEW_CPU_MOBO_SOCKET' && i.severity === 'CONFLICT'),
+    ).toBe(true);
   });
 
-  it('reports UNKNOWN (never PASS) when BIOS support for Ryzen 9000 is unverified', () => {
+  it('reports UNKNOWN (never PASS) when BIOS support is unverified or missing specs exist', () => {
     const res = evaluateDemoFixturePreview(
       { ...DEFAULT_DEMO_BUILD.slots, CPU: 'cpu-r9-9900x', MOTHERBOARD: 'mb-x670e-proart' },
       DEMO_CATALOG,
     );
     expect(res.overallStatus).toBe('UNKNOWN');
-    expect(res.issues.some((i) => i.ruleId === 'PREVIEW_BIOS_VERSION' && i.severity === 'UNKNOWN')).toBe(
-      true,
+    expect(
+      res.issues.some((i) => i.ruleId === 'PREVIEW_BIOS_VERSION' && i.severity === 'UNKNOWN'),
+    ).toBe(true);
+
+    // Candidate severity for Workspace table MUST return UNKNOWN, NEVER PASS
+    const cpu9900x = DEMO_CATALOG.find((c) => c.id === 'cpu-r9-9900x')!;
+    expect(evaluateCandidateSeverityInPreview(cpu9900x, DEFAULT_DEMO_BUILD.slots, DEMO_CATALOG)).toBe(
+      'UNKNOWN',
     );
+
+    // Missing socket/bios data on synthetic component MUST yield UNKNOWN, never PASS
+    const customCatalog = [
+      ...DEMO_CATALOG,
+      {
+        ...DEMO_CATALOG[0],
+        id: 'cpu-missing-socket',
+        specs: { cores: 8 },
+      },
+    ];
+    const missingSocketRes = evaluateDemoFixturePreview(
+      { ...DEFAULT_DEMO_BUILD.slots, CPU: 'cpu-missing-socket' },
+      customCatalog,
+    );
+    expect(missingSocketRes.overallStatus).toBe('UNKNOWN');
   });
 
-  it('detects DDR4 RAM on DDR5 Motherboard, GPU length clearance, and PSU power conflicts', () => {
+  it('detects DDR4/DDR5, GPU length, Air cooler height, AIO 360 radiator, and PSU conflicts/warnings', () => {
     const ddrRes = evaluateDemoFixturePreview(
       { ...DEFAULT_DEMO_BUILD.slots, RAM: 'ram-ddr4-32-3600' },
       DEMO_CATALOG,
     );
     expect(ddrRes.overallStatus).toBe('CONFLICT');
 
-    const clearanceRes = evaluateDemoFixturePreview(
+    const gpuClearance = evaluateDemoFixturePreview(
       { ...DEFAULT_DEMO_BUILD.slots, GPU: 'gpu-4090-suprim', CASE: 'case-compact-315' },
       DEMO_CATALOG,
     );
-    expect(clearanceRes.issues.some((i) => i.ruleId === 'PREVIEW_GPU_CLEARANCE' && i.severity === 'CONFLICT')).toBe(
-      true,
+    expect(
+      gpuClearance.issues.some(
+        (i) => i.ruleId === 'PREVIEW_GPU_CLEARANCE' && i.severity === 'CONFLICT',
+      ),
+    ).toBe(true);
+
+    const airCoolerClearance = evaluateDemoFixturePreview(
+      { ...DEFAULT_DEMO_BUILD.slots, COOLER: 'cool-tower-172', CASE: 'case-compact-315' },
+      DEMO_CATALOG,
     );
+    expect(
+      airCoolerClearance.issues.some(
+        (i) => i.ruleId === 'PREVIEW_COOLER_CLEARANCE' && i.severity === 'CONFLICT',
+      ),
+    ).toBe(true);
+
+    const aioRadiatorClearance = evaluateDemoFixturePreview(
+      { ...DEFAULT_DEMO_BUILD.slots, COOLER: 'cool-aio-360', CASE: 'case-compact-315' },
+      DEMO_CATALOG,
+    );
+    expect(
+      aioRadiatorClearance.issues.some(
+        (i) => i.ruleId === 'PREVIEW_RADIATOR_CLEARANCE' && i.severity === 'CONFLICT',
+      ),
+    ).toBe(true);
 
     const psuConflict = evaluateDemoFixturePreview(
       { ...DEFAULT_DEMO_BUILD.slots, GPU: 'gpu-4090-suprim', PSU: 'psu-650-bronze' },
       DEMO_CATALOG,
     );
-    expect(psuConflict.issues.some((i) => i.ruleId === 'PREVIEW_PSU_POWER' && i.severity === 'CONFLICT')).toBe(
-      true,
-    );
+    expect(
+      psuConflict.issues.some((i) => i.ruleId === 'PREVIEW_PSU_POWER' && i.severity === 'CONFLICT'),
+    ).toBe(true);
 
-    const psuWarning = evaluateDemoFixturePreview(
-      { ...DEFAULT_DEMO_BUILD.slots, GPU: 'gpu-4080s-proart', PSU: 'psu-650-bronze' },
-      DEMO_CATALOG,
-    );
-    expect(psuWarning.issues.some((i) => i.ruleId === 'PREVIEW_PSU_POWER' && i.severity === 'WARNING')).toBe(
-      true,
+    const psu650 = DEMO_CATALOG.find((c) => c.id === 'psu-650-bronze')!;
+    expect(evaluateCandidateSeverityInPreview(psu650, DEFAULT_DEMO_BUILD.slots, DEMO_CATALOG)).toBe(
+      'WARNING',
     );
   });
 });
 
-describe('Multi-Criterion & Range Catalog Search (FR03)', () => {
-  it('filters by text, price range, length range, compatible-only, and handles empty results', () => {
-    const gpusUnder310 = filterAndSortCatalog(
+describe('Multi-Criterion & Range Catalog Search across Categories (FR03)', () => {
+  it('filters GPU by text, price range, length, VRAM, and handles empty results', () => {
+    const gpus = filterAndSortCatalog(
       DEMO_CATALOG,
       {
+        ...DEFAULT_FILTERS,
         category: 'GPU',
         query: 'RTX',
         minPriceUah: 20000,
         maxPriceUah: 50000,
         maxLengthMm: 310,
-        socketFilter: 'ALL',
+        minVramGb: 16,
         compatibleOnly: true,
-        sortBy: 'price_asc',
       },
       DEFAULT_DEMO_BUILD.slots,
     );
-    expect(gpusUnder310.map((g) => g.id)).toEqual(['gpu-4070s-dual', 'gpu-4080s-proart']);
+    expect(gpus.map((g) => g.id)).toEqual(['gpu-4080s-proart']);
 
-    // Compatible-only hides LGA1700 motherboard when AM5 CPU is installed
-    const compatMobos = filterAndSortCatalog(
-      DEMO_CATALOG,
-      {
-        category: 'MOTHERBOARD',
-        query: '',
-        minPriceUah: null,
-        maxPriceUah: null,
-        maxLengthMm: null,
-        socketFilter: 'ALL',
-        compatibleOnly: true,
-        sortBy: 'price_asc',
-      },
-      DEFAULT_DEMO_BUILD.slots,
-    );
-    expect(compatMobos.every((m) => m.specs.socket === 'AM5')).toBe(true);
-
-    // Impossible filter returns empty array cleanly
     const empty = filterAndSortCatalog(
       DEMO_CATALOG,
-      {
-        category: 'GPU',
-        query: 'nonexistent-model',
-        minPriceUah: null,
-        maxPriceUah: null,
-        maxLengthMm: null,
-        socketFilter: 'ALL',
-        compatibleOnly: false,
-        sortBy: 'price_asc',
-      },
+      { ...DEFAULT_FILTERS, category: 'GPU', query: 'nonexistent-model' },
       DEFAULT_DEMO_BUILD.slots,
     );
     expect(empty).toEqual([]);
+  });
+
+  it('filters CPU, PSU, RAM, CASE, and COOLER by category-specific criteria', () => {
+    const lowTdpAm5 = filterAndSortCatalog(
+      DEMO_CATALOG,
+      { ...DEFAULT_FILTERS, category: 'CPU', socketFilter: 'AM5', maxTdpW: 110 },
+      DEFAULT_DEMO_BUILD.slots,
+    );
+    expect(lowTdpAm5.map((c) => c.id)).toEqual(['cpu-r5-7600x']);
+
+    const atx31Psus = filterAndSortCatalog(
+      DEMO_CATALOG,
+      { ...DEFAULT_FILTERS, category: 'PSU', minWattageW: 900, atx31Only: true },
+      DEFAULT_DEMO_BUILD.slots,
+    );
+    expect(atx31Psus.map((p) => p.id)).toEqual(['psu-hx1000i']);
+
+    const ddr5_64 = filterAndSortCatalog(
+      DEMO_CATALOG,
+      { ...DEFAULT_FILTERS, category: 'RAM', memoryTypeFilter: 'DDR5', minCapacityGb: 64 },
+      DEFAULT_DEMO_BUILD.slots,
+    );
+    expect(ddr5_64.map((r) => r.id)).toEqual(['ram-ddr5-64-6000']);
+
+    const airUnder166 = filterAndSortCatalog(
+      DEMO_CATALOG,
+      { ...DEFAULT_FILTERS, category: 'COOLER', coolerTypeFilter: 'AIR', maxCoolerHeightMm: 166 },
+      DEFAULT_DEMO_BUILD.slots,
+    );
+    expect(airUnder166.map((c) => c.id)).toEqual(['cool-nh-d15']);
   });
 });

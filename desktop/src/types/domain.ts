@@ -119,6 +119,7 @@ export interface ComponentSpecs {
   slotsWidth?: number;
   maxGpuLengthMm?: number;
   maxCoolerHeightMm?: number;
+  maxRadiatorMm?: number;
   coolerHeightMm?: number;
   coolerType?: 'AIR' | 'AIO_360';
   wattageW?: number;

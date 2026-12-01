@@ -90,7 +90,7 @@ function createFanAssembly(
     group.add(ring);
   }
 
-  // Spinning rotor hub (chrome center medallion) + 9 swept blades
+  // Spinning rotor hub (chrome center medallion) + 9 swept blades via single InstancedMesh (1 draw call)
   const rotor = new THREE.Group();
   const hub = new THREE.Mesh(
     new THREE.CylinderGeometry(radius * 0.28, radius * 0.28, depth * 0.65, 24),
@@ -106,18 +106,21 @@ function createFanAssembly(
   hubCap.rotation.x = Math.PI / 2;
   rotor.add(hubCap);
 
-  const bladeGeo = new THREE.BoxGeometry(radius * 0.68, radius * 0.19, depth * 0.1);
   const bladeCount = 9;
+  const bladeGeo = new THREE.BoxGeometry(radius * 0.68, radius * 0.19, depth * 0.1);
+  const bladesInst = new THREE.InstancedMesh(bladeGeo, pal.fanBlade, bladeCount);
+  const dummy = new THREE.Object3D();
+  const pitch = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), 0.44);
   for (let i = 0; i < bladeCount; i += 1) {
     const angle = (i / bladeCount) * Math.PI * 2;
-    const pivot = new THREE.Group();
-    pivot.rotation.z = angle;
-    const blade = new THREE.Mesh(bladeGeo, pal.fanBlade);
-    blade.position.x = radius * 0.52;
-    blade.rotation.x = 0.44;
-    pivot.add(blade);
-    rotor.add(pivot);
+    const zRot = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), angle);
+    dummy.position.set(Math.cos(angle) * radius * 0.52, Math.sin(angle) * radius * 0.52, 0);
+    dummy.quaternion.copy(zRot).multiply(pitch);
+    dummy.updateMatrix();
+    bladesInst.setMatrixAt(i, dummy.matrix);
   }
+  bladesInst.instanceMatrix.needsUpdate = true;
+  rotor.add(bladesInst);
   group.add(rotor);
   spinningFans.push(rotor);
 
@@ -259,12 +262,16 @@ function buildCase(
     const slatSpan = W - 0.044;
     const slatMat = archetype === 'case-mesh-atx' ? pal.caseWoodSlat : pal.caseTrim;
     const slatGeo = createBeveledBoxGeometry(0.012, H - 0.036, 0.009, 0.0015, 0.002);
+    const slatsInst = new THREE.InstancedMesh(slatGeo, slatMat, slatCount);
+    const slatDummy = new THREE.Object3D();
     for (let i = 0; i < slatCount; i += 1) {
       const z = -slatSpan / 2 + (i / (slatCount - 1)) * slatSpan;
-      const slat = new THREE.Mesh(slatGeo, slatMat);
-      slat.position.set(L / 2 - 0.004, baseY + H / 2, z);
-      group.add(slat);
+      slatDummy.position.set(L / 2 - 0.004, baseY + H / 2, z);
+      slatDummy.updateMatrix();
+      slatsInst.setMatrixAt(i, slatDummy.matrix);
     }
+    slatsInst.instanceMatrix.needsUpdate = true;
+    group.add(slatsInst);
 
     for (let i = 0; i < 3; i += 1) {
       const fan = createFanAssembly(0.05, 0.022, pal, spinningFans, true);
@@ -349,17 +356,30 @@ function buildMotherboard(
   const finGeo = new THREE.BoxGeometry(0.0028, 0.026, 0.025);
   const chokeGeo = new THREE.BoxGeometry(0.007, 0.007, 0.007);
   const capGeo = new THREE.CylinderGeometry(0.0032, 0.0032, 0.008, 12);
+  const finInst = new THREE.InstancedMesh(finGeo, pal.heatsinkBrushed, 8);
+  const chokeInst = new THREE.InstancedMesh(chokeGeo, pal.caseTrim, 8);
+  const capInst = new THREE.InstancedMesh(capGeo, pal.caseChrome, 8);
+  const vrmDummy = new THREE.Object3D();
   for (let i = 0; i < 8; i += 1) {
     const x = -0.058 + i * 0.0115;
-    const fin = new THREE.Mesh(finGeo, pal.heatsinkBrushed);
-    fin.position.set(x, 0.132, 0.014);
-    const choke = new THREE.Mesh(chokeGeo, pal.caseTrim);
-    choke.position.set(x, 0.109, 0.006);
-    const cap = new THREE.Mesh(capGeo, pal.caseChrome);
-    cap.rotation.x = Math.PI / 2;
-    cap.position.set(x, 0.099, 0.006);
-    group.add(fin, choke, cap);
+    vrmDummy.rotation.set(0, 0, 0);
+    vrmDummy.position.set(x, 0.132, 0.014);
+    vrmDummy.updateMatrix();
+    finInst.setMatrixAt(i, vrmDummy.matrix);
+
+    vrmDummy.position.set(x, 0.109, 0.006);
+    vrmDummy.updateMatrix();
+    chokeInst.setMatrixAt(i, vrmDummy.matrix);
+
+    vrmDummy.position.set(x, 0.099, 0.006);
+    vrmDummy.rotation.set(Math.PI / 2, 0, 0);
+    vrmDummy.updateMatrix();
+    capInst.setMatrixAt(i, vrmDummy.matrix);
   }
+  finInst.instanceMatrix.needsUpdate = true;
+  chokeInst.instanceMatrix.needsUpdate = true;
+  capInst.instanceMatrix.needsUpdate = true;
+  group.add(finInst, chokeInst, capInst);
 
   // CPU Socket retention bracket
   const sockW = isLga ? 0.042 : 0.046;
@@ -556,15 +576,19 @@ function buildGpu(
   shroud.position.set(centerX, 0, D / 2);
   group.add(shroud);
 
-  // Exposed precision aluminum heatsink fin stack along front-facing side (+Z)
+  // Exposed precision aluminum heatsink fin stack via single InstancedMesh (1 draw call)
   const finCount = Math.floor(L * 88);
   const finGeo = new THREE.BoxGeometry(0.0022, T * 0.52, 0.014);
+  const finsInst = new THREE.InstancedMesh(finGeo, pal.gpuFinStack, finCount);
+  const finDummy = new THREE.Object3D();
   for (let i = 0; i < finCount; i += 1) {
     const fx = -0.095 + (i / finCount) * (L - 0.02);
-    const fin = new THREE.Mesh(finGeo, pal.gpuFinStack);
-    fin.position.set(fx, -0.002, D - 0.005);
-    group.add(fin);
+    finDummy.position.set(fx, -0.002, D - 0.005);
+    finDummy.updateMatrix();
+    finsInst.setMatrixAt(i, finDummy.matrix);
   }
+  finsInst.instanceMatrix.needsUpdate = true;
+  group.add(finsInst);
 
   // Chamfered brushed aluminum accent rail + crisp physical lightbar
   const rail = new THREE.Mesh(
@@ -933,11 +957,13 @@ export function buildAssembledPC(
   };
 
   const dispose = () => {
+    const geometries = new Set<THREE.BufferGeometry>();
     root.traverse((obj) => {
       if (obj instanceof THREE.Mesh) {
-        obj.geometry.dispose();
+        geometries.add(obj.geometry);
       }
     });
+    geometries.forEach((g) => g.dispose());
   };
 
   return {

@@ -1,4 +1,12 @@
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import React, {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import type {
   BuildSlots,
   BuildValidationDto,
@@ -12,19 +20,23 @@ import type {
   CatalogFilters,
   ExperienceMode,
   LayoutMode,
+  SavedCameraState,
   SceneControlsState,
-  SceneTelemetry,
   VisualConcept,
 } from '../types/ui';
 import {
   DEFAULT_DEMO_BUILD,
   DEMO_CATALOG,
+  evaluateCandidateSeverityInPreview,
   evaluateDemoFixturePreview,
-  isCandidateCompatibleInPreview,
   parseBuildJson,
   serializeBuildJson,
 } from '../data/demoFixtures';
-import { startNonBlockingHealthMonitor } from '../data/apiClient';
+import {
+  loadCatalog,
+  startNonBlockingHealthMonitor,
+  validateBuildWithFallback,
+} from '../data/apiClient';
 
 const STORAGE_KEY_BUILD = 'forge.build.v1';
 const STORAGE_KEY_CONCEPT = 'forge.concept.v1';
@@ -64,8 +76,14 @@ export interface ForgeStateContextValue {
   sceneControls: SceneControlsState;
   updateSceneControls: (patch: Partial<SceneControlsState>) => void;
   focusSlotIn3D: (slot: ComponentCategory) => void;
-  telemetry: SceneTelemetry | null;
-  setTelemetry: (t: SceneTelemetry) => void;
+  cameraPresetVersion: number;
+  savedCameraRef: React.MutableRefObject<SavedCameraState | null>;
+
+  // Preserved Studio inspector state across Studio <-> Workspace switches (FR06)
+  studioInspectorOpen: boolean;
+  setStudioInspectorOpen: (open: boolean) => void;
+  studioInspectorTab: 'swap' | 'diagnostics';
+  setStudioInspectorTab: (tab: 'swap' | 'diagnostics') => void;
 
   health: ServiceHealthDto;
   copilotOpen: boolean;
@@ -79,13 +97,23 @@ export interface ForgeStateContextValue {
   showToast: (msg: string) => void;
 }
 
-const DEFAULT_FILTERS: CatalogFilters = {
+export const DEFAULT_FILTERS: CatalogFilters = {
   category: 'GPU',
   query: '',
   minPriceUah: null,
   maxPriceUah: null,
-  maxLengthMm: null,
   socketFilter: 'ALL',
+  maxTdpW: null,
+  minM2Slots: null,
+  maxLengthMm: null,
+  minVramGb: null,
+  memoryTypeFilter: 'ALL',
+  minCapacityGb: null,
+  minWattageW: null,
+  atx31Only: false,
+  minGpuClearanceMm: null,
+  coolerTypeFilter: 'ALL',
+  maxCoolerHeightMm: null,
   compatibleOnly: false,
   sortBy: 'price_asc',
 };
@@ -161,23 +189,88 @@ export function filterAndSortCatalog(
       return false;
     }
     if (
-      filters.maxLengthMm !== null &&
-      item.specs.lengthMm !== undefined &&
-      item.specs.lengthMm > filters.maxLengthMm
-    ) {
-      return false;
-    }
-    if (
       filters.socketFilter !== 'ALL' &&
-      item.specs.socket !== undefined &&
+      (item.category === 'CPU' || item.category === 'MOTHERBOARD') &&
       item.specs.socket !== filters.socketFilter
     ) {
       return false;
     }
+    if (
+      filters.maxTdpW !== null &&
+      item.specs.tdpW !== undefined &&
+      item.specs.tdpW > filters.maxTdpW
+    ) {
+      return false;
+    }
+    if (
+      filters.minM2Slots !== null &&
+      item.category === 'MOTHERBOARD' &&
+      (item.specs.m2Slots ?? 0) < filters.minM2Slots
+    ) {
+      return false;
+    }
+    if (
+      filters.maxLengthMm !== null &&
+      item.category === 'GPU' &&
+      (item.specs.lengthMm ?? Number.MAX_SAFE_INTEGER) > filters.maxLengthMm
+    ) {
+      return false;
+    }
+    if (
+      filters.minVramGb !== null &&
+      item.category === 'GPU' &&
+      (item.specs.vramGb ?? 0) < filters.minVramGb
+    ) {
+      return false;
+    }
+    if (
+      filters.memoryTypeFilter !== 'ALL' &&
+      item.category === 'RAM' &&
+      item.specs.memoryType !== filters.memoryTypeFilter
+    ) {
+      return false;
+    }
+    if (
+      filters.minCapacityGb !== null &&
+      (item.category === 'RAM' || item.category === 'STORAGE') &&
+      (item.specs.capacityGb ?? 0) < filters.minCapacityGb
+    ) {
+      return false;
+    }
+    if (
+      filters.minWattageW !== null &&
+      item.category === 'PSU' &&
+      (item.specs.wattageW ?? 0) < filters.minWattageW
+    ) {
+      return false;
+    }
+    if (filters.atx31Only && item.category === 'PSU' && !item.specs.atx31) {
+      return false;
+    }
+    if (
+      filters.minGpuClearanceMm !== null &&
+      item.category === 'CASE' &&
+      (item.specs.maxGpuLengthMm ?? 0) < filters.minGpuClearanceMm
+    ) {
+      return false;
+    }
+    if (
+      filters.coolerTypeFilter !== 'ALL' &&
+      item.category === 'COOLER' &&
+      item.specs.coolerType !== filters.coolerTypeFilter
+    ) {
+      return false;
+    }
+    if (
+      filters.maxCoolerHeightMm !== null &&
+      item.category === 'COOLER' &&
+      (item.specs.coolerHeightMm ?? Number.MAX_SAFE_INTEGER) > filters.maxCoolerHeightMm
+    ) {
+      return false;
+    }
     if (filters.compatibleOnly) {
-      if (!isCandidateCompatibleInPreview(item, currentSlots, catalog)) {
-        return false;
-      }
+      const severity = evaluateCandidateSeverityInPreview(item, currentSlots, catalog);
+      if (severity === 'CONFLICT') return false;
     }
     return true;
   });
@@ -185,7 +278,10 @@ export function filterAndSortCatalog(
   return [...matches].sort((a, b) => {
     switch (filters.sortBy) {
       case 'price_asc':
-        return (a.offer.priceUah ?? Number.MAX_SAFE_INTEGER) - (b.offer.priceUah ?? Number.MAX_SAFE_INTEGER);
+        return (
+          (a.offer.priceUah ?? Number.MAX_SAFE_INTEGER) -
+          (b.offer.priceUah ?? Number.MAX_SAFE_INTEGER)
+        );
       case 'price_desc':
         return (b.offer.priceUah ?? -1) - (a.offer.priceUah ?? -1);
       case 'power_desc':
@@ -203,7 +299,7 @@ export const ForgeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const [reducedMotion, setReducedMotionState] = useState<boolean>(loadInitialReducedMotion);
   const [introVisible, setIntroVisible] = useState<boolean>(() => !loadInitialReducedMotion());
 
-  const [catalog] = useState<ComponentDto[]>(DEMO_CATALOG);
+  const [catalog, setCatalog] = useState<ComponentDto[]>(DEMO_CATALOG);
   const [build, setBuild] = useState<PCBuildDto>(loadInitialBuild);
   const [selectedSlot, setSelectedSlotState] = useState<ComponentCategory>('GPU');
   const [lastInstalledSlot, setLastInstalledSlot] = useState<{
@@ -214,8 +310,14 @@ export const ForgeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const [filters, setFilters] = useState<CatalogFilters>(DEFAULT_FILTERS);
   const [compareIds, setCompareIds] = useState<string[]>([]);
   const [sceneControls, setSceneControls] = useState<SceneControlsState>(DEFAULT_SCENE_CONTROLS);
-  const [telemetry, setTelemetry] = useState<SceneTelemetry | null>(null);
+  const [cameraPresetVersion, setCameraPresetVersion] = useState<number>(0);
+  const savedCameraRef = useRef<SavedCameraState | null>(null);
+
+  const [studioInspectorOpen, setStudioInspectorOpen] = useState<boolean>(true);
+  const [studioInspectorTab, setStudioInspectorTab] = useState<'swap' | 'diagnostics'>('swap');
+
   const [health, setHealth] = useState<ServiceHealthDto>(INITIAL_HEALTH);
+  const [remoteValidation, setRemoteValidation] = useState<BuildValidationDto | null>(null);
   const [copilotOpen, setCopilotOpen] = useState<boolean>(false);
   const [guideOpen, setGuideOpen] = useState<boolean>(false);
   const [toast, setToast] = useState<string | null>(null);
@@ -230,7 +332,6 @@ export const ForgeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     return () => clearTimeout(t);
   }, [toast]);
 
-  // Apply visual concept & reduced-motion data attributes on documentElement
   useEffect(() => {
     document.documentElement.setAttribute('data-concept', concept);
     try {
@@ -249,7 +350,6 @@ export const ForgeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     }
   }, [reducedMotion]);
 
-  // Persist build locally across reloads (FR04)
   useEffect(() => {
     try {
       window.localStorage.setItem(STORAGE_KEY_BUILD, serializeBuildJson(build));
@@ -263,13 +363,43 @@ export const ForgeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     return startNonBlockingHealthMonitor(setHealth);
   }, []);
 
-  // Keyboard shortcuts (NFR05): Alt+1 Studio, Alt+2 Workspace, Esc closes overlays/intro
+  // Sync catalog from local Java API automatically when available, canceling stale requests (NFR03)
+  useEffect(() => {
+    if (!health.localJavaAvailable) return;
+    const controller = new AbortController();
+    void loadCatalog(true, controller.signal).then((items) => {
+      if (!controller.signal.aborted) {
+        setCatalog(items);
+      }
+    });
+    return () => controller.abort();
+  }, [health.localJavaAvailable]);
+
+  // Validate build against authoritative Java API when available, canceling stale calls (NFR03)
+  useEffect(() => {
+    if (!health.localJavaAvailable) {
+      setRemoteValidation(null);
+      return;
+    }
+    const controller = new AbortController();
+    void validateBuildWithFallback(build.slots, catalog, true, controller.signal).then((res) => {
+      if (!controller.signal.aborted) {
+        setRemoteValidation(res);
+      }
+    });
+    return () => controller.abort();
+  }, [build.slots, catalog, health.localJavaAvailable]);
+
+  // Keyboard shortcuts (NFR05): Alt+1 Studio, Alt+2 Workspace, Esc/Space closes intro/overlays
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         if (introVisible) setIntroVisible(false);
         else if (copilotOpen) setCopilotOpen(false);
         else if (guideOpen) setGuideOpen(false);
+      } else if (e.key === ' ' && introVisible) {
+        e.preventDefault();
+        setIntroVisible(false);
       } else if (e.altKey && e.key === '1') {
         e.preventDefault();
         setLayout('studio');
@@ -309,38 +439,42 @@ export const ForgeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         },
       }));
       setSelectedSlotState(category);
-      setLastInstalledSlot({ slot: category, timestamp: Date.now() });
+      if (componentId !== null) {
+        setLastInstalledSlot({ slot: category, timestamp: Date.now() });
+      }
     },
     [],
   );
 
-  const applyPresetSlots = useCallback((name: string, slots: BuildSlots) => {
-    setBuild((prev) => ({
-      ...prev,
-      name,
-      updatedAt: new Date().toISOString(),
-      slots: { ...slots },
-    }));
-    setLastInstalledSlot({ slot: 'GPU', timestamp: Date.now() });
-    showToast(`Застосовано збірку «${name}»`);
-  }, [showToast]);
+  const applyPresetSlots = useCallback(
+    (name: string, slots: BuildSlots) => {
+      setBuild((prev) => ({
+        ...prev,
+        name,
+        updatedAt: new Date().toISOString(),
+        slots: { ...slots },
+      }));
+      setLastInstalledSlot({ slot: 'GPU', timestamp: Date.now() });
+      showToast(`Застосовано збірку «${name}»`);
+    },
+    [showToast],
+  );
 
   const renameBuild = useCallback((name: string) => {
+    const trimmed = name.trim().slice(0, 80);
     setBuild((prev) => ({
       ...prev,
-      name,
+      name: trimmed.length > 0 ? trimmed : prev.name,
       updatedAt: new Date().toISOString(),
     }));
   }, []);
 
+  // StrictMode-pure filter update (no nested setState inside updater)
   const updateFilters = useCallback((patch: Partial<CatalogFilters>) => {
-    setFilters((prev) => {
-      const next = { ...prev, ...patch };
-      if (patch.category && patch.category !== prev.category) {
-        setSelectedSlotState(patch.category);
-      }
-      return next;
-    });
+    setFilters((prev) => ({ ...prev, ...patch }));
+    if (patch.category) {
+      setSelectedSlotState(patch.category);
+    }
   }, []);
 
   const resetFilters = useCallback(() => {
@@ -366,6 +500,9 @@ export const ForgeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   const updateSceneControls = useCallback((patch: Partial<SceneControlsState>) => {
     setSceneControls((prev) => ({ ...prev, ...patch }));
+    if (patch.cameraPreset) {
+      setCameraPresetVersion((v) => v + 1);
+    }
   }, []);
 
   const focusSlotIn3D = useCallback((slot: ComponentCategory) => {
@@ -386,12 +523,15 @@ export const ForgeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       cameraPreset: presetMap[slot],
       glassRemoved: slot === 'CASE' ? prev.glassRemoved : true,
     }));
+    setCameraPresetVersion((v) => v + 1);
   }, []);
 
-  const validation = useMemo(
+  const previewValidation = useMemo(
     () => evaluateDemoFixturePreview(build.slots, catalog),
     [build.slots, catalog],
   );
+
+  const validation = remoteValidation ?? previewValidation;
 
   const filteredCatalog = useMemo(
     () => filterAndSortCatalog(catalog, filters, build.slots),
@@ -444,8 +584,12 @@ export const ForgeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       sceneControls,
       updateSceneControls,
       focusSlotIn3D,
-      telemetry,
-      setTelemetry,
+      cameraPresetVersion,
+      savedCameraRef,
+      studioInspectorOpen,
+      setStudioInspectorOpen,
+      studioInspectorTab,
+      setStudioInspectorTab,
       health,
       copilotOpen,
       setCopilotOpen,
@@ -482,7 +626,9 @@ export const ForgeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       sceneControls,
       updateSceneControls,
       focusSlotIn3D,
-      telemetry,
+      cameraPresetVersion,
+      studioInspectorOpen,
+      studioInspectorTab,
       health,
       copilotOpen,
       guideOpen,

@@ -9,6 +9,7 @@ import { CATEGORY_META, CATEGORY_ORDER } from '../types/domain';
 import type { ComponentCategory, ComponentDto } from '../types/domain';
 import type { CameraPreset } from '../types/ui';
 import { useForge } from '../store/useForgeStore';
+import { useTelemetry } from '../store/TelemetryContext';
 import {
   createBackdropTexture,
   createFloorTexture,
@@ -16,6 +17,7 @@ import {
   createStudioEnvironment,
   getConceptStageColors,
   type ForgeMaterialPalette,
+  type StudioEnvironmentHandle,
 } from './materials';
 import { buildAssembledPC, type AssembledPCResult } from './components3d';
 
@@ -49,12 +51,15 @@ export const ForgeViewport3D: React.FC<ForgeViewport3DProps> = ({
     sceneControls,
     reducedMotion,
     lastInstalledSlot,
-    setTelemetry,
+    cameraPresetVersion,
+    savedCameraRef,
   } = useForge();
+  const { setTelemetry } = useTelemetry();
 
   const containerRef = useRef<HTMLDivElement | null>(null);
   const [hoveredSlot, setHoveredSlot] = useState<ComponentCategory | null>(null);
   const [webglError, setWebglError] = useState<string | null>(null);
+  const [cameraAngles, setCameraAngles] = useState<{ az: number; el: number }>({ az: 41, el: 19 });
 
   const sceneRef = useRef<THREE.Scene | null>(null);
   const rendererRef = useRef<THREE.WebGLRenderer | null>(null);
@@ -62,10 +67,12 @@ export const ForgeViewport3D: React.FC<ForgeViewport3DProps> = ({
   const cameraRef = useRef<THREE.PerspectiveCamera | null>(null);
   const controlsRef = useRef<OrbitControls | null>(null);
   const paletteRef = useRef<ForgeMaterialPalette | null>(null);
+  const envHandleRef = useRef<StudioEnvironmentHandle | null>(null);
   const assembledRef = useRef<AssembledPCResult | null>(null);
   const floorMatRef = useRef<THREE.MeshBasicMaterial | null>(null);
   const rimLightRef = useRef<THREE.DirectionalLight | null>(null);
   const interiorLightRef = useRef<THREE.PointLight | null>(null);
+  const needsRenderRef = useRef<boolean>(true);
 
   const reducedMotionRef = useRef(reducedMotion);
   const controlsStateRef = useRef(sceneControls);
@@ -75,8 +82,8 @@ export const ForgeViewport3D: React.FC<ForgeViewport3DProps> = ({
   const installAnimRef = useRef<{ slot: ComponentCategory; startMs: number } | null>(null);
   const targetCamPosRef = useRef<THREE.Vector3 | null>(null);
   const targetCamLookRef = useRef<THREE.Vector3 | null>(null);
-  const explodeProgressRef = useRef(0);
-  const glassProgressRef = useRef(0);
+  const explodeProgressRef = useRef(sceneControls.exploded ? 1 : 0);
+  const glassProgressRef = useRef(sceneControls.glassRemoved || sceneControls.exploded ? 1 : 0);
   const conceptRef = useRef(concept);
 
   reducedMotionRef.current = reducedMotion;
@@ -104,10 +111,18 @@ export const ForgeViewport3D: React.FC<ForgeViewport3DProps> = ({
     return map;
   }, [build.slots, catalog]);
 
+  // Mark scene dirty whenever controls/selection/conflicts change (critical for on-demand Reduced Motion)
   useEffect(() => {
+    needsRenderRef.current = true;
+  }, [sceneControls, selectedSlot, conflictSlots, reducedMotion, concept]);
+
+  // Trigger camera transition ONLY when user explicitly selects a preset or clicks a slot
+  useEffect(() => {
+    if (cameraPresetVersion === 0) return;
     const preset = CAMERA_PRESETS[sceneControls.cameraPreset];
     targetCamPosRef.current = new THREE.Vector3(...preset.pos);
     targetCamLookRef.current = new THREE.Vector3(...preset.target);
+    needsRenderRef.current = true;
     if (reducedMotionRef.current && cameraRef.current && controlsRef.current) {
       cameraRef.current.position.copy(targetCamPosRef.current);
       controlsRef.current.target.copy(targetCamLookRef.current);
@@ -115,7 +130,7 @@ export const ForgeViewport3D: React.FC<ForgeViewport3DProps> = ({
       targetCamPosRef.current = null;
       targetCamLookRef.current = null;
     }
-  }, [sceneControls.cameraPreset]);
+  }, [cameraPresetVersion, sceneControls.cameraPreset]);
 
   useEffect(() => {
     if (lastInstalledSlot && !reducedMotionRef.current) {
@@ -123,6 +138,7 @@ export const ForgeViewport3D: React.FC<ForgeViewport3DProps> = ({
         slot: lastInstalledSlot.slot,
         startMs: performance.now(),
       };
+      needsRenderRef.current = true;
     }
   }, [lastInstalledSlot]);
 
@@ -147,7 +163,11 @@ export const ForgeViewport3D: React.FC<ForgeViewport3DProps> = ({
     const initH = Math.max(container.clientHeight || 600, 100);
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     renderer.setPixelRatio(dpr);
-    renderer.setSize(initW, initH);
+    // Keep CSS dimensions fluid 100% so window resizes never clip canvas or break raycasting
+    renderer.setSize(initW, initH, false);
+    renderer.domElement.style.width = '100%';
+    renderer.domElement.style.height = '100%';
+    renderer.domElement.style.display = 'block';
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.24;
     renderer.shadowMap.enabled = true;
@@ -174,12 +194,16 @@ export const ForgeViewport3D: React.FC<ForgeViewport3DProps> = ({
 
     const scene = new THREE.Scene();
     const stage = getConceptStageColors(concept);
-    scene.background = createBackdropTexture(concept);
     sceneRef.current = scene;
 
     const camera = new THREE.PerspectiveCamera(compact ? 38 : 34, initW / initH, 0.04, 18);
+    const restored = savedCameraRef.current;
     const initialPreset = CAMERA_PRESETS[controlsStateRef.current.cameraPreset];
-    camera.position.set(...initialPreset.pos);
+    if (restored) {
+      camera.position.set(...restored.pos);
+    } else {
+      camera.position.set(...initialPreset.pos);
+    }
     cameraRef.current = camera;
 
     // WebGL2 native 4x MSAA HalfFloat render target + restrained studio UnrealBloomPass
@@ -188,16 +212,27 @@ export const ForgeViewport3D: React.FC<ForgeViewport3DProps> = ({
       samples: 4,
     });
     const composer = new EffectComposer(renderer, rt);
+    const renderPass = new RenderPass(scene, camera);
+    const bloomPass = new UnrealBloomPass(
+      new THREE.Vector2(initW * dpr, initH * dpr),
+      0.22,
+      0.42,
+      1.15,
+    );
+    const outputPass = new OutputPass();
+    composer.addPass(renderPass);
+    composer.addPass(bloomPass);
+    composer.addPass(outputPass);
     composer.setPixelRatio(dpr);
     composer.setSize(initW, initH);
-    composer.addPass(new RenderPass(scene, camera));
-    const bloomPass = new UnrealBloomPass(new THREE.Vector2(initW, initH), 0.22, 0.42, 1.15);
-    composer.addPass(bloomPass);
-    composer.addPass(new OutputPass());
     composerRef.current = composer;
 
     const controls = new OrbitControls(camera, renderer.domElement);
-    controls.target.set(...initialPreset.target);
+    if (restored) {
+      controls.target.set(...restored.target);
+    } else {
+      controls.target.set(...initialPreset.target);
+    }
     controls.enableDamping = true;
     controls.dampingFactor = 0.06;
     controls.minDistance = 0.34;
@@ -208,13 +243,33 @@ export const ForgeViewport3D: React.FC<ForgeViewport3DProps> = ({
     controls.update();
     controlsRef.current = controls;
 
+    const saveCameraState = () => {
+      const az = Math.round((controls.getAzimuthalAngle() * 180) / Math.PI);
+      const el = Math.round(90 - (controls.getPolarAngle() * 180) / Math.PI);
+      savedCameraRef.current = {
+        pos: [camera.position.x, camera.position.y, camera.position.z],
+        target: [controls.target.x, controls.target.y, controls.target.z],
+        azimuthDeg: az,
+        elevationDeg: el,
+      };
+      if (conceptRef.current === 'kinetic' && !compact) {
+        setCameraAngles((prev) => (prev.az === az && prev.el === el ? prev : { az, el }));
+      }
+    };
+
     const onControlStart = () => {
       targetCamPosRef.current = null;
       targetCamLookRef.current = null;
+      needsRenderRef.current = true;
+    };
+    const onControlChange = () => {
+      needsRenderRef.current = true;
+      saveCameraState();
     };
     controls.addEventListener('start', onControlStart);
+    controls.addEventListener('change', onControlChange);
 
-    // Cinema 4-Point Studio Rig + Interior Hardware Showcase Light
+    // Cinema 4-Point Studio Rig + Soft Interior Showcase Light
     const hemi = new THREE.HemisphereLight(0xeef4ff, 0x151822, 0.6);
     scene.add(hemi);
 
@@ -241,16 +296,13 @@ export const ForgeViewport3D: React.FC<ForgeViewport3DProps> = ({
     scene.add(rimLight);
     rimLightRef.current = rimLight;
 
-    // Dedicated interior key light positioned softly to illuminate VRM, GPU & AIO without specular glare
     const interiorLight = new THREE.PointLight(stage.interiorTint, 0.55, 1.35, 1.3);
     interiorLight.position.set(0.02, 0.43, 0.28);
     scene.add(interiorLight);
     interiorLightRef.current = interiorLight;
 
-    // Studio floor plinth & contact shadow
-    const floorTex = createFloorTexture(concept);
+    // Studio floor plinth & contact shadow (texture populated cleanly in concept effect)
     const floorMat = new THREE.MeshBasicMaterial({
-      map: floorTex,
       transparent: true,
       depthWrite: false,
     });
@@ -260,7 +312,6 @@ export const ForgeViewport3D: React.FC<ForgeViewport3DProps> = ({
     floorMesh.position.y = 0.001;
     scene.add(floorMesh);
 
-    // Raycaster for hover & click component picking
     const raycaster = new THREE.Raycaster();
     const pointer = new THREE.Vector2();
     let pointerDownPos = { x: 0, y: 0 };
@@ -269,6 +320,7 @@ export const ForgeViewport3D: React.FC<ForgeViewport3DProps> = ({
       const assembled = assembledRef.current;
       if (!assembled) return null;
       const rect = renderer.domElement.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) return null;
       pointer.x = ((clientX - rect.left) / rect.width) * 2 - 1;
       pointer.y = -((clientY - rect.top) / rect.height) * 2 + 1;
       raycaster.setFromCamera(pointer, camera);
@@ -293,8 +345,11 @@ export const ForgeViewport3D: React.FC<ForgeViewport3DProps> = ({
 
     const onPointerMove = (e: PointerEvent) => {
       const slot = pickSlotAtClientPos(e.clientX, e.clientY);
-      hoveredSlotRef.current = slot;
-      setHoveredSlot(slot);
+      if (hoveredSlotRef.current !== slot) {
+        hoveredSlotRef.current = slot;
+        setHoveredSlot(slot);
+        needsRenderRef.current = true;
+      }
       renderer.domElement.style.cursor = slot ? 'pointer' : 'grab';
     };
 
@@ -309,12 +364,16 @@ export const ForgeViewport3D: React.FC<ForgeViewport3DProps> = ({
       if (slot) {
         setSelectedSlot(slot);
         onSlotPicked?.(slot);
+        needsRenderRef.current = true;
       }
     };
 
     const onPointerLeave = () => {
-      hoveredSlotRef.current = null;
-      setHoveredSlot(null);
+      if (hoveredSlotRef.current !== null) {
+        hoveredSlotRef.current = null;
+        setHoveredSlot(null);
+        needsRenderRef.current = true;
+      }
     };
 
     renderer.domElement.addEventListener('pointermove', onPointerMove);
@@ -329,8 +388,9 @@ export const ForgeViewport3D: React.FC<ForgeViewport3DProps> = ({
         camera.aspect = w / h;
         camera.updateProjectionMatrix();
         renderer.setSize(w, h, false);
+        // EffectComposer.setSize automatically scales every pass (including UnrealBloomPass) by dpr
         composer.setSize(w, h);
-        bloomPass.setSize(w, h);
+        needsRenderRef.current = true;
       }
     });
     resizeObserver.observe(container);
@@ -342,16 +402,24 @@ export const ForgeViewport3D: React.FC<ForgeViewport3DProps> = ({
 
     const animate = (now: number) => {
       rafId = requestAnimationFrame(animate);
-      const dt = Math.min((now - lastFrameTime) / 1000, 0.1);
-      const frameMs = now - lastFrameTime;
+      const rawFrameMs = now - lastFrameTime;
       lastFrameTime = now;
-
-      frameTimeWindow.push(frameMs);
-      if (frameTimeWindow.length > 60) frameTimeWindow.shift();
+      const dt = Math.min(rawFrameMs / 1000, 0.1);
 
       const isReduced = reducedMotionRef.current;
       const sc = controlsStateRef.current;
       const assembled = assembledRef.current;
+
+      // On-demand rendering under Reduced Motion: skip idle frames without degrading Ultra fidelity
+      if (isReduced && !needsRenderRef.current && !targetCamPosRef.current) {
+        return;
+      }
+
+      // Clamp background-tab wakeup spikes (> 250 ms) out of telemetry averages
+      if (rawFrameMs > 0 && rawFrameMs <= 250) {
+        frameTimeWindow.push(rawFrameMs);
+        if (frameTimeWindow.length > 60) frameTimeWindow.shift();
+      }
 
       if (targetCamPosRef.current && targetCamLookRef.current) {
         const alpha = isReduced ? 1 : 1 - Math.exp(-dt * 5.8);
@@ -363,6 +431,7 @@ export const ForgeViewport3D: React.FC<ForgeViewport3DProps> = ({
           targetCamPosRef.current = null;
           targetCamLookRef.current = null;
         }
+        saveCameraState();
       }
 
       controls.enableDamping = !isReduced;
@@ -418,26 +487,27 @@ export const ForgeViewport3D: React.FC<ForgeViewport3DProps> = ({
           const isSelected = selectedSlotRef.current === cat;
           const isHovered = hoveredSlotRef.current === cat;
 
-          grp.traverse((child) => {
-            if (!(child instanceof THREE.Mesh) || !child.userData.highlightMat) return;
-            const mat = child.material;
-            if (!(mat instanceof THREE.MeshStandardMaterial)) return;
-
+          const highlightMats = grp.userData.highlightMats as
+            | THREE.MeshStandardMaterial[]
+            | undefined;
+          if (highlightMats) {
             const pulse = isReduced ? 0.5 : 0.35 + 0.25 * Math.sin(now * 0.006);
-            if (isConflict && cat !== 'CASE') {
-              mat.emissive.setHex(0xf87171);
-              mat.emissiveIntensity = pulse;
-            } else if (isHovered && cat !== 'CASE') {
-              mat.emissive.setHex(getConceptStageColors(conceptRef.current).accent);
-              mat.emissiveIntensity = 0.24;
-            } else if (isSelected && cat !== 'CASE') {
-              mat.emissive.setHex(getConceptStageColors(conceptRef.current).accent);
-              mat.emissiveIntensity = 0.12;
-            } else {
-              mat.emissive.setHex(0x000000);
-              mat.emissiveIntensity = 0;
+            for (const mat of highlightMats) {
+              if (isConflict && cat !== 'CASE') {
+                mat.emissive.setHex(0xf87171);
+                mat.emissiveIntensity = pulse;
+              } else if (isHovered && cat !== 'CASE') {
+                mat.emissive.setHex(getConceptStageColors(conceptRef.current).accent);
+                mat.emissiveIntensity = 0.24;
+              } else if (isSelected && cat !== 'CASE') {
+                mat.emissive.setHex(getConceptStageColors(conceptRef.current).accent);
+                mat.emissiveIntensity = 0.12;
+              } else {
+                mat.emissive.setHex(0x000000);
+                mat.emissiveIntensity = 0;
+              }
             }
-          });
+          }
         }
 
         assembled.airflowGroup.visible = sc.showAirflow;
@@ -445,8 +515,10 @@ export const ForgeViewport3D: React.FC<ForgeViewport3DProps> = ({
 
       renderer.info.reset();
       composer.render();
+      needsRenderRef.current = false;
 
-      if (now - lastTelemetryEmit >= 500 && frameTimeWindow.length >= 4) {
+      // Emit telemetry into isolated TelemetryContext ONLY in Studio mode (never causes Workspace re-renders)
+      if (!compact && now - lastTelemetryEmit >= 500 && frameTimeWindow.length >= 4) {
         lastTelemetryEmit = now;
         const avgMs =
           frameTimeWindow.reduce((sum, v) => sum + v, 0) / frameTimeWindow.length;
@@ -472,9 +544,11 @@ export const ForgeViewport3D: React.FC<ForgeViewport3DProps> = ({
     rafId = requestAnimationFrame(animate);
 
     return () => {
+      saveCameraState();
       cancelAnimationFrame(rafId);
       resizeObserver.disconnect();
       controls.removeEventListener('start', onControlStart);
+      controls.removeEventListener('change', onControlChange);
       controls.dispose();
       renderer.domElement.removeEventListener('pointermove', onPointerMove);
       renderer.domElement.removeEventListener('pointerdown', onPointerDown);
@@ -486,7 +560,9 @@ export const ForgeViewport3D: React.FC<ForgeViewport3DProps> = ({
       if (scene.background instanceof THREE.Texture) scene.background.dispose();
       assembledRef.current?.dispose();
       paletteRef.current?.dispose();
-      if (scene.environment) scene.environment.dispose();
+      envHandleRef.current?.dispose();
+      envHandleRef.current = null;
+      outputPass.dispose();
       bloomPass.dispose();
       composer.dispose();
       rt.dispose();
@@ -498,7 +574,7 @@ export const ForgeViewport3D: React.FC<ForgeViewport3DProps> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [compact]);
 
-  // 2. Rebuild studio backdrop, PMREM environment, PBR materials & assembled PC
+  // 2a. Concept effect: rebuild PMREM environment, backdrop & floor ONLY when visual concept changes
   useEffect(() => {
     const scene = sceneRef.current;
     const renderer = rendererRef.current;
@@ -518,9 +594,27 @@ export const ForgeViewport3D: React.FC<ForgeViewport3DProps> = ({
       floorMatRef.current.needsUpdate = true;
     }
 
-    const prevEnv = scene.environment;
-    scene.environment = createStudioEnvironment(renderer, concept);
+    const prevEnv = envHandleRef.current;
+    const nextEnv = createStudioEnvironment(renderer, concept);
+    scene.environment = nextEnv.texture;
+    envHandleRef.current = nextEnv;
     prevEnv?.dispose();
+    needsRenderRef.current = true;
+  }, [concept]);
+
+  // 2b. Accent lighting effect: zero-cost in-place emissive update (never rebuilds PMREM or meshes!)
+  useEffect(() => {
+    const palette = paletteRef.current;
+    if (!palette) return;
+    palette.accentEmissive.emissiveIntensity = sceneControls.accentLighting ? 1.45 : 0.12;
+    palette.pumpDisplay.emissiveIntensity = sceneControls.accentLighting ? 1.15 : 0.32;
+    needsRenderRef.current = true;
+  }, [sceneControls.accentLighting]);
+
+  // 2c. Hardware assembly effect: rebuild meshes/materials when components or concept palette changes
+  useEffect(() => {
+    const scene = sceneRef.current;
+    if (!scene) return;
 
     if (assembledRef.current) {
       scene.remove(assembledRef.current.root);
@@ -528,42 +622,52 @@ export const ForgeViewport3D: React.FC<ForgeViewport3DProps> = ({
     }
     paletteRef.current?.dispose();
 
-    const palette = createForgeMaterialPalette(concept, sceneControls.accentLighting);
+    const palette = createForgeMaterialPalette(concept, controlsStateRef.current.accentLighting);
     paletteRef.current = palette;
 
     const assembled = buildAssembledPC(resolvedComponents, palette);
 
+    // Clone & share one highlight material per unique primary structural material within each slot,
+    // ensuring ALL 4 RAM sticks and BOTH Air Cooler towers highlight together cleanly.
+    const clonedForCleanup: THREE.MeshStandardMaterial[] = [];
     for (const cat of CATEGORY_ORDER) {
       if (cat === 'CASE') continue;
       const grp = assembled.slotGroups[cat];
       if (!grp) continue;
-      let cloned = false;
+      const cloneMap = new Map<THREE.MeshStandardMaterial, THREE.MeshStandardMaterial>();
+      const slotHighlights: THREE.MeshStandardMaterial[] = [];
+
       grp.traverse((child) => {
+        if (!(child instanceof THREE.Mesh)) return;
+        const mat = child.material;
         if (
-          !cloned &&
-          child instanceof THREE.Mesh &&
-          child.material instanceof THREE.MeshStandardMaterial &&
-          child.material !== palette.accentEmissive &&
-          child.material !== palette.pumpDisplay
+          !(mat instanceof THREE.MeshStandardMaterial) ||
+          mat === palette.accentEmissive ||
+          mat === palette.pumpDisplay ||
+          mat === palette.caseGlass
         ) {
-          child.material = child.material.clone();
-          child.userData.highlightMat = true;
-          cloned = true;
+          return;
         }
+        let cloned = cloneMap.get(mat);
+        if (!cloned) {
+          cloned = mat.clone();
+          cloneMap.set(mat, cloned);
+          slotHighlights.push(cloned);
+          clonedForCleanup.push(cloned);
+        }
+        child.material = cloned;
       });
+      grp.userData.highlightMats = slotHighlights;
     }
 
     assembledRef.current = assembled;
     scene.add(assembled.root);
+    needsRenderRef.current = true;
 
     return () => {
-      assembled.root.traverse((child) => {
-        if (child instanceof THREE.Mesh && child.userData.highlightMat) {
-          (child.material as THREE.Material).dispose();
-        }
-      });
+      clonedForCleanup.forEach((m) => m.dispose());
     };
-  }, [concept, resolvedComponents, sceneControls.accentLighting]);
+  }, [concept, resolvedComponents]);
 
   if (webglError) {
     return (
@@ -587,12 +691,16 @@ export const ForgeViewport3D: React.FC<ForgeViewport3DProps> = ({
         role="img"
       />
 
+      {/* Kinetic Telemetry CAD Corner Reticles & Live Azimuth/Elevation Readout */}
       {concept === 'kinetic' && !compact && (
-        <div className="pointer-events-none absolute inset-4 opacity-45">
-          <div className="absolute top-0 left-0 h-5 w-5 border-t border-l border-[var(--accent)]" />
-          <div className="absolute top-0 right-0 h-5 w-5 border-t border-r border-[var(--accent)]" />
-          <div className="absolute bottom-0 left-0 h-5 w-5 border-b border-l border-[var(--accent)]" />
-          <div className="absolute bottom-0 right-0 h-5 w-5 border-b border-r border-[var(--accent)]" />
+        <div className="pointer-events-none absolute inset-4">
+          <div className="absolute top-0 left-0 h-5 w-5 border-t border-l border-[var(--accent)] opacity-55" />
+          <div className="absolute top-0 right-0 h-5 w-5 border-t border-r border-[var(--accent)] opacity-55" />
+          <div className="absolute bottom-0 left-0 h-5 w-5 border-b border-l border-[var(--accent)] opacity-55" />
+          <div className="absolute bottom-0 right-0 h-5 w-5 border-b border-r border-[var(--accent)] opacity-55" />
+          <div className="absolute top-1 left-2 font-mono text-[10px] tracking-[0.14em] text-[var(--accent)] opacity-85">
+            AZ {cameraAngles.az}° · EL {cameraAngles.el}° · CAD
+          </div>
         </div>
       )}
 
@@ -633,3 +741,5 @@ export const ForgeViewport3D: React.FC<ForgeViewport3DProps> = ({
     </div>
   );
 };
+
+export default ForgeViewport3D;
