@@ -1,4 +1,4 @@
-# Architecture v0.1
+# Architecture v1.0 baseline
 Status: proposed technical baseline. Approved constraints: Java OOP authority, Windows desktop, central market and server-only Qwen.
 
 ## Modules (planned)
@@ -21,3 +21,6 @@ Versioned DTOs and OpenAPI before integration. Catalog search, build CRUD/valida
 
 ## Packaging and quality
 Windows installer bundles Java runtime and desktop API; local startup/health/shutdown handled automatically. Secrets outside Git; TLS/auth for remote server, request size/time limits, redacted logs, no shell tools for LLM. JUnit domain and serialization tests, frontend unit tests, Playwright/Electron E2E and low-end GPU profiling. All architecture decisions reviewed before production code.
+
+## Network and deployment
+Cloudflare Tunnel (outbound cloudflared) routes configured HTTPS API hostname to server loopback; actual hostname supplied by owner at deployment. Server and Qwen run on same dedicated host, inference stays loopback-only. No port forwarding; tunnel is not authorization. Public client cannot safely hold shared permanent secret; design narrowly scoped anonymous read API and abuse controls or short-lived access credentials for private Copilot, no user registration. Deployment gate: verify auth/rate limits, timeout and request size; never expose raw model. Client starts local core first, checks remote asynchronously, two user-visible network states ONLINE/OFFLINE; partial service health inline. Versioned snapshots validated and atomically swapped on reconnect; keep previous good snapshot and local builds. No local inference. Zero new paid dependencies.
