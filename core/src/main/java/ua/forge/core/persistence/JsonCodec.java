@@ -22,7 +22,8 @@ public final class JsonCodec {
     /** Upper bound for a single imported document; protects against accidental huge files. */
     public static final int MAX_DOCUMENT_BYTES = 16 * 1024 * 1024;
 
-    private final JsonMapper mapper = strictBuilder().build();
+    /** Files are pretty-printed for human inspection; API responses (shared strict settings) stay compact. */
+    private final JsonMapper mapper = strictBuilder().enable(SerializationFeature.INDENT_OUTPUT).build();
 
     /**
      * The single strict configuration for all JSON the application reads (files, imports and API request bodies):
@@ -60,8 +61,7 @@ public final class JsonCodec {
                     .setCoercion(CoercionInputShape.Float, CoercionAction.Fail)
                     .setCoercion(CoercionInputShape.Boolean, CoercionAction.Fail))
             .withCoercionConfig(LogicalType.Enum, cfg -> cfg
-                    .setCoercion(CoercionInputShape.Integer, CoercionAction.Fail))
-            .enable(SerializationFeature.INDENT_OUTPUT);
+                    .setCoercion(CoercionInputShape.Integer, CoercionAction.Fail));
     }
 
     public JsonMapper mapper() {

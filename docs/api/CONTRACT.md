@@ -57,6 +57,8 @@ Sample data for the frontend: [data/samples](../../data/samples) (demo fixtures,
   hidden if adding it creates a conflict that the build without it does not have (single-slot categories are judged
   as a replacement), or if it conflicts on its own with the rest of the build (checked without the other parts of
   its category, e.g. a DDR4 kit for a DDR5 board even when memory slots are already over-filled).
+  Known limitation: a candidate that only worsens a conflict a cumulative rule already reports (power, PSU connectors,
+  slot counts) and fits on its own is not hidden; the build's own report keeps showing that conflict.
 
 ## Storage
 `<dataDir>/catalog.json` (+`.bak` last good copy; corrupted file quarantined as `.corrupt-<ts>` and restored from backup)
