@@ -151,7 +151,8 @@ function loadInitialBuild(): PCBuildDto {
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY_BUILD);
     if (!raw) return DEFAULT_DEMO_BUILD;
-    const parsed = parseBuildJson(raw, DEMO_CATALOG);
+    // Allow Java-catalog IDs on offline cold start so persisted builds are NEVER wiped (FR04/FR12a)
+    const parsed = parseBuildJson(raw, DEMO_CATALOG, { allowUnknownCatalogIds: true });
     return parsed.ok ? parsed.build : DEFAULT_DEMO_BUILD;
   } catch {
     return DEFAULT_DEMO_BUILD;
@@ -189,8 +190,7 @@ export function filterAndSortCatalog(
     if (
       filters.maxTdpW !== null &&
       item.category === 'CPU' &&
-      item.specs.tdpW !== undefined &&
-      item.specs.tdpW > filters.maxTdpW
+      (item.specs.tdpW ?? Number.MAX_SAFE_INTEGER) > filters.maxTdpW
     ) {
       return false;
     }
@@ -382,19 +382,13 @@ export const ForgeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       return;
     }
     const controller = new AbortController();
-    void fetchBuildCompatibilityWithFallback(
-      build.id,
-      build.slots,
-      catalog,
-      true,
-      controller.signal,
-    ).then((res) => {
+    void fetchBuildCompatibilityWithFallback(build, catalog, true, controller.signal).then((res) => {
       if (!controller.signal.aborted) {
         setRemoteValidation(res);
       }
     });
     return () => controller.abort();
-  }, [build.id, build.slots, catalog, health.localJavaAvailable]);
+  }, [build, catalog, health.localJavaAvailable]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -433,12 +427,27 @@ export const ForgeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     (category: ComponentCategory, componentId: string | null) => {
       setBuild((prev) => {
         const nextSlots: BuildSlots = { ...prev.slots, [category]: componentId };
+        // Update entries incrementally so multi-quantity and secondary MEMORY/STORAGE entries are preserved (FR04)
+        const existingIdx = prev.entries.findIndex((e) => e.category === category);
+        const nextEntries = [...prev.entries];
+        if (componentId === null) {
+          if (existingIdx !== -1) nextEntries.splice(existingIdx, 1);
+        } else if (existingIdx !== -1) {
+          const cur = nextEntries[existingIdx];
+          nextEntries[existingIdx] = {
+            componentId,
+            category,
+            quantity: cur.componentId === componentId ? cur.quantity : 1,
+          };
+        } else {
+          nextEntries.push({ componentId, category, quantity: 1 });
+        }
         return {
           ...prev,
           revision: prev.revision + 1,
           updatedAt: new Date().toISOString(),
           slots: nextSlots,
-          entries: slotsToEntries(nextSlots),
+          entries: nextEntries,
         };
       });
       setSelectedSlotState(category);

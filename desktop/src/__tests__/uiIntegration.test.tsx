@@ -77,21 +77,65 @@ describe('FORGE Obsidian UI, Shared State, FR07, FR09 & FR11 Integration', () =>
     expect(screen.getByText('Не обрано')).toBeInTheDocument();
   });
 
-  it('supports FR09 offline budget input + manual price override without treating DEMO_FIXTURE as real market price', () => {
+  it('supports FR09 offline budget + manual price across BOTH Workspace and Studio (FR06) without invented cold-start totals', () => {
     window.localStorage.setItem('forge.reducedMotion.v1', 'true');
     renderApp();
+
+    // Cold start offline MUST show "Ціна невідома" in Studio (never invented fixture sums)
+    expect(screen.getByText('Ціна невідома')).toBeInTheDocument();
 
     fireEvent.keyDown(window, { key: '2', altKey: true });
     const budgetInput = screen.getByLabelText(/Бюджет/i);
     fireEvent.change(budgetInput, { target: { value: '50000' } });
 
-    // All 8 slots are DEMO_FIXTURE with no real cached/manual prices -> UNKNOWN
+    // All 8 slots have no real cached/manual prices -> UNKNOWN
     expect(screen.getByText(/UNKNOWN: 8 поз\. без ціни/i)).toBeInTheDocument();
 
     // Entering a manual GPU price above 50000 -> OVER immediately even with 7 unpriced lines (case c)
     const manualInput = screen.getByLabelText('Ручна ціна для Відеокарта');
     fireEvent.change(manualInput, { target: { value: '60000' } });
     expect(screen.getByText(/OVER \(включає ручні ціни/i)).toBeInTheDocument();
+
+    // Switching back to Studio (Alt+1) MUST reflect the same MANUAL 60 000 ₴ price & MANUAL source badge
+    fireEvent.keyDown(window, { key: '1', altKey: true });
+    expect(screen.getAllByText(/60\s000\s₴/).length).toBeGreaterThanOrEqual(2);
+    expect(screen.getAllByText(/MANUAL/).length).toBeGreaterThanOrEqual(1);
+  });
+
+  it('preserves Java-catalog builds and multi-unit quantities in localStorage across offline cold start & slot edits (FR04/FR12a)', () => {
+    window.localStorage.setItem('forge.reducedMotion.v1', 'true');
+    window.localStorage.setItem(
+      'forge.build.v1',
+      JSON.stringify({
+        schemaVersion: 1,
+        build: {
+          id: 'java-saved-build',
+          name: 'Saved Java Rig',
+          revision: 3,
+          entries: [
+            { componentId: 'demo-cpu-am5-8c', category: 'CPU', quantity: 1 },
+            { componentId: 'ram-ddr5-32-6000', category: 'MEMORY', quantity: 2 },
+            { componentId: 'gpu-4080s-proart', category: 'GPU', quantity: 1 },
+          ],
+          budgetUah: null,
+          manualPrices: {},
+        },
+      }),
+    );
+    renderApp();
+
+    // Persisted Java build name & CPU ID MUST NOT be wiped on cold start
+    expect(screen.getByDisplayValue('Saved Java Rig')).toBeInTheDocument();
+
+    // Edit GPU slot -> MEMORY quantity: 2 MUST remain intact in persisted JSON
+    fireEvent.click(screen.getByRole('button', { name: /ASUS Dual GeForce RTX 4070 SUPER/i }));
+    const saved = JSON.parse(window.localStorage.getItem('forge.build.v1')!) as {
+      build: { entries: Array<{ componentId: string; category: string; quantity: number }> };
+    };
+    const memEntry = saved.build.entries.find((e) => e.category === 'MEMORY');
+    const cpuEntry = saved.build.entries.find((e) => e.category === 'CPU');
+    expect(memEntry?.quantity).toBe(2);
+    expect(cpuEntry?.componentId).toBe('demo-cpu-am5-8c');
   });
 
   it('shows exact UNKNOWN badge (never PASS) for Ryzen 9 9900X in Workspace table', () => {

@@ -538,13 +538,16 @@ export const ForgeViewport3D: React.FC<ForgeViewport3DProps> = ({
       floorMesh.geometry.dispose();
       backdropTex.dispose();
       assembledRef.current?.dispose();
+      assembledRef.current = null;
       paletteRef.current?.dispose();
+      paletteRef.current = null;
       envHandleRef.current?.dispose();
       envHandleRef.current = null;
       outputPass.dispose();
       bloomPass.dispose();
       composer.dispose();
       rt.dispose();
+      renderer.forceContextLoss();
       renderer.dispose();
       rendererRef.current = null;
       composerRef.current = null;

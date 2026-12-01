@@ -8,6 +8,7 @@ import {
   MAX_RETRY_MS,
   normalizeApiBaseUrl,
   parseClaudeCompatibilityReport,
+  parseJavaComponentToDto,
   probeServiceHealth,
   startNonBlockingHealthMonitor,
 } from '../data/apiClient';
@@ -23,6 +24,7 @@ import {
   isAllowedNavigationUrl,
   isSafeExternalUrl,
   parseJavaApiLifecycleLine,
+  parseSafePort,
 } from '../../electron/security';
 
 afterEach(() => {
@@ -82,8 +84,13 @@ describe('Electron Security Guards & Claude PR #6 Lifecycle Parser (NFR04)', () 
     expect(isAllowedLocalApiPath('/api/v1/health')).toBe(true);
     expect(isAllowedLocalApiPath('/api/v1/catalog/components?limit=500')).toBe(true);
     expect(isAllowedLocalApiPath('/api/v1/../admin')).toBe(false);
+    expect(isAllowedLocalApiPath('/api/v1/%2e%2e/admin')).toBe(false);
+    expect(isAllowedLocalApiPath('/api/v1/health#frag')).toBe(false);
     expect(isAllowedLocalApiPath('http://evil.com/api/v1/health')).toBe(false);
     expect(isAllowedLocalApiPath('/api/v1/health\r\nX-Inject: 1')).toBe(false);
+    expect(parseSafePort('54321', 18742)).toBe(54321);
+    expect(parseSafePort('99999', 18742)).toBe(18742);
+    expect(parseSafePort('NaN', 18742)).toBe(18742);
   });
 
   it('parses Claude PR #6 Java desktop-api stdout lifecycle protocol cleanly', () => {
@@ -277,9 +284,9 @@ describe('PRD v1.1 Connectivity Validation (FR12a / FR12c)', () => {
   });
 });
 
-describe('Claude PR #6 API Contract Query Builder, CompatibilityReport & IPC Proxy', () => {
-  it('builds exact Claude PR #6 range/eq/compatibleWith catalog query strings', () => {
-    const qs = buildCatalogSearchQuery(
+describe('Claude PR #6 API Contract Query Builder, Flat Component Adapter, CompatibilityReport & IPC Sync', () => {
+  it('builds exact Claude PR #6 putSpecs range/eq/compatibleWith/sort query strings across categories', () => {
+    const gpuQs = buildCatalogSearchQuery(
       {
         ...DEFAULT_FILTERS,
         category: 'GPU',
@@ -291,28 +298,141 @@ describe('Claude PR #6 API Contract Query Builder, CompatibilityReport & IPC Pro
       },
       'build-123',
     );
-    const params = new URLSearchParams(qs);
-    expect(params.get('category')).toBe('GPU');
-    expect(params.get('q')).toBe('RTX');
-    expect(params.getAll('range')).toEqual(['lengthMm::310', 'vramGb:16:']);
-    expect(params.get('compatibleWith')).toBe('build-123');
-    expect(params.get('sort')).toBe('tdpW');
-    expect(params.get('desc')).toBe('true');
+    const gpuParams = new URLSearchParams(gpuQs);
+    expect(gpuParams.get('category')).toBe('GPU');
+    expect(gpuParams.get('q')).toBe('RTX');
+    expect(gpuParams.getAll('range')).toEqual(['lengthMm::310', 'vramGb:16:']);
+    expect(gpuParams.get('compatibleWith')).toBe('build-123');
+    expect(gpuParams.get('sort')).toBe('boardPowerW');
+    expect(gpuParams.get('desc')).toBe('true');
+
+    const memParams = new URLSearchParams(
+      buildCatalogSearchQuery({
+        ...DEFAULT_FILTERS,
+        category: 'MEMORY',
+        memoryTypeFilter: 'DDR5',
+        minRamCapacityGb: 32,
+      }),
+    );
+    expect(memParams.getAll('eq')).toEqual(['memoryType:DDR5']);
+    expect(memParams.getAll('range')).toEqual(['totalCapacityGb:32:']);
+
+    const psuParams = new URLSearchParams(
+      buildCatalogSearchQuery({
+        ...DEFAULT_FILTERS,
+        category: 'PSU',
+        minWattageW: 850,
+        sortBy: 'power_desc',
+      }),
+    );
+    expect(psuParams.getAll('range')).toEqual(['wattage:850:']);
+    expect(psuParams.get('sort')).toBe('wattage');
+
+    const coolerParams = new URLSearchParams(
+      buildCatalogSearchQuery({
+        ...DEFAULT_FILTERS,
+        category: 'COOLER',
+        coolerTypeFilter: 'AIO_360',
+        maxCoolerHeightMm: 165,
+      }),
+    );
+    expect(coolerParams.getAll('eq')).toEqual(['coolerType:AIO']);
+    expect(coolerParams.getAll('range')).toEqual(['heightMm::165']);
   });
 
-  it('parses authoritative Claude PR #6 CompatibilityReport and rejects malformed payloads', () => {
-    const valid = parseClaudeCompatibilityReport(
+  it('maps real flat polymorphic Claude PR #6 catalog.sample.json components cleanly in loadCatalog()', async () => {
+    const javaSampleItems = [
       {
-        overall: 'CONFLICT',
+        category: 'CPU',
+        id: 'demo-cpu-am5-8c',
+        name: '[DEMO] AM5 8-core desktop CPU',
+        manufacturer: 'Demo',
+        verification: 'UNVERIFIED',
+        socket: 'AM5',
+        cores: 8,
+        tdpW: 120,
+      },
+      {
+        category: 'MEMORY',
+        id: 'demo-ram-ddr5-2x16',
+        name: '[DEMO] DDR5 32 GB kit (2x16)',
+        manufacturer: 'Demo',
+        verification: 'UNVERIFIED',
+        memoryType: 'DDR5',
+        modules: 2,
+        capacityPerModuleGb: 16,
+        speedMts: 6000,
+      },
+      {
+        category: 'GPU',
+        id: 'demo-gpu-high',
+        name: '[DEMO] High-end graphics card',
+        manufacturer: 'Demo',
+        verification: 'UNVERIFIED',
+        vramGb: 16,
+        lengthMm: 336,
+        boardPowerW: 320,
+      },
+      {
+        category: 'PSU',
+        id: 'demo-psu-850',
+        name: '[DEMO] 850 W ATX 3.1 power supply',
+        manufacturer: 'Demo',
+        verification: 'UNVERIFIED',
+        wattage: 850,
+        efficiency: '80+ Gold',
+        connectors: { PCIE_8PIN: 3, PCIE_12V_2X6: 1 },
+      },
+      {
+        category: 'COOLER',
+        id: 'demo-aio-360',
+        name: '[DEMO] 360 mm AIO liquid cooler',
+        manufacturer: 'Demo',
+        verification: 'UNVERIFIED',
+        coolerType: 'AIO',
+        radiatorSizeMm: 360,
+      },
+    ];
+
+    window.forgeBridge = {
+      localApiRequest: vi.fn().mockResolvedValue({
+        ok: true,
+        status: 200,
+        bodyText: JSON.stringify({ items: javaSampleItems, total: javaSampleItems.length }),
+        contentType: 'application/json',
+      }),
+      openExternalUrl: async () => ({ ok: true }),
+      platform: 'linux',
+    };
+
+    const loaded = await loadCatalog(true);
+    expect(loaded).not.toBe(DEMO_CATALOG);
+    expect(loaded).toHaveLength(5);
+    expect(loaded[0].dataSource).toBe('JAVA_API');
+    expect(loaded[0].offer.freshness).toBe('UNAVAILABLE');
+    expect(loaded[0].offer.priceUah).toBeNull();
+    expect(loaded[1].specs.capacityGb).toBe(32);
+    expect(loaded[2].specs.tdpW).toBe(320);
+    expect(loaded[3].specs.wattageW).toBe(850);
+    expect(loaded[3].specs.atx31).toBe(true);
+    expect(loaded[4].specs.coolerType).toBe('AIO_360');
+    expect(parseJavaComponentToDto({ id: 'broken' })).toBeNull();
+  });
+
+  it('parses Claude PR #6 CompatibilityReport and strictly enforces verifiedCompatible=false when unverified or incomplete', () => {
+    // Even if upstream Java serializes verifiedCompatible: true alongside unverifiedComponentIds, client enforces false
+    const unverifiedPass = parseClaudeCompatibilityReport(
+      {
+        overall: 'PASS',
         complete: true,
         missingCategories: [],
-        verifiedCompatible: false,
+        verifiedCompatible: true,
         unverifiedComponentIds: ['cpu-r7-7800x3d'],
         results: [
           {
             ruleId: 'CPU_MOBO_SOCKET',
-            status: 'CONFLICT',
-            message: 'Несумісний сокет AM5 vs LGA1700',
+            status: 'PASS',
+            message: 'Сокет AM5 сумісний',
             affectedIds: ['cpu-r7-7800x3d', 'mb-x670e-proart'],
           },
         ],
@@ -320,47 +440,102 @@ describe('Claude PR #6 API Contract Query Builder, CompatibilityReport & IPC Pro
       DEFAULT_DEMO_BUILD.slots,
       DEMO_CATALOG,
     );
-    expect(valid).not.toBeNull();
-    expect(valid?.authority).toBe('JAVA_API');
-    expect(valid?.overallStatus).toBe('CONFLICT');
-    expect(valid?.issues[0].affectedSlots).toEqual(['CPU', 'MOTHERBOARD']);
+    expect(unverifiedPass).not.toBeNull();
+    expect(unverifiedPass?.authority).toBe('JAVA_API');
+    expect(unverifiedPass?.overallStatus).toBe('PASS');
+    expect(unverifiedPass?.verifiedCompatible).toBe(false);
+
+    const incompletePass = parseClaudeCompatibilityReport(
+      {
+        overall: 'PASS',
+        complete: false,
+        missingCategories: ['GPU'],
+        verifiedCompatible: true,
+        unverifiedComponentIds: [],
+        results: [],
+      },
+      DEFAULT_DEMO_BUILD.slots,
+      DEMO_CATALOG,
+    );
+    expect(incompletePass?.verifiedCompatible).toBe(false);
 
     expect(
-      parseClaudeCompatibilityReport({ overall: 'PASS', results: [{}] }, DEFAULT_DEMO_BUILD.slots, DEMO_CATALOG),
+      parseClaudeCompatibilityReport(
+        { overall: 'PASS', results: [{}] },
+        DEFAULT_DEMO_BUILD.slots,
+        DEMO_CATALOG,
+      ),
     ).toBeNull();
   });
 
-  it('safely falls back to DEMO_CATALOG and DEMO_FIXTURE_PREVIEW when Electron IPC proxy returns malformed payloads', async () => {
+  it('accepts exact Claude PR #6 HealthResponse (string apiVersion "1"), syncs builds on 404, and falls back safely on malformed payloads', async () => {
+    // 1. Malformed catalog payload falls back cleanly
     window.forgeBridge = {
-      getApiBaseUrl: async () => 'http://127.0.0.1:18742/api/v1',
       localApiRequest: vi.fn().mockResolvedValue({
         ok: true,
         status: 200,
-        bodyText: JSON.stringify({ items: [{ id: 'bad', name: 'bad', category: 'CPU', specs: [], offer: [] }] }),
+        bodyText: JSON.stringify({ items: [{ id: 'bad', name: 'bad', category: 'INVALID' }] }),
         contentType: 'application/json',
       }),
       openExternalUrl: async () => ({ ok: true }),
       platform: 'linux',
     };
+    expect(await loadCatalog(true)).toBe(DEMO_CATALOG);
 
-    const catalog = await loadCatalog(true);
-    expect(catalog).toBe(DEMO_CATALOG);
-
-    const validation = await fetchBuildCompatibilityWithFallback(
-      DEFAULT_DEMO_BUILD.id,
-      DEFAULT_DEMO_BUILD.slots,
-      DEMO_CATALOG,
-      true,
-    );
-    expect(validation.authority).toBe('DEMO_FIXTURE_PREVIEW');
-
-    // Combined probe verifies local Java health independently of remote server
-    window.forgeBridge.localApiRequest = vi.fn().mockResolvedValue({
-      ok: true,
-      status: 200,
-      bodyText: JSON.stringify({ status: 'ok', apiVersion: 1 }),
-      contentType: 'application/json',
+    // 2. Real PR #6 build sync on 404 -> POST /api/v1/builds -> POST /items -> GET /compatibility
+    const calls: Array<{ method: string; path: string }> = [];
+    window.forgeBridge.localApiRequest = vi.fn().mockImplementation(async (req) => {
+      calls.push({ method: req.method, path: req.path });
+      if (req.method === 'GET' && req.path === '/api/v1/health') {
+        return {
+          ok: true,
+          status: 200,
+          bodyText: JSON.stringify({
+            status: 'UP',
+            apiVersion: '1',
+            catalogSize: 17,
+            buildLoadProblems: [],
+          }),
+          contentType: 'application/json',
+        };
+      }
+      if (req.method === 'GET' && req.path.startsWith('/api/v1/builds/') && !req.path.endsWith('/compatibility')) {
+        return { ok: false, status: 404, bodyText: '{"code":"not-found"}', contentType: 'application/json' };
+      }
+      if (req.method === 'POST' && req.path === '/api/v1/builds') {
+        return {
+          ok: true,
+          status: 201,
+          bodyText: JSON.stringify({ id: 'srv-build-1', revision: 0, entries: [] }),
+          contentType: 'application/json',
+        };
+      }
+      if (req.method === 'POST' && req.path === '/api/v1/builds/srv-build-1/items') {
+        return {
+          ok: true,
+          status: 200,
+          bodyText: JSON.stringify({ id: 'srv-build-1', revision: 1 }),
+          contentType: 'application/json',
+        };
+      }
+      if (req.method === 'GET' && req.path === '/api/v1/builds/srv-build-1/compatibility') {
+        return {
+          ok: true,
+          status: 200,
+          bodyText: JSON.stringify({
+            overall: 'PASS',
+            complete: true,
+            missingCategories: [],
+            verifiedCompatible: true,
+            unverifiedComponentIds: [],
+            results: [],
+          }),
+          contentType: 'application/json',
+        };
+      }
+      return { ok: false, status: 500, bodyText: '', contentType: null };
     });
+
     vi.stubGlobal(
       'fetch',
       vi.fn().mockResolvedValue(makeMockResponse(502, 'error code: 502', 'text/plain')),
@@ -368,5 +543,15 @@ describe('Claude PR #6 API Contract Query Builder, CompatibilityReport & IPC Pro
     const combined = await probeServiceHealth('https://api.zalupagriz.dev');
     expect(combined.localJavaAvailable).toBe(true);
     expect(combined.networkMode).toBe('OFFLINE');
+
+    const syncedReport = await fetchBuildCompatibilityWithFallback(
+      { ...DEFAULT_DEMO_BUILD, id: 'sync-test-build', entries: [DEFAULT_DEMO_BUILD.entries[0]] },
+      DEMO_CATALOG,
+      true,
+    );
+    expect(syncedReport.authority).toBe('JAVA_API');
+    expect(syncedReport.verifiedCompatible).toBe(true);
+    expect(calls.some((c) => c.method === 'POST' && c.path === '/api/v1/builds')).toBe(true);
+    expect(calls.some((c) => c.method === 'POST' && c.path === '/api/v1/builds/srv-build-1/items')).toBe(true);
   });
 });

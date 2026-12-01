@@ -27,9 +27,8 @@
 
 | Сцена | Середній FPS | Frame Time (avg) | Frame Time (p95) | Draw Calls (вкл. shadow/bloom) | Трикутники (повний кадр) | Консольні помилки |
 |---|---:|---:|---:|---:|---:|---:|
-| Studio B — Hero (01 Obsidian, після `InstancedMesh`) | **133–144 FPS** | **6.9–7.5 ms** | **7.0 ms** | **559** *(було 964)* | 117 548 | 0 |
-| Studio B — Hero (03 Kinetic, після `InstancedMesh`) | **144 FPS** | **6.9 ms** | **7.0 ms** | **559** | 117 548 | 0 |
-| Studio B — Interior Close-up (скло знято, OLED помпа + VRM + GPU) | **144 FPS** | **6.9 ms** | **7.0 ms** | 609 *(до інстансингу)* | 76 178 | 0 |
+| Studio — Hero (01 Obsidian, після `InstancedMesh`) | **133–144 FPS** | **6.9–7.5 ms** | **7.0 ms** | **559** *(було 964)* | 117 548 | 0 |
+| Studio — Interior Close-up (скло знято, OLED помпа + VRM + GPU) | **144 FPS** | **6.9 ms** | **7.0 ms** | 609 *(до інстансингу)* | 76 178 | 0 |
 
 ### План подальшої оптимізації Ultra (M5 / 36–48h)
 - Знижено draw calls у Hero-сцені з `964` до `559` (−42%) через `THREE.InstancedMesh` для лопатей вентиляторів, ребер GPU, VRM-елементів і фронтальних рейок. Наступний крок M5 — об’єднання статичних корпусних рамок (`mergeGeometries`) до <150 draw calls без жодного зниження візуальної якості Ultra.

@@ -230,7 +230,11 @@ export const CopilotDrawer: React.FC = () => {
             </p>
             <div className="mt-2 font-mono text-[10px] text-[var(--text-muted)]">
               Автоповтор підключення:{' '}
-              {health.retryInSeconds ? `через ${health.retryInSeconds} с` : 'активний'}
+              {health.retriesStopped
+                ? 'зупинено (несумісна версія API — оновіть FORGE)'
+                : health.retryInSeconds
+                  ? `через ${health.retryInSeconds} с`
+                  : 'активний'}
             </div>
           </div>
         )}

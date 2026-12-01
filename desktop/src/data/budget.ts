@@ -68,9 +68,10 @@ export function resolveEffectiveComponentPrice(
     };
   }
 
-  // 3. Cached STALE snapshot (only genuine STALE snapshots, NEVER DEMO_FIXTURE)
+  // 3. Cached STALE snapshot (genuine STALE snapshots, or previously LIVE snapshots degraded to STALE when OFFLINE; NEVER DEMO_FIXTURE)
   if (
-    component.offer.freshness === 'STALE' &&
+    (component.offer.freshness === 'STALE' ||
+      (networkMode === 'OFFLINE' && component.offer.freshness === 'LIVE')) &&
     typeof component.offer.priceUah === 'number' &&
     Number.isFinite(component.offer.priceUah) &&
     component.offer.priceUah > 0

@@ -21,6 +21,7 @@ import type { CameraPreset } from '../types/ui';
 import { useForge } from '../store/useForgeStore';
 import { useTelemetryValue } from '../store/TelemetryContext';
 import { formatObservedAt, formatUah, getComponentById } from '../data/demoFixtures';
+import { resolveEffectiveComponentPrice } from '../data/budget';
 import { openSafeExternalUrl } from '../data/apiClient';
 import { CategoryIcon } from './Icons';
 import { DiagnosticsPanel } from './DiagnosticsPanel';
@@ -66,6 +67,7 @@ export const StudioView: React.FC = () => {
     catalog,
     validation,
     budgetEvaluation,
+    health,
     selectedSlot,
     focusSlotIn3D,
     selectComponent,
@@ -103,6 +105,9 @@ export const StudioView: React.FC = () => {
   }, [validation.issues]);
 
   const currentComponent = getComponentById(catalog, build.slots[selectedSlot]);
+  const currentPrice = currentComponent
+    ? resolveEffectiveComponentPrice(currentComponent, build.manualPrices, health.networkMode)
+    : null;
   const filledSlotCount = CATEGORY_ORDER.filter((c) => build.slots[c]).length;
 
   const handleOpenOfferUrl = async (url: string) => {
@@ -164,12 +169,23 @@ export const StudioView: React.FC = () => {
           />
 
           <div className="mt-2.5 flex items-baseline justify-between gap-2">
-            <span className="font-mono text-[15px] font-semibold tracking-[-0.02em] text-[var(--text-primary)]">
-              {formatUah(validation.totalPriceUah)}
-            </span>
+            <div>
+              <span className="font-mono text-[14px] font-semibold tracking-[-0.02em] text-[var(--text-primary)]">
+                {budgetEvaluation.knownTotalUah > 0
+                  ? formatUah(budgetEvaluation.knownTotalUah)
+                  : 'Ціна невідома'}
+              </span>
+              {budgetEvaluation.knownTotalUah > 0 && (
+                <div className="mt-0.5 font-mono text-[9.5px] text-[var(--text-muted)]">
+                  {budgetEvaluation.weakestSource ?? 'UNKNOWN'}
+                  {budgetEvaluation.unpricedLineCount > 0
+                    ? ` · +${budgetEvaluation.unpricedLineCount} без ціни`
+                    : ''}
+                </div>
+              )}
+            </div>
             <span className="font-mono text-[10px] text-[var(--text-muted)]">
-              {validation.authority === 'JAVA_API' ? 'JAVA' : 'DEMO'} · ~{validation.estimatedPowerW}{' '}
-              Вт
+              ~{validation.estimatedPowerW} Вт
             </span>
           </div>
 
@@ -436,7 +452,7 @@ export const StudioView: React.FC = () => {
                   </div>
                 )}
 
-                {currentComponent ? (
+                {currentComponent && currentPrice ? (
                   <div className="forge-surface p-3.5">
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-[10px] font-medium tracking-[0.1em] uppercase text-[var(--accent)]">
@@ -445,12 +461,16 @@ export const StudioView: React.FC = () => {
                       <div className="flex items-center gap-1.5">
                         <span
                           className={`rounded-[6px] px-1.5 py-0.5 font-mono text-[9.5px] ${
-                            currentComponent.offer.freshness === 'STALE'
+                            currentPrice.source === 'STALE'
                               ? 'bg-amber-500/15 text-[var(--status-warning)]'
-                              : 'bg-[var(--bg-canvas)] text-[var(--text-muted)]'
+                              : currentPrice.source === 'LIVE'
+                                ? 'bg-emerald-500/15 text-[var(--status-pass)]'
+                                : currentPrice.source === 'MANUAL'
+                                  ? 'bg-[var(--accent-muted)] text-[var(--accent)]'
+                                  : 'bg-[var(--bg-canvas)] text-[var(--text-muted)]'
                           }`}
                         >
-                          {currentComponent.offer.freshness}
+                          {currentPrice.source}
                         </span>
                         <button
                           type="button"
@@ -474,19 +494,20 @@ export const StudioView: React.FC = () => {
                     <div className="mt-3 flex items-center justify-between gap-2 border-t border-[var(--border-subtle)] pt-2.5">
                       <div>
                         <span className="font-mono text-[14px] font-semibold text-[var(--text-primary)]">
-                          {formatUah(currentComponent.offer.priceUah)}
+                          {formatUah(currentPrice.unitPriceUah)}
                         </span>
                         <div className="mt-0.5 font-mono text-[10px] text-[var(--text-muted)]">
-                          {currentComponent.offer.seller ?? 'Недоступно'} ·{' '}
-                          {formatObservedAt(currentComponent.offer.observedAt)}
+                          {currentPrice.source === 'MANUAL'
+                            ? `Вручну (FR09) · ${formatObservedAt(currentPrice.timestamp)}`
+                            : currentPrice.source === 'UNKNOWN'
+                              ? 'Офер відсутній'
+                              : `${currentComponent.offer.seller ?? 'Ринок'} · ${formatObservedAt(currentPrice.timestamp)}`}
                         </div>
-                        <div className="font-mono text-[10px] text-[var(--text-secondary)]">
-                          {currentComponent.offer.inStock === true
-                            ? 'В наявності'
-                            : currentComponent.offer.inStock === false
-                              ? 'Немає в наявності'
-                              : 'Наявність: N/A'}
-                        </div>
+                        {currentPrice.source === 'LIVE' && currentPrice.availabilityNoteUk && (
+                          <div className="font-mono text-[10px] text-[var(--text-secondary)]">
+                            {currentPrice.availabilityNoteUk}
+                          </div>
+                        )}
                       </div>
                       {currentComponent.offer.productUrl && (
                         <button
@@ -516,6 +537,11 @@ export const StudioView: React.FC = () => {
                 <div className="flex flex-col gap-2">
                   {slotCandidates.map((item) => {
                     const active = build.slots[selectedSlot] === item.id;
+                    const effPrice = resolveEffectiveComponentPrice(
+                      item,
+                      build.manualPrices,
+                      health.networkMode,
+                    );
                     return (
                       <button
                         key={item.id}
@@ -542,8 +568,8 @@ export const StudioView: React.FC = () => {
                             </span>
                           )}
                         </div>
-                        <div className="flex items-center justify-between border-t border-[var(--border-subtle)] pt-2 font-mono text-[11px]">
-                          <span className="text-[var(--text-muted)]">
+                        <div className="flex items-center justify-between gap-2 border-t border-[var(--border-subtle)] pt-2 font-mono text-[11px]">
+                          <span className="truncate text-[var(--text-muted)]">
                             {[
                               item.specs.socket,
                               item.specs.lengthMm ? `${item.specs.lengthMm} мм` : null,
@@ -556,8 +582,15 @@ export const StudioView: React.FC = () => {
                               .filter(Boolean)
                               .join(' · ')}
                           </span>
-                          <span className="font-semibold text-[var(--text-primary)]">
-                            {formatUah(item.offer.priceUah)}
+                          <span className="shrink-0 text-right">
+                            <span className="font-semibold text-[var(--text-primary)]">
+                              {effPrice.unitPriceUah !== null
+                                ? formatUah(effPrice.unitPriceUah)
+                                : '—'}
+                            </span>
+                            <span className="ml-1.5 text-[9.5px] text-[var(--text-muted)]">
+                              {effPrice.source}
+                            </span>
                           </span>
                         </div>
                       </button>

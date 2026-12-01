@@ -5,12 +5,10 @@ import { CATEGORY_ORDER } from '../types/domain';
 import type { BuildEntryDto, ComponentDto } from '../types/domain';
 import {
   BEGINNER_PRESETS,
-  computeSlotsTotalUah,
   DEFAULT_DEMO_BUILD,
   DEMO_CATALOG,
   evaluateCandidateSeverityInPreview,
   evaluateDemoFixturePreview,
-  formatUah,
   parseBuildJson,
   serializeBuildJson,
 } from '../data/demoFixtures';
@@ -18,7 +16,7 @@ import { evaluateOfflineBudget } from '../data/budget';
 import { DEFAULT_FILTERS, filterAndSortCatalog } from '../store/useForgeStore';
 
 describe('FORGE Demo Fixtures, Obsidian Design System & Claude PR #6 Invariants', () => {
-  it('covers all 8 standard PC categories (using MEMORY per PR #6) and labels every fixture as DEMO_FIXTURE + UNVERIFIED', () => {
+  it('covers all 8 standard PC categories (MEMORY per PR #6), labels UNVERIFIED, and ships ZERO invented market prices (FR09)', () => {
     expect(CATEGORY_ORDER).toContain('MEMORY');
     for (const cat of CATEGORY_ORDER) {
       const items = DEMO_CATALOG.filter((c) => c.category === cat);
@@ -27,15 +25,17 @@ describe('FORGE Demo Fixtures, Obsidian Design System & Claude PR #6 Invariants'
     for (const item of DEMO_CATALOG) {
       expect(item.dataSource).toBe('DEMO_FIXTURE');
       expect(item.verification).toBe('UNVERIFIED');
-      expect(item.offer.freshness).toBe('DEMO_FIXTURE');
-      expect(item.offer.seller).toBe('DEMO FIXTURE');
+      expect(item.offer.freshness).toBe('UNAVAILABLE');
+      expect(item.offer.priceUah).toBeNull();
+      expect(item.offer.seller).toBeNull();
     }
   });
 
-  it('derives BEGINNER_PRESETS totals dynamically to match exact DEMO_CATALOG sums', () => {
+  it('uses honest profile tags on BEGINNER_PRESETS without invented market UAH totals', () => {
+    expect(BEGINNER_PRESETS.length).toBeGreaterThanOrEqual(3);
     for (const preset of BEGINNER_PRESETS) {
-      const expected = formatUah(computeSlotsTotalUah(preset.slots, DEMO_CATALOG));
-      expect(preset.budgetRangeUk).toContain(expected);
+      expect(preset.budgetRangeUk).not.toContain('₴');
+      expect(preset.budgetRangeUk.length).toBeGreaterThan(3);
     }
   });
 
@@ -114,15 +114,51 @@ describe('Build JSON schemaVersion 1 Roundtrip & Corruption Safety (FR04 + PR #6
     );
   });
 
-  it('rejects malformed JSON, array slots, wrong schemaVersion, unknown IDs, and cross-category mismatches', () => {
+  it('rejects malformed JSON, non-object build, duplicate IDs, qty>1 on single-slot, bad build ID, wrong schemaVersion, unknown IDs, and cross-category mismatches', () => {
     expect(parseBuildJson('{invalid json', DEMO_CATALOG).ok).toBe(false);
     expect(parseBuildJson('[]', DEMO_CATALOG).ok).toBe(false);
+    expect(parseBuildJson(JSON.stringify({ schemaVersion: 1, build: 'invalid' }), DEMO_CATALOG).ok).toBe(
+      false,
+    );
     expect(parseBuildJson(JSON.stringify({ schemaVersion: 1, slots: [] }), DEMO_CATALOG).ok).toBe(
       false,
     );
     expect(parseBuildJson(JSON.stringify({ schemaVersion: 2, entries: [] }), DEMO_CATALOG).ok).toBe(
       false,
     );
+    expect(
+      parseBuildJson(
+        JSON.stringify({
+          schemaVersion: 1,
+          build: {
+            id: 'BAD_ID!!',
+            entries: [{ componentId: 'cpu-r7-7800x3d', category: 'CPU', quantity: 1 }],
+          },
+        }),
+        DEMO_CATALOG,
+      ).ok,
+    ).toBe(false);
+    expect(
+      parseBuildJson(
+        JSON.stringify({
+          schemaVersion: 1,
+          entries: [{ componentId: 'cpu-r7-7800x3d', category: 'CPU', quantity: 2 }],
+        }),
+        DEMO_CATALOG,
+      ).ok,
+    ).toBe(false);
+    expect(
+      parseBuildJson(
+        JSON.stringify({
+          schemaVersion: 1,
+          entries: [
+            { componentId: 'ram-ddr5-32-6000', category: 'MEMORY', quantity: 1 },
+            { componentId: 'ram-ddr5-32-6000', category: 'MEMORY', quantity: 1 },
+          ],
+        }),
+        DEMO_CATALOG,
+      ).ok,
+    ).toBe(false);
     expect(
       parseBuildJson(
         JSON.stringify({
@@ -141,6 +177,25 @@ describe('Build JSON schemaVersion 1 Roundtrip & Corruption Safety (FR04 + PR #6
         DEMO_CATALOG,
       ).ok,
     ).toBe(false);
+
+    // Cold-start preservation: allowUnknownCatalogIds retains Java-catalog component IDs offline (FR04/FR12a)
+    const javaBuild = parseBuildJson(
+      JSON.stringify({
+        schemaVersion: 1,
+        build: {
+          id: 'java-build-1',
+          name: 'Java Build',
+          revision: 4,
+          entries: [{ componentId: 'demo-cpu-am5-8c', category: 'CPU', quantity: 1 }],
+        },
+      }),
+      DEMO_CATALOG,
+      { allowUnknownCatalogIds: true },
+    );
+    expect(javaBuild.ok).toBe(true);
+    if (javaBuild.ok) {
+      expect(javaBuild.build.slots.CPU).toBe('demo-cpu-am5-8c');
+    }
   });
 });
 
@@ -262,6 +317,22 @@ describe('PRD v1.1 Offline Budget Flow Acceptance Cases (FR09 cases a-f)', () =>
     expect(res.fitStatus).toBe('FITS');
     expect(res.weakestSource).toBe('STALE');
     expect(res.oldestObservedAt).toBe('2026-11-25T10:00:00.000Z');
+  });
+
+  it('degrades previously observed LIVE offers to STALE when transitioning to OFFLINE (never UNKNOWN)', () => {
+    const cat = [makeComp('c1', 'GPU', 'LIVE', 45000, '2026-12-01T18:00:00.000Z')];
+    const entries: BuildEntryDto[] = [{ componentId: 'c1', category: 'GPU', quantity: 1 }];
+
+    const online = evaluateOfflineBudget(entries, cat, {}, 50000, 'ONLINE');
+    expect(online.perComponent.c1.source).toBe('LIVE');
+    expect(online.fitStatus).toBe('FITS');
+    expect(online.weakestSource).toBe('LIVE');
+
+    const offline = evaluateOfflineBudget(entries, cat, {}, 50000, 'OFFLINE');
+    expect(offline.perComponent.c1.source).toBe('STALE');
+    expect(offline.fitStatus).toBe('FITS');
+    expect(offline.weakestSource).toBe('STALE');
+    expect(offline.oldestObservedAt).toBe('2026-12-01T18:00:00.000Z');
   });
 });
 

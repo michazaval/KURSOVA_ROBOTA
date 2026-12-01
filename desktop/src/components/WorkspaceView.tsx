@@ -21,6 +21,7 @@ import {
   formatUah,
   getComponentById,
 } from '../data/demoFixtures';
+import { resolveEffectiveComponentPrice } from '../data/budget';
 import { openSafeExternalUrl } from '../data/apiClient';
 import { CategoryIcon } from './Icons';
 import { DiagnosticsPanel, SEVERITY_STYLE } from './DiagnosticsPanel';
@@ -53,6 +54,7 @@ export const WorkspaceView: React.FC = () => {
     catalog,
     validation,
     budgetEvaluation,
+    health,
     filters,
     updateFilters,
     resetFilters,
@@ -653,7 +655,11 @@ export const WorkspaceView: React.FC = () => {
                     const severity = candidateSeverities.get(item.id) ?? 'UNKNOWN';
                     const sevStyle = SEVERITY_STYLE[severity];
                     const isCompared = compareIds.includes(item.id);
-                    const manualEntry = build.manualPrices[item.id];
+                    const effPrice = resolveEffectiveComponentPrice(
+                      item,
+                      build.manualPrices,
+                      health.networkMode,
+                    );
 
                     return (
                       <tr
@@ -685,25 +691,20 @@ export const WorkspaceView: React.FC = () => {
                         </td>
                         <td className="px-3.5 py-3.5 text-right">
                           <div className="font-mono text-[12.5px] font-semibold text-[var(--text-primary)]">
-                            {manualEntry
-                              ? formatUah(manualEntry.priceUah)
-                              : formatUah(item.offer.priceUah)}
+                            {formatUah(effPrice.unitPriceUah)}
                           </div>
                           <div className="mt-0.5 font-mono text-[9.5px] text-[var(--text-muted)]">
-                            {manualEntry
-                              ? 'Вручну (FR09)'
-                              : `${item.offer.seller ?? 'N/A'} · ${formatObservedAt(item.offer.observedAt)}`}
+                            {effPrice.source === 'MANUAL'
+                              ? `Вручну · ${formatObservedAt(effPrice.timestamp)}`
+                              : effPrice.source === 'UNKNOWN'
+                                ? 'Офер відсутній'
+                                : `${item.offer.seller ?? 'Ринок'} · ${formatObservedAt(effPrice.timestamp)}`}
                           </div>
                           <div className="font-mono text-[9.5px] text-[var(--text-secondary)]">
-                            {manualEntry
-                              ? 'MANUAL'
-                              : `${item.offer.freshness} · ${
-                                  item.offer.inStock === true
-                                    ? 'В наявності'
-                                    : item.offer.inStock === false
-                                      ? 'Немає'
-                                      : 'Наявність: N/A'
-                                }`}
+                            {effPrice.source}
+                            {effPrice.source === 'LIVE' && effPrice.availabilityNoteUk
+                              ? ` · ${effPrice.availabilityNoteUk}`
+                              : ''}
                           </div>
                         </td>
                         <td className="px-4 py-3.5 text-right">
@@ -759,32 +760,44 @@ export const WorkspaceView: React.FC = () => {
                 </span>
               </div>
               <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
-                {compareItems.map((item) => (
-                  <div key={item.id} className="forge-surface flex flex-col gap-2 p-3">
-                    <div className="flex items-start justify-between gap-2">
-                      <span className="text-xs font-semibold text-[var(--text-primary)]">
-                        {item.name}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => toggleCompare(item.id)}
-                        aria-label={`Прибрати ${item.name} із порівняння`}
-                        className="text-[var(--text-muted)] transition-colors hover:text-[var(--text-primary)]"
-                      >
-                        <X className="h-3.5 w-3.5" />
-                      </button>
+                {compareItems.map((item) => {
+                  const effPrice = resolveEffectiveComponentPrice(
+                    item,
+                    build.manualPrices,
+                    health.networkMode,
+                  );
+                  return (
+                    <div key={item.id} className="forge-surface flex flex-col gap-2 p-3">
+                      <div className="flex items-start justify-between gap-2">
+                        <span className="text-xs font-semibold text-[var(--text-primary)]">
+                          {item.name}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => toggleCompare(item.id)}
+                          aria-label={`Прибрати ${item.name} із порівняння`}
+                          className="text-[var(--text-muted)] transition-colors hover:text-[var(--text-primary)]"
+                        >
+                          <X className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                      <div className="flex items-baseline justify-between gap-2 font-mono text-xs">
+                        <span className="font-semibold text-[var(--accent)]">
+                          {formatUah(effPrice.unitPriceUah)}
+                        </span>
+                        <span className="text-[9.5px] text-[var(--text-muted)]">
+                          {effPrice.source}
+                        </span>
+                      </div>
+                      <div className="font-mono text-[10.5px] leading-relaxed text-[var(--text-secondary)]">
+                        {renderPrimarySpecs(item)}
+                      </div>
+                      <p className="text-[11px] leading-relaxed text-[var(--text-muted)]">
+                        {item.summaryUk}
+                      </p>
                     </div>
-                    <div className="font-mono text-xs font-semibold text-[var(--accent)]">
-                      {formatUah(item.offer.priceUah)}
-                    </div>
-                    <div className="font-mono text-[10.5px] leading-relaxed text-[var(--text-secondary)]">
-                      {renderPrimarySpecs(item)}
-                    </div>
-                    <p className="text-[11px] leading-relaxed text-[var(--text-muted)]">
-                      {item.summaryUk}
-                    </p>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             </div>
           )}
@@ -921,10 +934,12 @@ export const WorkspaceView: React.FC = () => {
         <div className="grid grid-cols-2 divide-x divide-[var(--border-subtle)] border-b border-[var(--border-subtle)] bg-[var(--bg-canvas)]">
           <div className="px-4 py-3">
             <div className="text-[10px] font-medium tracking-[0.08em] uppercase text-[var(--text-muted)]">
-              Орієнтир ({validation.authority === 'JAVA_API' ? 'JAVA' : 'DEMO'})
+              Відома сума ({budgetEvaluation.weakestSource ?? 'UNKNOWN'})
             </div>
-            <div className="mt-1 font-mono text-[15px] font-semibold text-[var(--text-primary)]">
-              {formatUah(validation.totalPriceUah)}
+            <div className="mt-1 font-mono text-[14px] font-semibold text-[var(--text-primary)]">
+              {budgetEvaluation.knownTotalUah > 0
+                ? formatUah(budgetEvaluation.knownTotalUah)
+                : 'Ціна невідома'}
             </div>
           </div>
           <div className="px-4 py-3">

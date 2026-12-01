@@ -61,9 +61,26 @@ export function parseJavaApiLifecycleLine(
   return null;
 }
 
+export function parseSafePort(raw: string | undefined, fallback: number): number {
+  if (!raw) return fallback;
+  const n = Number(raw);
+  return Number.isInteger(n) && n >= 1 && n <= 65535 ? n : fallback;
+}
+
 export function isAllowedLocalApiPath(apiPath: string): boolean {
   if (!apiPath.startsWith('/api/v1/')) return false;
-  if (apiPath.includes('..') || apiPath.includes('://') || apiPath.includes('\r') || apiPath.includes('\n')) {
+  const lower = apiPath.toLowerCase();
+  if (
+    lower.includes('..') ||
+    lower.includes('%2e') ||
+    lower.includes('%2f') ||
+    lower.includes('%5c') ||
+    lower.includes('\\') ||
+    lower.includes('#') ||
+    lower.includes('://') ||
+    lower.includes('\r') ||
+    lower.includes('\n')
+  ) {
     return false;
   }
   return true;

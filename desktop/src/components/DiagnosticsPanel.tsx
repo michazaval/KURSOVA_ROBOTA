@@ -98,14 +98,12 @@ export const DiagnosticsPanel: React.FC<{ compact?: boolean }> = ({ compact = fa
           сумісності попередній.
         </div>
       )}
-      {validation.complete &&
-        validation.overallStatus === 'PASS' &&
-        validation.unverifiedComponentIds.length > 0 && (
-          <div className="rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2 text-[11px] leading-relaxed text-[var(--text-secondary)]">
-            Примітка (FR05): перевірено на основі неперевірених специфікацій (
-            {validation.unverifiedComponentIds.length} UNVERIFIED).
-          </div>
-        )}
+      {validation.unverifiedComponentIds.length > 0 && (
+        <div className="rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2 text-[11px] leading-relaxed text-[var(--text-secondary)]">
+          Примітка (FR05): перевірено на основі неперевірених специфікацій (
+          {validation.unverifiedComponentIds.length} UNVERIFIED).
+        </div>
+      )}
 
       <div className="flex flex-col gap-2">
         {validation.issues.map((issue) => {

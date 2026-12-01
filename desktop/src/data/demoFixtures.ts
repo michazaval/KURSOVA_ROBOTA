@@ -13,14 +13,15 @@ import type {
 import { CATEGORY_ORDER } from '../types/domain';
 
 /**
- * EXPLICITLY LABELED DEMO FIXTURES (M1 Design Sprint / Offline Prototype).
+ * EXPLICITLY LABELED DEMO FIXTURES (Offline Prototype).
  * Authoritative catalog, compatibility engine and real Ukrainian market offers
  * live exclusively in Java Core / API (owned by Claude, Issue #1 / PR #6).
- * All fixture components carry `verification: 'UNVERIFIED'` and `freshness: 'DEMO_FIXTURE'`
- * and are NEVER presented as verified market data.
+ * Per PRD v1.1 FR09, fixture components carry `verification: 'UNVERIFIED'` and
+ * `offer.freshness: 'UNAVAILABLE'` (`priceUah: null`) — invented fixture prices
+ * are NEVER shipped or shown as market data.
  */
 export const DEMO_FIXTURE_NOTICE_UK =
-  'Локальні демо-фікстури (M1): специфікації UNVERIFIED, прев’ю перевірки демонстраційне до підключення Java API (#1, Claude).';
+  'Локальні демо-фікстури: специфікації UNVERIFIED, прев’ю перевірки демонстраційне до підключення Java API (#1, Claude).';
 
 const FIXTURE_STAMP = '2026-12-01T18:00:00Z';
 
@@ -45,13 +46,12 @@ export const DEMO_CATALOG: ComponentDto[] = [
       cpuGeneration: 'Ryzen 7000',
     },
     offer: {
-      priceUah: 17490,
-      seller: 'DEMO FIXTURE',
+      priceUah: null,
+      seller: null,
       productUrl: null,
       inStock: null,
-      observedAt: FIXTURE_STAMP,
-      freshness: 'DEMO_FIXTURE',
-      noteUk: 'Демо-орієнтир до підключення Java Market API',
+      observedAt: null,
+      freshness: 'UNAVAILABLE',
     },
     dataSource: 'DEMO_FIXTURE',
   },
@@ -74,12 +74,12 @@ export const DEMO_CATALOG: ComponentDto[] = [
       cpuGeneration: 'Ryzen 7000',
     },
     offer: {
-      priceUah: 9290,
-      seller: 'DEMO FIXTURE',
+      priceUah: null,
+      seller: null,
       productUrl: null,
       inStock: null,
-      observedAt: FIXTURE_STAMP,
-      freshness: 'DEMO_FIXTURE',
+      observedAt: null,
+      freshness: 'UNAVAILABLE',
     },
     dataSource: 'DEMO_FIXTURE',
   },
@@ -103,12 +103,12 @@ export const DEMO_CATALOG: ComponentDto[] = [
       cpuGeneration: 'Ryzen 9000',
     },
     offer: {
-      priceUah: 19890,
-      seller: 'DEMO FIXTURE',
+      priceUah: null,
+      seller: null,
       productUrl: null,
       inStock: null,
-      observedAt: FIXTURE_STAMP,
-      freshness: 'DEMO_FIXTURE',
+      observedAt: null,
+      freshness: 'UNAVAILABLE',
     },
     dataSource: 'DEMO_FIXTURE',
   },
@@ -131,12 +131,12 @@ export const DEMO_CATALOG: ComponentDto[] = [
       cpuGeneration: 'Intel 14th',
     },
     offer: {
-      priceUah: 16990,
-      seller: 'DEMO FIXTURE',
+      priceUah: null,
+      seller: null,
       productUrl: null,
       inStock: null,
-      observedAt: FIXTURE_STAMP,
-      freshness: 'DEMO_FIXTURE',
+      observedAt: null,
+      freshness: 'UNAVAILABLE',
     },
     dataSource: 'DEMO_FIXTURE',
   },
@@ -160,12 +160,12 @@ export const DEMO_CATALOG: ComponentDto[] = [
       biosVerifiedFor: ['Ryzen 7000'],
     },
     offer: {
-      priceUah: 8990,
-      seller: 'DEMO FIXTURE',
+      priceUah: null,
+      seller: null,
       productUrl: null,
       inStock: null,
-      observedAt: FIXTURE_STAMP,
-      freshness: 'DEMO_FIXTURE',
+      observedAt: null,
+      freshness: 'UNAVAILABLE',
     },
     dataSource: 'DEMO_FIXTURE',
   },
@@ -187,12 +187,12 @@ export const DEMO_CATALOG: ComponentDto[] = [
       biosVerifiedFor: ['Ryzen 7000'],
     },
     offer: {
-      priceUah: 18490,
-      seller: 'DEMO FIXTURE',
+      priceUah: null,
+      seller: null,
       productUrl: null,
       inStock: null,
-      observedAt: FIXTURE_STAMP,
-      freshness: 'DEMO_FIXTURE',
+      observedAt: null,
+      freshness: 'UNAVAILABLE',
     },
     dataSource: 'DEMO_FIXTURE',
   },
@@ -214,12 +214,12 @@ export const DEMO_CATALOG: ComponentDto[] = [
       biosVerifiedFor: ['Intel 14th'],
     },
     offer: {
-      priceUah: 10890,
-      seller: 'DEMO FIXTURE',
+      priceUah: null,
+      seller: null,
       productUrl: null,
       inStock: null,
-      observedAt: FIXTURE_STAMP,
-      freshness: 'DEMO_FIXTURE',
+      observedAt: null,
+      freshness: 'UNAVAILABLE',
     },
     dataSource: 'DEMO_FIXTURE',
   },
@@ -242,12 +242,12 @@ export const DEMO_CATALOG: ComponentDto[] = [
       tdpW: 220,
     },
     offer: {
-      priceUah: 28990,
-      seller: 'DEMO FIXTURE',
+      priceUah: null,
+      seller: null,
       productUrl: null,
       inStock: null,
-      observedAt: FIXTURE_STAMP,
-      freshness: 'DEMO_FIXTURE',
+      observedAt: null,
+      freshness: 'UNAVAILABLE',
     },
     dataSource: 'DEMO_FIXTURE',
   },
@@ -268,12 +268,12 @@ export const DEMO_CATALOG: ComponentDto[] = [
       tdpW: 320,
     },
     offer: {
-      priceUah: 47990,
-      seller: 'DEMO FIXTURE',
+      priceUah: null,
+      seller: null,
       productUrl: null,
       inStock: null,
-      observedAt: FIXTURE_STAMP,
-      freshness: 'DEMO_FIXTURE',
+      observedAt: null,
+      freshness: 'UNAVAILABLE',
     },
     dataSource: 'DEMO_FIXTURE',
   },
@@ -295,12 +295,12 @@ export const DEMO_CATALOG: ComponentDto[] = [
       tdpW: 450,
     },
     offer: {
-      priceUah: 86990,
-      seller: 'DEMO FIXTURE',
+      priceUah: null,
+      seller: null,
       productUrl: null,
       inStock: null,
-      observedAt: FIXTURE_STAMP,
-      freshness: 'DEMO_FIXTURE',
+      observedAt: null,
+      freshness: 'UNAVAILABLE',
     },
     dataSource: 'DEMO_FIXTURE',
   },
@@ -324,12 +324,12 @@ export const DEMO_CATALOG: ComponentDto[] = [
       tdpW: 12,
     },
     offer: {
-      priceUah: 5190,
-      seller: 'DEMO FIXTURE',
+      priceUah: null,
+      seller: null,
       productUrl: null,
       inStock: null,
-      observedAt: FIXTURE_STAMP,
-      freshness: 'DEMO_FIXTURE',
+      observedAt: null,
+      freshness: 'UNAVAILABLE',
     },
     dataSource: 'DEMO_FIXTURE',
   },
@@ -351,12 +351,12 @@ export const DEMO_CATALOG: ComponentDto[] = [
       tdpW: 20,
     },
     offer: {
-      priceUah: 11890,
-      seller: 'DEMO FIXTURE',
+      priceUah: null,
+      seller: null,
       productUrl: null,
       inStock: null,
-      observedAt: FIXTURE_STAMP,
-      freshness: 'DEMO_FIXTURE',
+      observedAt: null,
+      freshness: 'UNAVAILABLE',
     },
     dataSource: 'DEMO_FIXTURE',
   },
@@ -379,12 +379,12 @@ export const DEMO_CATALOG: ComponentDto[] = [
       tdpW: 10,
     },
     offer: {
-      priceUah: 3290,
-      seller: 'DEMO FIXTURE',
+      priceUah: null,
+      seller: null,
       productUrl: null,
       inStock: null,
-      observedAt: FIXTURE_STAMP,
-      freshness: 'DEMO_FIXTURE',
+      observedAt: null,
+      freshness: 'UNAVAILABLE',
     },
     dataSource: 'DEMO_FIXTURE',
   },
@@ -406,12 +406,12 @@ export const DEMO_CATALOG: ComponentDto[] = [
       tdpW: 8,
     },
     offer: {
-      priceUah: 7490,
-      seller: 'DEMO FIXTURE',
+      priceUah: null,
+      seller: null,
       productUrl: null,
       inStock: null,
-      observedAt: FIXTURE_STAMP,
-      freshness: 'DEMO_FIXTURE',
+      observedAt: null,
+      freshness: 'UNAVAILABLE',
     },
     dataSource: 'DEMO_FIXTURE',
   },
@@ -431,12 +431,12 @@ export const DEMO_CATALOG: ComponentDto[] = [
       tdpW: 6,
     },
     offer: {
-      priceUah: 3890,
-      seller: 'DEMO FIXTURE',
+      priceUah: null,
+      seller: null,
       productUrl: null,
       inStock: null,
-      observedAt: FIXTURE_STAMP,
-      freshness: 'DEMO_FIXTURE',
+      observedAt: null,
+      freshness: 'UNAVAILABLE',
     },
     dataSource: 'DEMO_FIXTURE',
   },
@@ -456,12 +456,12 @@ export const DEMO_CATALOG: ComponentDto[] = [
       tdpW: 9,
     },
     offer: {
-      priceUah: 13990,
-      seller: 'DEMO FIXTURE',
+      priceUah: null,
+      seller: null,
       productUrl: null,
       inStock: null,
-      observedAt: FIXTURE_STAMP,
-      freshness: 'DEMO_FIXTURE',
+      observedAt: null,
+      freshness: 'UNAVAILABLE',
     },
     dataSource: 'DEMO_FIXTURE',
   },
@@ -483,12 +483,12 @@ export const DEMO_CATALOG: ComponentDto[] = [
       atx31: true,
     },
     offer: {
-      priceUah: 6590,
-      seller: 'DEMO FIXTURE',
+      priceUah: null,
+      seller: null,
       productUrl: null,
       inStock: null,
-      observedAt: FIXTURE_STAMP,
-      freshness: 'DEMO_FIXTURE',
+      observedAt: null,
+      freshness: 'UNAVAILABLE',
     },
     dataSource: 'DEMO_FIXTURE',
   },
@@ -508,12 +508,12 @@ export const DEMO_CATALOG: ComponentDto[] = [
       atx31: true,
     },
     offer: {
-      priceUah: 10490,
-      seller: 'DEMO FIXTURE',
+      priceUah: null,
+      seller: null,
       productUrl: null,
       inStock: null,
-      observedAt: FIXTURE_STAMP,
-      freshness: 'DEMO_FIXTURE',
+      observedAt: null,
+      freshness: 'UNAVAILABLE',
     },
     dataSource: 'DEMO_FIXTURE',
   },
@@ -533,12 +533,12 @@ export const DEMO_CATALOG: ComponentDto[] = [
       atx31: false,
     },
     offer: {
-      priceUah: 2990,
-      seller: 'DEMO FIXTURE',
+      priceUah: null,
+      seller: null,
       productUrl: null,
       inStock: null,
-      observedAt: FIXTURE_STAMP,
-      freshness: 'DEMO_FIXTURE',
+      observedAt: null,
+      freshness: 'UNAVAILABLE',
     },
     dataSource: 'DEMO_FIXTURE',
   },
@@ -562,12 +562,12 @@ export const DEMO_CATALOG: ComponentDto[] = [
       maxRadiatorMm: 360,
     },
     offer: {
-      priceUah: 6890,
-      seller: 'DEMO FIXTURE',
+      priceUah: null,
+      seller: null,
       productUrl: null,
       inStock: null,
-      observedAt: FIXTURE_STAMP,
-      freshness: 'DEMO_FIXTURE',
+      observedAt: null,
+      freshness: 'UNAVAILABLE',
     },
     dataSource: 'DEMO_FIXTURE',
   },
@@ -589,12 +589,12 @@ export const DEMO_CATALOG: ComponentDto[] = [
       maxRadiatorMm: 360,
     },
     offer: {
-      priceUah: 7690,
-      seller: 'DEMO FIXTURE',
+      priceUah: null,
+      seller: null,
       productUrl: null,
       inStock: null,
-      observedAt: FIXTURE_STAMP,
-      freshness: 'DEMO_FIXTURE',
+      observedAt: null,
+      freshness: 'UNAVAILABLE',
     },
     dataSource: 'DEMO_FIXTURE',
   },
@@ -615,12 +615,12 @@ export const DEMO_CATALOG: ComponentDto[] = [
       maxRadiatorMm: 240,
     },
     offer: {
-      priceUah: 4290,
-      seller: 'DEMO FIXTURE',
+      priceUah: null,
+      seller: null,
       productUrl: null,
       inStock: null,
-      observedAt: FIXTURE_STAMP,
-      freshness: 'DEMO_FIXTURE',
+      observedAt: null,
+      freshness: 'UNAVAILABLE',
     },
     dataSource: 'DEMO_FIXTURE',
   },
@@ -642,12 +642,12 @@ export const DEMO_CATALOG: ComponentDto[] = [
       tdpW: 18,
     },
     offer: {
-      priceUah: 4890,
-      seller: 'DEMO FIXTURE',
+      priceUah: null,
+      seller: null,
       productUrl: null,
       inStock: null,
-      observedAt: FIXTURE_STAMP,
-      freshness: 'DEMO_FIXTURE',
+      observedAt: null,
+      freshness: 'UNAVAILABLE',
     },
     dataSource: 'DEMO_FIXTURE',
   },
@@ -667,12 +667,12 @@ export const DEMO_CATALOG: ComponentDto[] = [
       tdpW: 6,
     },
     offer: {
-      priceUah: 5190,
-      seller: 'DEMO FIXTURE',
+      priceUah: null,
+      seller: null,
       productUrl: null,
       inStock: null,
-      observedAt: FIXTURE_STAMP,
-      freshness: 'DEMO_FIXTURE',
+      observedAt: null,
+      freshness: 'UNAVAILABLE',
     },
     dataSource: 'DEMO_FIXTURE',
   },
@@ -693,12 +693,12 @@ export const DEMO_CATALOG: ComponentDto[] = [
       tdpW: 8,
     },
     offer: {
-      priceUah: 4490,
-      seller: 'DEMO FIXTURE',
+      priceUah: null,
+      seller: null,
       productUrl: null,
       inStock: null,
-      observedAt: FIXTURE_STAMP,
-      freshness: 'DEMO_FIXTURE',
+      observedAt: null,
+      freshness: 'UNAVAILABLE',
     },
     dataSource: 'DEMO_FIXTURE',
   },
@@ -788,15 +788,15 @@ function makePreset(
   id: string,
   titleUk: string,
   subtitleUk: string,
+  profileBadgeUk: string,
   explanationUk: string,
   slots: BuildSlots,
 ): BeginnerPreset {
-  const sum = computeSlotsTotalUah(slots, DEMO_CATALOG);
   return {
     id,
     titleUk,
     subtitleUk,
-    budgetRangeUk: `${formatUah(sum)} (DEMO)`,
+    budgetRangeUk: profileBadgeUk,
     explanationUk,
     slots,
   };
@@ -807,6 +807,7 @@ export const BEGINNER_PRESETS: BeginnerPreset[] = [
     'preset-balanced-1440p',
     'Оптимальний 1440p + Навчання',
     'Тиха збалансована платформа AM5 без зайвих витрат',
+    'AM5 · 1440p',
     'Ryzen 5 7600X + RTX 4070 SUPER забезпечують високий FPS у 1440p та запас на апгрейд платформи AM5. Баштовий кулер NH-D15 працює тихо й не потребує обслуговування.',
     {
       CPU: 'cpu-r5-7600x',
@@ -823,6 +824,7 @@ export const BEGINNER_PRESETS: BeginnerPreset[] = [
     'preset-creator-studio',
     '3D-графіка, Монтаж та 4K',
     'ProArt AM5 + 64 ГБ DDR5 + 360 мм AIO',
+    'AM5 · 4K Studio',
     '64 ГБ DDR5 у чотирьох модулях та 16 ГБ VRAM у RTX 4080 SUPER комфортні для Blender, Unreal/Three.js і монтажу 4K. 360 мм СВО стабільно тримає низькі температури під тривалим рендером.',
     {
       CPU: 'cpu-r7-7800x3d',
@@ -839,6 +841,7 @@ export const BEGINNER_PRESETS: BeginnerPreset[] = [
     'preset-flagship-panoramic',
     'Флагманська вітрина 4K / AI',
     'Панорамний корпус + RTX 4090 + 1000 Вт Platinum',
+    'AM5 · Флагман',
     'Панорамний корпус O11 Vision має запас 410 мм під 336-мм флагман RTX 4090, а блок живлення 1000 Вт ATX 3.1 покриває пікові навантаження із безпечним запасом.',
     {
       CPU: 'cpu-r7-7800x3d',
@@ -1257,9 +1260,13 @@ function normalizeCategory(raw: unknown): ComponentCategory | null {
   return null;
 }
 
+const MULTI_UNIT_CATEGORIES = new Set<ComponentCategory>(['MEMORY', 'STORAGE', 'GPU']);
+const VALID_BUILD_ID_RE = /^[a-z0-9][a-z0-9-]{1,63}$/;
+
 function parseManualPrices(
   raw: unknown,
   validIds: Set<string>,
+  allowUnknownCatalogIds: boolean,
 ): { ok: true; manualPrices: Record<string, ManualPriceEntry> } | { ok: false; errorUk: string } {
   if (raw === undefined || raw === null) return { ok: true, manualPrices: {} };
   if (typeof raw !== 'object' || Array.isArray(raw)) {
@@ -1267,7 +1274,7 @@ function parseManualPrices(
   }
   const out: Record<string, ManualPriceEntry> = {};
   for (const [compId, val] of Object.entries(raw as Record<string, unknown>)) {
-    if (!validIds.has(compId)) {
+    if (!allowUnknownCatalogIds && !validIds.has(compId)) {
       return { ok: false, errorUk: `Невідомий компонент "${compId}" у manualPrices.` };
     }
     if (!val || typeof val !== 'object' || Array.isArray(val)) {
@@ -1291,7 +1298,9 @@ function parseManualPrices(
 export function parseBuildJson(
   raw: string,
   catalog: ComponentDto[],
+  options?: { allowUnknownCatalogIds?: boolean },
 ): { ok: true; build: PCBuildDto } | { ok: false; errorUk: string } {
+  const allowUnknown = options?.allowUnknownCatalogIds === true;
   let parsed: unknown;
   try {
     parsed = JSON.parse(raw);
@@ -1311,12 +1320,18 @@ export function parseBuildJson(
     };
   }
 
-  const b =
-    root.build && typeof root.build === 'object' && !Array.isArray(root.build)
-      ? (root.build as Record<string, unknown>)
-      : root;
+  let b: Record<string, unknown>;
+  if ('build' in root) {
+    if (!root.build || typeof root.build !== 'object' || Array.isArray(root.build)) {
+      return { ok: false, errorUk: 'Поле "build" повинно бути JSON-об’єктом.' };
+    }
+    b = root.build as Record<string, unknown>;
+  } else {
+    b = root;
+  }
 
   const validIds = new Set(catalog.map((c) => c.id));
+  const seenIds = new Set<string>();
   const cleanEntries: BuildEntryDto[] = [];
 
   if (Array.isArray(b.entries)) {
@@ -1331,7 +1346,8 @@ export function parseBuildJson(
       if (
         !cat ||
         typeof compId !== 'string' ||
-        !validIds.has(compId) ||
+        compId.trim().length === 0 ||
+        (!allowUnknown && !validIds.has(compId)) ||
         typeof qty !== 'number' ||
         !Number.isInteger(qty) ||
         qty < 1 ||
@@ -1342,17 +1358,30 @@ export function parseBuildJson(
           errorUk: `Некоректний запис компонента "${String(compId)}" у "entries".`,
         };
       }
+      if (seenIds.has(compId)) {
+        return {
+          ok: false,
+          errorUk: `Дублікат компонента "${compId}" у масиві "entries".`,
+        };
+      }
+      if (!MULTI_UNIT_CATEGORIES.has(cat) && qty > 1) {
+        return {
+          ok: false,
+          errorUk: `Категорія ${cat} допускає кількість не більше 1 (отримано ${qty}).`,
+        };
+      }
       const comp = catalog.find((c) => c.id === compId);
-      if (!comp || comp.category !== cat) {
+      if (comp && comp.category !== cat) {
         return { ok: false, errorUk: `Компонент "${compId}" не належить до категорії ${cat}.` };
       }
+      seenIds.add(compId);
       cleanEntries.push({ componentId: compId, category: cat, quantity: qty });
     }
   } else {
     return { ok: false, errorUk: 'У файлі відсутній масив "entries" із комплектуючими.' };
   }
 
-  const manualRes = parseManualPrices(b.manualPrices, validIds);
+  const manualRes = parseManualPrices(b.manualPrices, validIds, allowUnknown);
   if (!manualRes.ok) return manualRes;
 
   let budgetUah: number | null = null;
@@ -1367,10 +1396,19 @@ export function parseBuildJson(
     typeof b.name === 'string' && b.name.trim().length > 0
       ? b.name.trim().slice(0, 80)
       : 'Імпортована збірка FORGE';
-  const id =
-    typeof b.id === 'string' && b.id.trim().length > 0
-      ? b.id.trim().slice(0, 64)
-      : `build-import-${Date.now()}`;
+  let id: string;
+  if (typeof b.id === 'string' && b.id.trim().length > 0) {
+    const trimmedId = b.id.trim();
+    if (!VALID_BUILD_ID_RE.test(trimmedId)) {
+      return {
+        ok: false,
+        errorUk: `Некоректний ідентифікатор збірки "${trimmedId}" (дозволено a-z, 0-9, дефіс).`,
+      };
+    }
+    id = trimmedId;
+  } else {
+    id = `build-import-${Date.now()}`;
+  }
   const revision =
     typeof b.revision === 'number' && Number.isInteger(b.revision) && b.revision >= 0
       ? b.revision
