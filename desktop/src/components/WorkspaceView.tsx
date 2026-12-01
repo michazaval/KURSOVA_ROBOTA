@@ -57,6 +57,7 @@ export const WorkspaceView: React.FC = () => {
     filteredCatalog,
     selectComponent,
     renameBuild,
+    commitBuildName,
     compareIds,
     toggleCompare,
     clearCompare,
@@ -385,9 +386,9 @@ export const WorkspaceView: React.FC = () => {
                     <button
                       key={String(gb)}
                       type="button"
-                      onClick={() => updateFilters({ minCapacityGb: gb })}
+                      onClick={() => updateFilters({ minRamCapacityGb: gb })}
                       className={`rounded-[var(--radius-control)] border py-1 font-mono text-[11px] ${
-                        filters.minCapacityGb === gb
+                        filters.minRamCapacityGb === gb
                           ? 'border-[var(--accent-border)] bg-[var(--accent-muted)] text-[var(--text-primary)]'
                           : 'border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-secondary)]'
                       }`}
@@ -400,29 +401,52 @@ export const WorkspaceView: React.FC = () => {
             </>
           )}
 
-          {/* Storage Filters (Min Capacity + Max TDP/Price) */}
+          {/* Storage Filters (Min Capacity + Min Read Speed — 2 category-specific FR03 filters) */}
           {filters.category === 'STORAGE' && (
-            <div className="flex flex-col gap-1.5">
-              <span className="font-mono text-[10px] uppercase text-[var(--text-muted)]">
-                Мінімальний обсяг SSD
-              </span>
-              <div className="grid grid-cols-4 gap-1">
-                {[null, 1000, 2000, 4000].map((gb) => (
-                  <button
-                    key={String(gb)}
-                    type="button"
-                    onClick={() => updateFilters({ minCapacityGb: gb })}
-                    className={`rounded-[var(--radius-control)] border py-1 font-mono text-[10px] ${
-                      filters.minCapacityGb === gb
-                        ? 'border-[var(--accent-border)] bg-[var(--accent-muted)] text-[var(--text-primary)]'
-                        : 'border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-secondary)]'
-                    }`}
-                  >
-                    {gb === null ? 'Усі' : `${gb / 1000}ТБ`}
-                  </button>
-                ))}
+            <>
+              <div className="flex flex-col gap-1.5">
+                <span className="font-mono text-[10px] uppercase text-[var(--text-muted)]">
+                  Мінімальний обсяг SSD
+                </span>
+                <div className="grid grid-cols-4 gap-1">
+                  {[null, 1000, 2000, 4000].map((gb) => (
+                    <button
+                      key={String(gb)}
+                      type="button"
+                      onClick={() => updateFilters({ minStorageCapacityGb: gb })}
+                      className={`rounded-[var(--radius-control)] border py-1 font-mono text-[10px] ${
+                        filters.minStorageCapacityGb === gb
+                          ? 'border-[var(--accent-border)] bg-[var(--accent-muted)] text-[var(--text-primary)]'
+                          : 'border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-secondary)]'
+                      }`}
+                    >
+                      {gb === null ? 'Усі' : `${gb / 1000}ТБ`}
+                    </button>
+                  ))}
+                </div>
               </div>
-            </div>
+              <div className="flex flex-col gap-1.5">
+                <span className="font-mono text-[10px] uppercase text-[var(--text-muted)]">
+                  Мін. швидкість читання
+                </span>
+                <div className="grid grid-cols-3 gap-1">
+                  {[null, 7200, 7400].map((spd) => (
+                    <button
+                      key={String(spd)}
+                      type="button"
+                      onClick={() => updateFilters({ minReadSpeedMb: spd })}
+                      className={`rounded-[var(--radius-control)] border py-1 font-mono text-[10px] ${
+                        filters.minReadSpeedMb === spd
+                          ? 'border-[var(--accent-border)] bg-[var(--accent-muted)] text-[var(--text-primary)]'
+                          : 'border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-secondary)]'
+                      }`}
+                    >
+                      {spd === null ? 'Усі' : `≥${spd}`}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </>
           )}
 
           {/* PSU Filters (Min Wattage + ATX 3.1) */}
@@ -461,29 +485,52 @@ export const WorkspaceView: React.FC = () => {
             </>
           )}
 
-          {/* Case Filters (Min GPU clearance) */}
+          {/* Case Filters (Min GPU clearance + Min AIO Radiator support — 2 category-specific FR03 filters) */}
           {filters.category === 'CASE' && (
-            <div className="flex flex-col gap-1.5">
-              <div className="flex justify-between font-mono text-[10px] uppercase text-[var(--text-muted)]">
-                <span>Мін. запас під GPU</span>
-                <span className="text-[var(--accent)]">
-                  {filters.minGpuClearanceMm ? `≥ ${filters.minGpuClearanceMm} мм` : 'Усі'}
-                </span>
+            <>
+              <div className="flex flex-col gap-1.5">
+                <div className="flex justify-between font-mono text-[10px] uppercase text-[var(--text-muted)]">
+                  <span>Мін. запас під GPU</span>
+                  <span className="text-[var(--accent)]">
+                    {filters.minGpuClearanceMm ? `≥ ${filters.minGpuClearanceMm} мм` : 'Усі'}
+                  </span>
+                </div>
+                <input
+                  type="range"
+                  aria-label="Мінімальний запас під відеокарту в корпусі"
+                  min={300}
+                  max={410}
+                  step={5}
+                  value={filters.minGpuClearanceMm ?? 300}
+                  onChange={(e) => {
+                    const val = Number(e.target.value);
+                    updateFilters({ minGpuClearanceMm: val <= 300 ? null : val });
+                  }}
+                  className="w-full accent-[var(--accent)]"
+                />
               </div>
-              <input
-                type="range"
-                aria-label="Мінімальний запас під відеокарту в корпусі"
-                min={300}
-                max={410}
-                step={5}
-                value={filters.minGpuClearanceMm ?? 300}
-                onChange={(e) => {
-                  const val = Number(e.target.value);
-                  updateFilters({ minGpuClearanceMm: val <= 300 ? null : val });
-                }}
-                className="w-full accent-[var(--accent)]"
-              />
-            </div>
+              <div className="flex flex-col gap-1.5">
+                <span className="font-mono text-[10px] uppercase text-[var(--text-muted)]">
+                  Підтримка радіатора СВО
+                </span>
+                <div className="grid grid-cols-3 gap-1">
+                  {[null, 240, 360].map((rad) => (
+                    <button
+                      key={String(rad)}
+                      type="button"
+                      onClick={() => updateFilters({ minRadiatorMm: rad })}
+                      className={`rounded-[var(--radius-control)] border py-1 font-mono text-[10px] ${
+                        filters.minRadiatorMm === rad
+                          ? 'border-[var(--accent-border)] bg-[var(--accent-muted)] text-[var(--text-primary)]'
+                          : 'border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-secondary)]'
+                      }`}
+                    >
+                      {rad === null ? 'Усі' : `≥${rad} мм`}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </>
           )}
 
           {/* Cooler Filters (Type AIR/AIO + Max Height) */}
@@ -661,7 +708,15 @@ export const WorkspaceView: React.FC = () => {
                             {formatUah(item.offer.priceUah)}
                           </div>
                           <div className="font-mono text-[10px] text-[var(--text-muted)]">
-                            {item.offer.freshness} · {formatObservedAt(item.offer.observedAt)}
+                            {item.offer.seller ?? 'Недоступно'} · {formatObservedAt(item.offer.observedAt)}
+                          </div>
+                          <div className="font-mono text-[9px] text-[var(--text-secondary)]">
+                            {item.offer.freshness} ·{' '}
+                            {item.offer.inStock === true
+                              ? 'В наявності'
+                              : item.offer.inStock === false
+                                ? 'Немає'
+                                : 'Наявність: N/A'}
                           </div>
                         </div>
                         <div className="flex items-center gap-1.5">
@@ -757,7 +812,15 @@ export const WorkspaceView: React.FC = () => {
                             {formatUah(item.offer.priceUah)}
                           </div>
                           <div className="font-mono text-[9px] text-[var(--text-muted)]">
-                            {item.offer.freshness} · {formatObservedAt(item.offer.observedAt)}
+                            {item.offer.seller ?? 'N/A'} · {formatObservedAt(item.offer.observedAt)}
+                          </div>
+                          <div className="font-mono text-[9px] text-[var(--text-secondary)]">
+                            {item.offer.freshness} ·{' '}
+                            {item.offer.inStock === true
+                              ? 'В наявності'
+                              : item.offer.inStock === false
+                                ? 'Немає'
+                                : 'Наявність: N/A'}
                           </div>
                         </td>
                         <td className={`px-3.5 ${cellPad} text-right`}>
@@ -878,6 +941,13 @@ export const WorkspaceView: React.FC = () => {
             aria-label="Назва поточної збірки"
             value={build.name}
             onChange={(e) => renameBuild(e.target.value)}
+            onBlur={commitBuildName}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                commitBuildName();
+                e.currentTarget.blur();
+              }
+            }}
             className="w-full truncate rounded border border-transparent bg-transparent text-xs font-semibold text-[var(--text-primary)] hover:border-[var(--border-subtle)] focus:border-[var(--accent-border)] focus:px-1.5"
           />
         </div>

@@ -19,7 +19,7 @@ import { CATEGORY_META, CATEGORY_ORDER } from '../types/domain';
 import type { ComponentCategory } from '../types/domain';
 import type { CameraPreset } from '../types/ui';
 import { useForge } from '../store/useForgeStore';
-import { useTelemetry } from '../store/TelemetryContext';
+import { useTelemetryValue } from '../store/TelemetryContext';
 import { formatObservedAt, formatUah, getComponentById } from '../data/demoFixtures';
 import { openSafeExternalUrl } from '../data/apiClient';
 import { CategoryIcon } from './Icons';
@@ -37,7 +37,7 @@ const CAMERA_OPTIONS: Array<{ id: CameraPreset; labelUk: string }> = [
 
 /** Isolated subscriber so 500ms telemetry updates NEVER re-render StudioView or WorkspaceView */
 const StudioTelemetryHud: React.FC = () => {
-  const { telemetry } = useTelemetry();
+  const telemetry = useTelemetryValue();
   if (!telemetry) return null;
   return (
     <div className="forge-panel pointer-events-none absolute bottom-16 left-[256px] z-20 hidden px-3 py-2 font-mono text-[10px] leading-relaxed text-[var(--text-secondary)] xl:left-[288px] lg:block">
@@ -71,6 +71,7 @@ export const StudioView: React.FC = () => {
     focusSlotIn3D,
     selectComponent,
     renameBuild,
+    commitBuildName,
     sceneControls,
     updateSceneControls,
     studioInspectorOpen,
@@ -94,7 +95,8 @@ export const StudioView: React.FC = () => {
         const cur = map.get(slot);
         if (issue.severity === 'CONFLICT') map.set(slot, 'CONFLICT');
         else if (issue.severity === 'UNKNOWN' && cur !== 'CONFLICT') map.set(slot, 'UNKNOWN');
-        else if (issue.severity === 'WARNING' && !cur) map.set(slot, 'WARNING');
+        else if (issue.severity === 'WARNING' && cur !== 'CONFLICT' && cur !== 'UNKNOWN')
+          map.set(slot, 'WARNING');
         else if (issue.severity === 'PASS' && !cur) map.set(slot, 'PASS');
       }
     }
@@ -141,9 +143,9 @@ export const StudioView: React.FC = () => {
         </Suspense>
       </div>
 
-      {/* Concept 03 Kinetic: Top-left Aerospace Engineering Telemetry Strip (clear of chassis silhouette) */}
+      {/* Concept 03 Kinetic: Bottom-right Aerospace Engineering Telemetry Strip (clear of top badge & chassis at 1120px+) */}
       {concept === 'kinetic' && (
-        <div className="forge-panel pointer-events-none absolute top-4 left-[256px] z-20 hidden items-center gap-3 px-3 py-1.5 font-mono text-[10px] xl:left-[288px] lg:flex">
+        <div className="forge-panel pointer-events-none absolute right-[340px] bottom-16 z-20 hidden items-center gap-3 px-3 py-1.5 font-mono text-[10px] xl:right-[384px] lg:flex">
           <span className="text-[var(--text-muted)]">
             ΔGPU{' '}
             <strong
@@ -169,9 +171,9 @@ export const StudioView: React.FC = () => {
         </div>
       )}
 
-      {/* Concept 02 Titanium: Compact Architectural Gallery Spec Plaque */}
+      {/* Concept 02 Titanium: Compact Architectural Gallery Spec Plaque (xl+ so zero collision at 1120px) */}
       {concept === 'titanium' && (
-        <div className="forge-panel pointer-events-none absolute top-4 left-[256px] z-20 hidden max-w-[215px] flex-col gap-0.5 px-3 py-2 xl:left-[288px] lg:flex">
+        <div className="forge-panel pointer-events-none absolute top-4 left-[288px] z-20 hidden max-w-[210px] flex-col gap-0.5 px-3 py-2 xl:flex">
           <span className="font-mono text-[9px] tracking-[0.18em] uppercase text-[var(--accent)]">
             ATELIER · 02
           </span>
@@ -208,6 +210,13 @@ export const StudioView: React.FC = () => {
             aria-label="Назва збірки"
             value={build.name}
             onChange={(e) => renameBuild(e.target.value)}
+            onBlur={commitBuildName}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                commitBuildName();
+                e.currentTarget.blur();
+              }
+            }}
             className="mt-1 w-full truncate rounded border border-transparent bg-transparent text-sm font-semibold text-[var(--text-primary)] hover:border-[var(--border-subtle)] focus:border-[var(--accent-border)] focus:bg-[var(--bg-canvas)] focus:px-1.5"
           />
           <div className="mt-1.5 flex items-baseline justify-between">
@@ -508,7 +517,7 @@ export const StudioView: React.FC = () => {
                     <p className="mt-1 text-[11px] leading-relaxed text-[var(--text-secondary)]">
                       {currentComponent.summaryUk}
                     </p>
-                    <div className="mt-2.5 flex items-center justify-between border-t border-[var(--border-subtle)] pt-2">
+                    <div className="mt-2.5 flex items-center justify-between gap-2 border-t border-[var(--border-subtle)] pt-2">
                       <div>
                         <span className="font-mono text-sm font-semibold text-[var(--text-primary)]">
                           {formatUah(currentComponent.offer.priceUah)}
@@ -517,8 +526,15 @@ export const StudioView: React.FC = () => {
                           {currentComponent.offer.seller ?? 'Недоступно'} ·{' '}
                           {formatObservedAt(currentComponent.offer.observedAt)}
                         </div>
+                        <div className="font-mono text-[10px] text-[var(--text-secondary)]">
+                          {currentComponent.offer.inStock === true
+                            ? 'В наявності'
+                            : currentComponent.offer.inStock === false
+                              ? 'Немає в наявності'
+                              : 'Наявність: N/A'}
+                        </div>
                       </div>
-                      {currentComponent.offer.productUrl ? (
+                      {currentComponent.offer.productUrl && (
                         <button
                           type="button"
                           onClick={() => void handleOpenOfferUrl(currentComponent.offer.productUrl!)}
@@ -527,14 +543,6 @@ export const StudioView: React.FC = () => {
                           <span>Магазин</span>
                           <ExternalLink className="h-3 w-3" />
                         </button>
-                      ) : (
-                        <span className="font-mono text-[10px] text-[var(--text-muted)]">
-                          {currentComponent.offer.inStock === true
-                            ? 'В наявності'
-                            : currentComponent.offer.inStock === false
-                              ? 'Немає'
-                              : 'Наявність: N/A'}
-                        </span>
                       )}
                     </div>
                   </div>

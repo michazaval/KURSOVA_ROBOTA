@@ -1,14 +1,9 @@
 import React from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { ForgeProvider } from '../store/useForgeStore';
-import { TelemetryProvider } from '../store/TelemetryContext';
-import { TopBar } from '../components/TopBar';
-import { WorkspaceView } from '../components/WorkspaceView';
-import { CopilotDrawer } from '../components/CopilotDrawer';
-import { IntroCurtain } from '../components/IntroCurtain';
+import App from '../App';
 
-// Stub lazy 3D WebGL canvas in jsdom so UI integration tests run deterministically
+// Stub lazy 3D WebGL canvas in jsdom so real <App /> layout transitions run deterministically
 vi.mock('../scene/ForgeViewport3D', () => ({
   default: () => React.createElement('div', { 'data-testid': 'mock-viewport-3d' }, 'ULTRA 3D MOCK'),
   ForgeViewport3D: () =>
@@ -21,39 +16,56 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-function renderTestHarness() {
+function renderApp() {
   vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('OFFLINE')));
-  return render(
-    <TelemetryProvider>
-      <ForgeProvider>
-        <TopBar />
-        <WorkspaceView />
-        <CopilotDrawer />
-        <IntroCurtain />
-      </ForgeProvider>
-    </TelemetryProvider>,
-  );
+  return render(<App />);
 }
 
-describe('FORGE UI & Shared State Integration (FR04, FR06, FR08, FR11, NFR05)', () => {
+describe('FORGE Full App UI & Shared State Integration (FR04, FR06, FR08, FR11, NFR05)', () => {
   it('recovers cleanly from corrupted localStorage build JSON and dismisses IntroCurtain on Space', () => {
     window.localStorage.setItem('forge.build.v1', '{corrupted-json');
-    renderTestHarness();
+    renderApp();
 
     const dialog = screen.getByRole('dialog', { name: 'Вступна заставка FORGE' });
     expect(dialog).toHaveAttribute('aria-modal', 'true');
 
     fireEvent.keyDown(window, { key: ' ' });
     expect(screen.queryByRole('dialog', { name: 'Вступна заставка FORGE' })).toBeNull();
-    // Recovered default build name
     expect(screen.getByDisplayValue('FORGE Studio Reference AM5')).toBeInTheDocument();
+  });
+
+  it('switches real Studio <-> Workspace via Alt+2 / Alt+1 while preserving build edits, spaces while typing, and clearing', () => {
+    window.localStorage.setItem('forge.reducedMotion.v1', 'true');
+    renderApp();
+
+    // Starts in Studio (B)
+    const studioInput = screen.getByLabelText('Назва збірки');
+    // Clearing field completely must be allowed during editing
+    fireEvent.change(studioInput, { target: { value: '' } });
+    expect(studioInput).toHaveValue('');
+    // Trailing space while typing sequentially must NOT be eaten
+    fireEvent.change(studioInput, { target: { value: 'FORGE ' } });
+    expect(studioInput).toHaveValue('FORGE ');
+    fireEvent.change(studioInput, { target: { value: 'FORGE Ultra Build' } });
+    fireEvent.blur(studioInput);
+
+    // Switch to Workspace C via Alt+2
+    fireEvent.keyDown(window, { key: '2', altKey: true });
+    const workspaceInput = screen.getByLabelText('Назва поточної збірки');
+    expect(workspaceInput).toHaveValue('FORGE Ultra Build');
+
+    // Clear GPU slot in Workspace and verify Studio preserves cleared state on Alt+1
+    fireEvent.click(screen.getByRole('button', { name: 'Очистити слот Відеокарта' }));
+    fireEvent.keyDown(window, { key: '1', altKey: true });
+    expect(screen.getByLabelText('Назва збірки')).toHaveValue('FORGE Ultra Build');
+    expect(screen.getByText('Не обрано')).toBeInTheDocument();
   });
 
   it('shows exact UNKNOWN badge (never PASS) for Ryzen 9 9900X in Workspace table', () => {
     window.localStorage.setItem('forge.reducedMotion.v1', 'true');
-    renderTestHarness();
+    renderApp();
 
-    // Switch Workspace category to CPU
+    fireEvent.keyDown(window, { key: '2', altKey: true });
     fireEvent.click(screen.getByRole('button', { name: /^Процесор/ }));
     const row = screen.getByText('AMD Ryzen 9 9900X').closest('tr');
     expect(row).not.toBeNull();
@@ -61,43 +73,24 @@ describe('FORGE UI & Shared State Integration (FR04, FR06, FR08, FR11, NFR05)', 
     expect(row?.textContent).not.toContain('PASS');
   });
 
-  it('preserves build edits across layout switches (Alt+1 / Alt+2) and supports rename & slot clear', () => {
-    window.localStorage.setItem('forge.reducedMotion.v1', 'true');
-    renderTestHarness();
-
-    // Rename build
-    const nameInput = screen.getByLabelText('Назва поточної збірки');
-    fireEvent.change(nameInput, { target: { value: 'Курсова Збірка Ultra' } });
-    expect(screen.getByDisplayValue('Курсова Збірка Ultra')).toBeInTheDocument();
-
-    // Clear GPU slot
-    fireEvent.click(screen.getByRole('button', { name: 'Очистити слот Відеокарта' }));
-
-    // Keyboard shortcut Alt+2 / Alt+1 preserves build name and cleared slot
-    fireEvent.keyDown(window, { key: '2', altKey: true });
-    fireEvent.keyDown(window, { key: '1', altKey: true });
-    expect(screen.getByDisplayValue('Курсова Збірка Ultra')).toBeInTheDocument();
-  });
-
   it('enforces FR11 Copilot proposal confirmation and leaves build unchanged on Cancel', () => {
     window.localStorage.setItem('forge.reducedMotion.v1', 'true');
-    renderTestHarness();
+    renderApp();
 
-    // Create a socket conflict (select LGA1700 motherboard with AM5 CPU)
+    fireEvent.keyDown(window, { key: '2', altKey: true });
     fireEvent.click(screen.getByRole('button', { name: /^Материнська плата/ }));
     const z790Row = screen.getByText('GIGABYTE Z790 AORUS ELITE AX').closest('tr')!;
     const selectBtn = z790Row.querySelector('button:last-child')!;
     fireEvent.click(selectBtn);
 
-    // Open Copilot drawer
     fireEvent.click(screen.getByRole('button', { name: 'Відкрити FORGE Copilot' }));
     fireEvent.click(screen.getByRole('button', { name: /Перевірити UX підтвердження/i }));
 
-    // Decline proposal -> build MUST stay on GIGABYTE Z790 (CONFLICT)
+    // Decline proposal -> build MUST remain on GIGABYTE Z790
     fireEvent.click(screen.getByRole('button', { name: 'Скасувати' }));
     expect(z790Row.textContent).toContain('Обрано');
 
-    // Re-open proposal and Confirm -> resolves conflict to AM5 board
+    // Confirm proposal -> resolves conflict to AM5 board
     fireEvent.click(screen.getByRole('button', { name: /Перевірити UX підтвердження/i }));
     fireEvent.click(screen.getByRole('button', { name: 'Підтвердити' }));
     expect(z790Row.textContent).not.toContain('Обрано');

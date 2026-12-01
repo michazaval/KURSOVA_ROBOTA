@@ -38,8 +38,24 @@ export function isValidComponentDto(item: unknown): item is ComponentDto {
     VALID_CATEGORIES.has(obj.category) &&
     typeof obj.specs === 'object' &&
     obj.specs !== null &&
+    !Array.isArray(obj.specs) &&
     typeof obj.offer === 'object' &&
-    obj.offer !== null
+    obj.offer !== null &&
+    !Array.isArray(obj.offer)
+  );
+}
+
+function isValidDiagnosticIssue(issue: unknown): boolean {
+  if (!issue || typeof issue !== 'object' || Array.isArray(issue)) return false;
+  const obj = issue as Record<string, unknown>;
+  return (
+    typeof obj.ruleId === 'string' &&
+    typeof obj.severity === 'string' &&
+    VALID_SEVERITIES.has(obj.severity) &&
+    Array.isArray(obj.affectedSlots) &&
+    obj.affectedSlots.every((s) => typeof s === 'string' && VALID_CATEGORIES.has(s)) &&
+    typeof obj.titleUk === 'string' &&
+    typeof obj.explanationUk === 'string'
   );
 }
 
@@ -52,7 +68,8 @@ export function isValidBuildValidationDto(payload: unknown): payload is BuildVal
     typeof obj.estimatedPowerW === 'number' &&
     typeof obj.recommendedPsuW === 'number' &&
     typeof obj.totalPriceUah === 'number' &&
-    Array.isArray(obj.issues)
+    Array.isArray(obj.issues) &&
+    obj.issues.every(isValidDiagnosticIssue)
   );
 }
 

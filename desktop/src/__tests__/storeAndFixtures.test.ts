@@ -227,13 +227,21 @@ describe('Multi-Criterion & Range Catalog Search across Categories (FR03)', () =
     expect(empty).toEqual([]);
   });
 
-  it('filters CPU, PSU, RAM, CASE, and COOLER by category-specific criteria', () => {
+  it('filters CPU, PSU, RAM, STORAGE, CASE, and COOLER with zero cross-category leakage', () => {
     const lowTdpAm5 = filterAndSortCatalog(
       DEMO_CATALOG,
       { ...DEFAULT_FILTERS, category: 'CPU', socketFilter: 'AM5', maxTdpW: 110 },
       DEFAULT_DEMO_BUILD.slots,
     );
     expect(lowTdpAm5.map((c) => c.id)).toEqual(['cpu-r5-7600x']);
+
+    // CPU maxTdpW MUST NOT leak into GPU category
+    const gpusWithCpuTdpSet = filterAndSortCatalog(
+      DEMO_CATALOG,
+      { ...DEFAULT_FILTERS, category: 'GPU', maxTdpW: 110 },
+      DEFAULT_DEMO_BUILD.slots,
+    );
+    expect(gpusWithCpuTdpSet.length).toBe(3);
 
     const atx31Psus = filterAndSortCatalog(
       DEMO_CATALOG,
@@ -242,12 +250,45 @@ describe('Multi-Criterion & Range Catalog Search across Categories (FR03)', () =
     );
     expect(atx31Psus.map((p) => p.id)).toEqual(['psu-hx1000i']);
 
+    // STORAGE capacity filter MUST NOT leak into RAM category
     const ddr5_64 = filterAndSortCatalog(
       DEMO_CATALOG,
-      { ...DEFAULT_FILTERS, category: 'RAM', memoryTypeFilter: 'DDR5', minCapacityGb: 64 },
+      {
+        ...DEFAULT_FILTERS,
+        category: 'RAM',
+        memoryTypeFilter: 'DDR5',
+        minRamCapacityGb: 64,
+        minStorageCapacityGb: 4000,
+      },
       DEFAULT_DEMO_BUILD.slots,
     );
     expect(ddr5_64.map((r) => r.id)).toEqual(['ram-ddr5-64-6000']);
+
+    // STORAGE 2 category-specific filters (minStorageCapacityGb + minReadSpeedMb)
+    const fast2Tb = filterAndSortCatalog(
+      DEMO_CATALOG,
+      {
+        ...DEFAULT_FILTERS,
+        category: 'STORAGE',
+        minStorageCapacityGb: 2000,
+        minReadSpeedMb: 7400,
+      },
+      DEFAULT_DEMO_BUILD.slots,
+    );
+    expect(fast2Tb.map((s) => s.id)).toEqual(['ssd-990pro-2tb']);
+
+    // CASE 2 category-specific filters (minGpuClearanceMm + minRadiatorMm)
+    const bigCases = filterAndSortCatalog(
+      DEMO_CATALOG,
+      {
+        ...DEFAULT_FILTERS,
+        category: 'CASE',
+        minGpuClearanceMm: 360,
+        minRadiatorMm: 360,
+      },
+      DEFAULT_DEMO_BUILD.slots,
+    );
+    expect(bigCases.map((c) => c.id)).toEqual(['case-o11-panoramic']);
 
     const airUnder166 = filterAndSortCatalog(
       DEMO_CATALOG,

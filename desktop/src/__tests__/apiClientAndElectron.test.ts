@@ -32,13 +32,17 @@ describe('Electron Security Guards (NFR04)', () => {
     expect(isSafeExternalUrl('not-a-url')).toBe(false);
   });
 
-  it('blocks top-level navigation outside file:// or configured dev origin', () => {
-    expect(isAllowedNavigationUrl('file:///app/dist/index.html')).toBe(true);
-    expect(isAllowedNavigationUrl('https://evil.example.com')).toBe(false);
-    expect(isAllowedNavigationUrl('http://127.0.0.1:5173/page', 'http://127.0.0.1:5173')).toBe(true);
-    expect(isAllowedNavigationUrl('http://127.0.0.1:9999/other', 'http://127.0.0.1:5173')).toBe(
-      false,
-    );
+  it('blocks top-level navigation outside exact packaged dist/index.html or configured dev origin', () => {
+    const packaged = 'file:///app/dist/index.html';
+    expect(isAllowedNavigationUrl(packaged, packaged)).toBe(true);
+    expect(isAllowedNavigationUrl('file:///etc/passwd', packaged)).toBe(false);
+    expect(isAllowedNavigationUrl('https://evil.example.com', packaged)).toBe(false);
+    expect(
+      isAllowedNavigationUrl('http://127.0.0.1:5173/page', packaged, 'http://127.0.0.1:5173'),
+    ).toBe(true);
+    expect(
+      isAllowedNavigationUrl('http://127.0.0.1:9999/other', packaged, 'http://127.0.0.1:5173'),
+    ).toBe(false);
   });
 
   it('enforces strict Electron webPreferences sandbox flags', () => {
@@ -118,17 +122,32 @@ describe('API Client Health, Timeout, Backoff & Runtime DTO Validation (FR12/NFR
     stop();
   });
 
-  it('rejects malformed Java API payloads and safely falls back to DEMO_CATALOG / preview validation', async () => {
+  it('rejects malformed Java API payloads (including malformed issue items & array specs) and safely falls back', async () => {
     vi.stubGlobal(
       'fetch',
       vi.fn().mockResolvedValue({
         ok: true,
-        json: async () => [{ broken: true }],
+        json: async () => [{ id: 'x', name: 'x', category: 'CPU', specs: [], offer: [] }],
       }),
     );
 
     const catalog = await loadCatalog(true);
     expect(catalog).toBe(DEMO_CATALOG);
+
+    // Malformed issues entry `{}` MUST be rejected instead of crashing UI
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({
+        ok: true,
+        json: async () => ({
+          overallStatus: 'PASS',
+          estimatedPowerW: 400,
+          recommendedPsuW: 650,
+          totalPriceUah: 50000,
+          issues: [{}],
+        }),
+      }),
+    );
 
     const validation = await validateBuildWithFallback(DEFAULT_DEMO_BUILD.slots, DEMO_CATALOG, true);
     expect(validation.authority).toBe('DEMO_FIXTURE_PREVIEW');

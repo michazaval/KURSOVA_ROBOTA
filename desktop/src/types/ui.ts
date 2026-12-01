@@ -20,10 +20,13 @@ export interface CatalogFilters {
   maxLengthMm: number | null;
   minVramGb: number | null;
   memoryTypeFilter: 'ALL' | 'DDR5' | 'DDR4';
-  minCapacityGb: number | null;
+  minRamCapacityGb: number | null;
+  minStorageCapacityGb: number | null;
+  minReadSpeedMb: number | null;
   minWattageW: number | null;
   atx31Only: boolean;
   minGpuClearanceMm: number | null;
+  minRadiatorMm: number | null;
   coolerTypeFilter: 'ALL' | 'AIR' | 'AIO_360';
   maxCoolerHeightMm: number | null;
   compatibleOnly: boolean;

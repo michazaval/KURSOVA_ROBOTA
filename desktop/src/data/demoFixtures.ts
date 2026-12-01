@@ -992,6 +992,15 @@ export function evaluateDemoFixturePreview(
           recommendationUk: 'Оберіть сумісну СВО, кулер до 165 мм або ширший корпус.',
           source: 'DEMO_FIXTURE_PREVIEW',
         });
+      } else {
+        issues.push({
+          ruleId: 'PREVIEW_COOLER_CLEARANCE',
+          severity: 'PASS',
+          affectedSlots: ['COOLER', 'CASE'],
+          titleUk: `Висота кулера сумісна (${h} / ${maxH} мм)`,
+          explanationUk: `Запас до скляної панелі корпусу становить ${maxH - h} мм.`,
+          source: 'DEMO_FIXTURE_PREVIEW',
+        });
       }
     } else if (cooler.specs.coolerType === 'AIO_360') {
       const maxRad = pcCase.specs.maxRadiatorMm;
@@ -1014,7 +1023,25 @@ export function evaluateDemoFixturePreview(
           recommendationUk: 'Оберіть корпус із підтримкою 360 мм або повітряне охолодження до 165 мм.',
           source: 'DEMO_FIXTURE_PREVIEW',
         });
+      } else {
+        issues.push({
+          ruleId: 'PREVIEW_RADIATOR_CLEARANCE',
+          severity: 'PASS',
+          affectedSlots: ['COOLER', 'CASE'],
+          titleUk: `Радіатор 360 мм підтримується корпусом`,
+          explanationUk: `${pcCase.name} підтримує радіатори до ${maxRad} мм.`,
+          source: 'DEMO_FIXTURE_PREVIEW',
+        });
       }
+    } else {
+      issues.push({
+        ruleId: 'PREVIEW_COOLER_TYPE',
+        severity: 'UNKNOWN',
+        affectedSlots: ['COOLER', 'CASE'],
+        titleUk: 'Невідомий тип системи охолодження',
+        explanationUk: 'У специфікації кулера відсутній тип (AIR / AIO) — сумісність із корпусом не підтверджено.',
+        source: 'DEMO_FIXTURE_PREVIEW',
+      });
     }
   }
 

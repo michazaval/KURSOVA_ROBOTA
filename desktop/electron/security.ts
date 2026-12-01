@@ -13,11 +13,16 @@ export function isSafeExternalUrl(rawUrl: string): boolean {
   }
 }
 
-export function isAllowedNavigationUrl(targetUrl: string, devServerUrl?: string): boolean {
+export function isAllowedNavigationUrl(
+  targetUrl: string,
+  allowedFileUrl?: string,
+  devServerUrl?: string,
+): boolean {
   try {
     const parsed = new URL(targetUrl);
-    if (parsed.protocol === 'file:') {
-      return true;
+    if (parsed.protocol === 'file:' && allowedFileUrl) {
+      const allowed = new URL(allowedFileUrl);
+      return parsed.protocol === 'file:' && parsed.pathname === allowed.pathname;
     }
     if (devServerUrl) {
       const devOrigin = new URL(devServerUrl).origin;

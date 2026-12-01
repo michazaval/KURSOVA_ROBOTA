@@ -29,7 +29,7 @@
 
 ### 2.2. Каталог і розумний пошук (FR02, FR03)
 `GET /api/v1/catalog/components?category=GPU&q=4070&minPriceUah=20000&maxPriceUah=45000&compatibleWithBuildId=...&sort=price_asc`
-- Повертає масив `ComponentDto` із `id`, `category`, `name`, `brand`, `specs` (типізовані числові поля з одиницями: `tdpW`, `lengthMm`, `coolerMaxHeightMm`, `socket`, `memoryType`, `formFactor`, `wattageW`, тощо), `dimensionsMm`, `modelHint3d` (ключ 3D-архетипу для сцени), `marketOffer` (`priceUah`, `seller`, `url`, `inStock`, `observedAt`, `freshness: "LIVE" | "STALE" | "UNAVAILABLE" | "DEMO_FIXTURE"`).
+- Повертає масив `ComponentDto` із `id`, `category`, `name`, `brand`, `specs` (типізовані числові поля з одиницями: `tdpW`, `lengthMm`, `coolerMaxHeightMm`, `maxRadiatorMm`, `socket`, `memoryType`, `formFactor`, `wattageW`, тощо), `model3d` (ключ 3D-архетипу для сцени), `offer` (`priceUah`, `seller`, `productUrl`, `inStock`, `observedAt`, `freshness: "LIVE" | "STALE" | "UNAVAILABLE" | "DEMO_FIXTURE"`).
 
 ### 2.3. Валідація збірки та діагностика (FR04, FR05)
 `POST /api/v1/builds/validate`

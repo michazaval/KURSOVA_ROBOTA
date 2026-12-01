@@ -1,5 +1,5 @@
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { app, BrowserWindow, ipcMain, session, shell } from 'electron';
 import {
   createSecureWebPreferences,
@@ -12,6 +12,9 @@ const isSmokeTest = process.argv.includes('--forge-smoke-test');
 
 function createMainWindow(): BrowserWindow {
   const devServerUrl = process.env.FORGE_RENDERER_URL;
+  const distIndexPath = path.join(__dirname, '../../dist/index.html');
+  const allowedFileUrl = pathToFileURL(distIndexPath).href;
+
   const win = new BrowserWindow({
     width: 1480,
     height: 920,
@@ -37,9 +40,9 @@ function createMainWindow(): BrowserWindow {
     return { action: 'deny' };
   });
 
-  // NFR04: prevent top-level navigation outside app origin
+  // NFR04: prevent top-level navigation outside packaged dist/index.html or configured dev origin
   win.webContents.on('will-navigate', (event, url) => {
-    if (!isAllowedNavigationUrl(url, devServerUrl)) {
+    if (!isAllowedNavigationUrl(url, allowedFileUrl, devServerUrl)) {
       event.preventDefault();
     }
   });
@@ -52,17 +55,19 @@ function createMainWindow(): BrowserWindow {
   if (devServerUrl) {
     void win.loadURL(devServerUrl);
   } else {
-    void win.loadFile(path.join(__dirname, '../../dist/index.html'));
+    void win.loadFile(distIndexPath);
   }
 
   if (isSmokeTest) {
     win.webContents.once('did-finish-load', async () => {
       try {
+        // Give React a brief tick to hydrate #root before verifying mounted children
+        await new Promise((r) => setTimeout(r, 350));
         const result = (await win.webContents.executeJavaScript(
-          'JSON.stringify({ title: document.title, hasBridge: typeof window.forgeBridge === "object", hasRoot: Boolean(document.getElementById("root")) })',
+          'JSON.stringify({ title: document.title, hasBridge: typeof window.forgeBridge === "object", hasRootMounted: Boolean(document.getElementById("root")?.firstElementChild) })',
         )) as string;
-        const parsed = JSON.parse(result) as { hasBridge?: boolean; hasRoot?: boolean };
-        if (!parsed.hasBridge || !parsed.hasRoot) {
+        const parsed = JSON.parse(result) as { hasBridge?: boolean; hasRootMounted?: boolean };
+        if (!parsed.hasBridge || !parsed.hasRootMounted) {
           console.error(`FORGE_ELECTRON_SMOKE_FAIL ${result}`);
           app.exit(1);
           return;
@@ -80,7 +85,6 @@ function createMainWindow(): BrowserWindow {
 }
 
 app.whenReady().then(() => {
-  // NFR04: deny all unsolicited browser permissions (camera, geolocation, notifications, etc.)
   session.defaultSession.setPermissionRequestHandler((_wc, _permission, callback) => {
     callback(false);
   });

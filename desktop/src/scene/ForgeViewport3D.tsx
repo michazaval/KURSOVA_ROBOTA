@@ -9,7 +9,7 @@ import { CATEGORY_META, CATEGORY_ORDER } from '../types/domain';
 import type { ComponentCategory, ComponentDto } from '../types/domain';
 import type { CameraPreset } from '../types/ui';
 import { useForge } from '../store/useForgeStore';
-import { useTelemetry } from '../store/TelemetryContext';
+import { useTelemetrySetter } from '../store/TelemetryContext';
 import {
   createBackdropTexture,
   createFloorTexture,
@@ -54,12 +54,18 @@ export const ForgeViewport3D: React.FC<ForgeViewport3DProps> = ({
     cameraPresetVersion,
     savedCameraRef,
   } = useForge();
-  const { setTelemetry } = useTelemetry();
+  const setTelemetry = useTelemetrySetter();
 
   const containerRef = useRef<HTMLDivElement | null>(null);
   const [hoveredSlot, setHoveredSlot] = useState<ComponentCategory | null>(null);
   const [webglError, setWebglError] = useState<string | null>(null);
-  const [cameraAngles, setCameraAngles] = useState<{ az: number; el: number }>({ az: 41, el: 19 });
+  const [cameraAngles, setCameraAngles] = useState<{ az: number; el: number }>(() => ({
+    az: savedCameraRef.current?.azimuthDeg ?? 41,
+    el: savedCameraRef.current?.elevationDeg ?? 19,
+  }));
+  // Track already-handled cameraPresetVersion on mount so switching Studio <-> Workspace
+  // restores savedCameraRef manual orbit instead of snapping back to an old preset!
+  const handledPresetVersionRef = useRef<number>(cameraPresetVersion);
 
   const sceneRef = useRef<THREE.Scene | null>(null);
   const rendererRef = useRef<THREE.WebGLRenderer | null>(null);
@@ -116,9 +122,10 @@ export const ForgeViewport3D: React.FC<ForgeViewport3DProps> = ({
     needsRenderRef.current = true;
   }, [sceneControls, selectedSlot, conflictSlots, reducedMotion, concept]);
 
-  // Trigger camera transition ONLY when user explicitly selects a preset or clicks a slot
+  // Trigger camera transition ONLY when cameraPresetVersion advances after mount
   useEffect(() => {
-    if (cameraPresetVersion === 0) return;
+    if (cameraPresetVersion === handledPresetVersionRef.current) return;
+    handledPresetVersionRef.current = cameraPresetVersion;
     const preset = CAMERA_PRESETS[sceneControls.cameraPreset];
     targetCamPosRef.current = new THREE.Vector3(...preset.pos);
     targetCamLookRef.current = new THREE.Vector3(...preset.target);
@@ -691,14 +698,14 @@ export const ForgeViewport3D: React.FC<ForgeViewport3DProps> = ({
         role="img"
       />
 
-      {/* Kinetic Telemetry CAD Corner Reticles & Live Azimuth/Elevation Readout */}
+      {/* Kinetic Telemetry CAD Corner Reticles & Live Azimuth/Elevation Readout positioned inside unobstructed center stage */}
       {concept === 'kinetic' && !compact && (
-        <div className="pointer-events-none absolute inset-4">
-          <div className="absolute top-0 left-0 h-5 w-5 border-t border-l border-[var(--accent)] opacity-55" />
-          <div className="absolute top-0 right-0 h-5 w-5 border-t border-r border-[var(--accent)] opacity-55" />
-          <div className="absolute bottom-0 left-0 h-5 w-5 border-b border-l border-[var(--accent)] opacity-55" />
-          <div className="absolute bottom-0 right-0 h-5 w-5 border-b border-r border-[var(--accent)] opacity-55" />
-          <div className="absolute top-1 left-2 font-mono text-[10px] tracking-[0.14em] text-[var(--accent)] opacity-85">
+        <div className="pointer-events-none absolute top-14 right-[340px] bottom-16 left-[256px] hidden lg:block xl:right-[384px] xl:left-[288px]">
+          <div className="absolute top-0 left-0 h-5 w-5 border-t border-l border-[var(--accent)] opacity-60" />
+          <div className="absolute top-0 right-0 h-5 w-5 border-t border-r border-[var(--accent)] opacity-60" />
+          <div className="absolute bottom-0 left-0 h-5 w-5 border-b border-l border-[var(--accent)] opacity-60" />
+          <div className="absolute bottom-0 right-0 h-5 w-5 border-b border-r border-[var(--accent)] opacity-60" />
+          <div className="absolute top-1.5 right-2.5 font-mono text-[10px] tracking-[0.14em] text-[var(--accent)] opacity-85">
             AZ {cameraAngles.az}° · EL {cameraAngles.el}° · CAD
           </div>
         </div>

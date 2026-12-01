@@ -62,6 +62,7 @@ export interface ForgeStateContextValue {
   selectComponent: (category: ComponentCategory, componentId: string | null) => void;
   applyPresetSlots: (name: string, slots: BuildSlots) => void;
   renameBuild: (name: string) => void;
+  commitBuildName: () => void;
   lastInstalledSlot: { slot: ComponentCategory; timestamp: number } | null;
 
   filters: CatalogFilters;
@@ -108,10 +109,13 @@ export const DEFAULT_FILTERS: CatalogFilters = {
   maxLengthMm: null,
   minVramGb: null,
   memoryTypeFilter: 'ALL',
-  minCapacityGb: null,
+  minRamCapacityGb: null,
+  minStorageCapacityGb: null,
+  minReadSpeedMb: null,
   minWattageW: null,
   atx31Only: false,
   minGpuClearanceMm: null,
+  minRadiatorMm: null,
   coolerTypeFilter: 'ALL',
   maxCoolerHeightMm: null,
   compatibleOnly: false,
@@ -197,6 +201,7 @@ export function filterAndSortCatalog(
     }
     if (
       filters.maxTdpW !== null &&
+      item.category === 'CPU' &&
       item.specs.tdpW !== undefined &&
       item.specs.tdpW > filters.maxTdpW
     ) {
@@ -231,9 +236,23 @@ export function filterAndSortCatalog(
       return false;
     }
     if (
-      filters.minCapacityGb !== null &&
-      (item.category === 'RAM' || item.category === 'STORAGE') &&
-      (item.specs.capacityGb ?? 0) < filters.minCapacityGb
+      filters.minRamCapacityGb !== null &&
+      item.category === 'RAM' &&
+      (item.specs.capacityGb ?? 0) < filters.minRamCapacityGb
+    ) {
+      return false;
+    }
+    if (
+      filters.minStorageCapacityGb !== null &&
+      item.category === 'STORAGE' &&
+      (item.specs.capacityGb ?? 0) < filters.minStorageCapacityGb
+    ) {
+      return false;
+    }
+    if (
+      filters.minReadSpeedMb !== null &&
+      item.category === 'STORAGE' &&
+      (item.specs.readSpeedMb ?? 0) < filters.minReadSpeedMb
     ) {
       return false;
     }
@@ -251,6 +270,13 @@ export function filterAndSortCatalog(
       filters.minGpuClearanceMm !== null &&
       item.category === 'CASE' &&
       (item.specs.maxGpuLengthMm ?? 0) < filters.minGpuClearanceMm
+    ) {
+      return false;
+    }
+    if (
+      filters.minRadiatorMm !== null &&
+      item.category === 'CASE' &&
+      (item.specs.maxRadiatorMm ?? 0) < filters.minRadiatorMm
     ) {
       return false;
     }
@@ -460,13 +486,26 @@ export const ForgeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     [showToast],
   );
 
+  // Preserve spaces and empty intermediate state while typing; trim/fallback only on commitBuildName (blur/Enter)
   const renameBuild = useCallback((name: string) => {
-    const trimmed = name.trim().slice(0, 80);
     setBuild((prev) => ({
       ...prev,
-      name: trimmed.length > 0 ? trimmed : prev.name,
+      name: name.slice(0, 80),
       updatedAt: new Date().toISOString(),
     }));
+  }, []);
+
+  const commitBuildName = useCallback(() => {
+    setBuild((prev) => {
+      const trimmed = prev.name.trim().slice(0, 80);
+      const nextName = trimmed.length > 0 ? trimmed : DEFAULT_DEMO_BUILD.name;
+      if (nextName === prev.name) return prev;
+      return {
+        ...prev,
+        name: nextName,
+        updatedAt: new Date().toISOString(),
+      };
+    });
   }, []);
 
   // StrictMode-pure filter update (no nested setState inside updater)
@@ -573,6 +612,7 @@ export const ForgeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       selectComponent,
       applyPresetSlots,
       renameBuild,
+      commitBuildName,
       lastInstalledSlot,
       filters,
       updateFilters,
@@ -615,6 +655,7 @@ export const ForgeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       selectComponent,
       applyPresetSlots,
       renameBuild,
+      commitBuildName,
       lastInstalledSlot,
       filters,
       updateFilters,
