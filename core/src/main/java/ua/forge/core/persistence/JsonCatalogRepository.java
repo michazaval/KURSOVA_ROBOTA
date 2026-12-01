@@ -36,6 +36,8 @@ public final class JsonCatalogRepository extends InMemoryCatalog {
             List<Component> initial = seed.map(bytes -> codec.readCatalog(bytes).components()).orElse(List.of());
             JsonCatalogRepository repo = new JsonCatalogRepository(file, codec, initial, null);
             repo.persist(initial);
+            // A backup exists from the first start, so a later corruption is always recoverable.
+            AtomicFiles.writeBackup(file, read(file));
             return repo;
         }
         try {

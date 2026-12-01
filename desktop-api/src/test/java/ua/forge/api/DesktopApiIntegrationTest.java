@@ -225,6 +225,53 @@ class DesktopApiIntegrationTest {
     }
 
     @Test
+    void everyErrorFollowsTheProblemContract() throws Exception { // review P2-5
+        Res unknownPath = call("GET", "/api/v1/nope", null);
+        assertEquals(404, unknownPath.status());
+        assertEquals("not-found", unknownPath.body().get("code").asString(), unknownPath.raw());
+        Res wrongMethod = call("DELETE", "/api/v1/health", null);
+        assertEquals(405, wrongMethod.status());
+        assertEquals("method-not-allowed", wrongMethod.body().get("code").asString());
+        HttpRequest plain = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + "/api/v1/builds"))
+                .header("X-Forge-Token", TOKEN).header("Content-Type", "text/plain")
+                .POST(HttpRequest.BodyPublishers.ofString("x")).build();
+        HttpResponse<String> media = http.send(plain, HttpResponse.BodyHandlers.ofString());
+        assertEquals(415, media.statusCode());
+        assertEquals("unsupported-media-type", json.readTree(media.body()).get("code").asString());
+        Res badJson = call("POST", "/api/v1/builds", "{not json");
+        assertEquals(400, badJson.status());
+        assertEquals("malformed-request", badJson.body().get("code").asString());
+        assertFalse(badJson.raw().contains("Exception"), "no internals leaked");
+    }
+
+    @Test
+    void quantityAndDuplicateEdgeCases() throws Exception { // review P2-3, P2-6
+        String longName = "Б".repeat(119);
+        String id = call("POST", "/api/v1/builds", "{\"name\":\"" + longName + "\"}").body().get("build").get("id").asString();
+        call("POST", "/api/v1/builds/" + id + "/items", "{\"componentId\":\"demo-ssd-nvme-1tb\",\"quantity\":3}");
+        Res negative = call("POST", "/api/v1/builds/" + id + "/items", "{\"componentId\":\"demo-ssd-nvme-1tb\",\"quantity\":-2}");
+        assertEquals(400, negative.status());
+        Res zero = call("POST", "/api/v1/builds/" + id + "/items", "{\"componentId\":\"demo-ssd-nvme-1tb\",\"quantity\":0}");
+        assertEquals(400, zero.status());
+        JsonNode build = call("GET", "/api/v1/builds/" + id, null).body().get("build");
+        assertEquals(3, build.get("entries").get(0).get("quantity").asInt());
+        assertEquals(1, build.get("revision").asLong());
+
+        Res dup = call("POST", "/api/v1/builds/" + id + "/duplicate", null);
+        assertEquals(201, dup.status(), dup.raw());
+        String copyName = dup.body().get("build").get("name").asString();
+        assertTrue(copyName.endsWith(" (копія)") && copyName.length() <= 120, copyName);
+    }
+
+    @Test
+    void compatibilityReportQualifiesUnverifiedData() throws Exception {
+        Res imported = call("POST", "/api/v1/builds/import", Files.readString(Path.of("..", "data", "samples", "build.sample.json")));
+        JsonNode report = imported.body().get("compatibility");
+        assertEquals("PASS", report.get("overall").asString());
+        assertEquals(8, report.get("unverifiedComponentIds").size());
+    }
+
+    @Test
     void compatibleOnlySearchUsesTheBuild() throws Exception {
         String id = call("POST", "/api/v1/builds", "{\"name\":\"AM5\"}").body().get("build").get("id").asString();
         call("POST", "/api/v1/builds/" + id + "/items", "{\"componentId\":\"demo-cpu-am5-6c\"}");

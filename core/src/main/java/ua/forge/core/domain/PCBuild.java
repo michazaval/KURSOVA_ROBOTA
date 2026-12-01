@@ -61,6 +61,9 @@ public final class PCBuild {
      */
     public void add(Component component, int quantity, Instant now) {
         Objects.requireNonNull(component, "component");
+        if (quantity < 1) {
+            throw new ValidationException("quantity to add must be at least 1");
+        }
         ComponentCategory category = component.category();
         if (BuildEntry.isSingleSlot(category)) {
             if (quantity != 1) {
@@ -82,6 +85,12 @@ public final class PCBuild {
     public void setQuantity(String componentId, int quantity, Instant now) {
         BuildEntry entry = findEntry(componentId)
                 .orElseThrow(() -> new ValidationException("component " + componentId + " is not in build " + id));
+        if (quantity < 0) {
+            throw new ValidationException("quantity must not be negative");
+        }
+        if (quantity == entry.quantity()) {
+            return; // no-op: do not bump the revision
+        }
         if (quantity == 0) {
             entries.remove(entry);
         } else {

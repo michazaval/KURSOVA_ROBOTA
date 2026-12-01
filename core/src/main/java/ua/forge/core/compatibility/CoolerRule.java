@@ -7,7 +7,10 @@ import java.util.*;
 import static ua.forge.core.compatibility.CompatibilityStatus.*;
 import static ua.forge.core.compatibility.Rules.result;
 
-/** Cooler must support the CPU socket and physically fit: air cooler height or AIO radiator mount. */
+/**
+ * Cooler must support the CPU socket and physically fit (air cooler height or AIO radiator mount). Without a
+ * separate cooler the CPU needs a bundled box cooler; unknown bundling stays UNKNOWN.
+ */
 public final class CoolerRule implements CompatibilityRule {
     public static final String ID = "cooler";
 
@@ -18,7 +21,7 @@ public final class CoolerRule implements CompatibilityRule {
     public RuleResult evaluate(ResolvedBuild build) {
         Optional<Cooler> cooler = build.cooler();
         if (cooler.isEmpty()) {
-            return RuleResult.notApplicable(ID, "Кулер не вибрано.");
+            return withoutCooler(build);
         }
         Cooler c = cooler.get();
         List<String> ids = new ArrayList<>(List.of(c.getId()));
@@ -67,5 +70,23 @@ public final class CoolerRule implements CompatibilityRule {
             return result(ID, UNKNOWN, "Даних про кріплення або габарити кулера недостатньо.", ids);
         }
         return result(ID, PASS, "Кулер сумісний із сокетом і габаритами корпусу.", ids);
+    }
+
+    private static RuleResult withoutCooler(ResolvedBuild build) {
+        Optional<Processor> cpu = build.cpu();
+        if (cpu.isEmpty()) {
+            return RuleResult.notApplicable(ID, "Процесор і кулер не вибрано.");
+        }
+        Boolean box = cpu.get().getBoxCoolerIncluded();
+        List<String> ids = List.of(cpu.get().getId());
+        if (box == null) {
+            return result(ID, UNKNOWN, "Кулер не вибрано, і невідомо, чи є кулер у комплекті процесора.", ids,
+                    "cpu.boxCoolerIncluded", null);
+        }
+        if (!box) {
+            return result(ID, WARNING, "Процесор постачається без кулера — додайте систему охолодження.", ids,
+                    "cpu.boxCoolerIncluded", false);
+        }
+        return result(ID, PASS, "Використовується комплектний кулер процесора.", ids, "cpu.boxCoolerIncluded", true);
     }
 }

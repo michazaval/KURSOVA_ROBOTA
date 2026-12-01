@@ -14,11 +14,14 @@ public final class Processor extends Component {
     private final Integer tdpW;
     private final Set<MemoryType> memoryTypes;
     private final Boolean integratedGraphics;
+    private final Integer maxPowerW;
+    private final Boolean boxCoolerIncluded;
 
     @JsonCreator
     public Processor(String id, String name, String manufacturer, String mpn, Verification verification,
                      String sourceUrl, String socket, Integer cores, Integer threads, Double boostClockGhz,
-                     Integer tdpW, Set<MemoryType> memoryTypes, Boolean integratedGraphics) {
+                     Integer tdpW, Set<MemoryType> memoryTypes, Boolean integratedGraphics, Integer maxPowerW,
+                     Boolean boxCoolerIncluded) {
         super(id, name, manufacturer, mpn, verification, sourceUrl);
         this.socket = Checks.token(socket, "socket");
         this.cores = Checks.positive(cores, "cores", 256);
@@ -30,6 +33,11 @@ public final class Processor extends Component {
         this.tdpW = Checks.positive(tdpW, "tdpW", 1000);
         this.memoryTypes = Checks.enumSet(memoryTypes, MemoryType.class, "memoryTypes");
         this.integratedGraphics = integratedGraphics;
+        this.maxPowerW = Checks.positive(maxPowerW, "maxPowerW", 1500);
+        if (maxPowerW != null && tdpW != null && maxPowerW < tdpW) {
+            throw new ValidationException("maxPowerW must be >= tdpW");
+        }
+        this.boxCoolerIncluded = boxCoolerIncluded;
     }
 
     @Override
@@ -37,10 +45,20 @@ public final class Processor extends Component {
         return ComponentCategory.CPU;
     }
 
-    /** Uses the rated TDP as the sustained estimate; short boost power can be higher. */
+    /**
+     * Uses the vendor package power limit (PPT/PL2) when known, otherwise the rated TDP, which can be well below
+     * real sustained draw. {@link #powerEstimateBasis()} tells which one was used.
+     */
     @Override
     public OptionalInt estimatedPowerDrawW() {
+        if (maxPowerW != null) {
+            return OptionalInt.of(maxPowerW);
+        }
         return tdpW == null ? OptionalInt.empty() : OptionalInt.of(tdpW);
+    }
+
+    public String powerEstimateBasis() {
+        return maxPowerW != null ? "maxPowerW" : tdpW != null ? "tdpW" : "unknown";
     }
 
     @Override
@@ -51,6 +69,8 @@ public final class Processor extends Component {
         specs.put("boostClockGhz", boostClockGhz);
         specs.put("tdpW", tdpW);
         specs.put("integratedGraphics", integratedGraphics);
+        specs.put("maxPowerW", maxPowerW);
+        specs.put("boxCoolerIncluded", boxCoolerIncluded);
     }
 
     public boolean supportsMemory(MemoryType type) {
@@ -64,4 +84,6 @@ public final class Processor extends Component {
     public Integer getTdpW() { return tdpW; }
     public Set<MemoryType> getMemoryTypes() { return memoryTypes; }
     public Boolean getIntegratedGraphics() { return integratedGraphics; }
+    public Integer getMaxPowerW() { return maxPowerW; }
+    public Boolean getBoxCoolerIncluded() { return boxCoolerIncluded; }
 }

@@ -26,7 +26,7 @@ class DomainModelTest {
         assertThrows(ValidationException.class, () -> Fixtures.gpu("t-g", -1, 200, Map.of()));
         assertThrows(ValidationException.class, () -> Fixtures.cpu("t-c", "AM5", Set.of(), 65, true));
         assertThrows(ValidationException.class,
-                () -> new Processor("t-c", "C", "T", null, null, null, "AM5", 8, 4, null, null, null, null));
+                () -> new Processor("t-c", "C", "T", null, null, null, "AM5", 8, 4, null, null, null, null, null, null));
         assertThrows(ValidationException.class,
                 () -> new Cooler("t-c", "C", "T", null, null, null, CoolerType.AIR, Set.of("AM5"), 150, 240));
     }
@@ -75,6 +75,19 @@ class DomainModelTest {
         assertEquals(3, b.findEntry("t-gpu-mid").orElseThrow().quantity(), "failed add changes nothing");
         b.setQuantity("t-gpu-mid", 0, t1);
         assertTrue(b.isEmpty());
+    }
+
+    @Test
+    void nonPositiveQuantitiesAreRejectedAndNoOpsKeepRevision() { // review P2-3
+        PCBuild b = PCBuild.create("b-1", "Build", t0);
+        b.add(Fixtures.nvme("t-n"), 3, t0);
+        assertThrows(ValidationException.class, () -> b.add(Fixtures.nvme("t-n"), -2, t1));
+        assertThrows(ValidationException.class, () -> b.add(Fixtures.nvme("t-n"), 0, t1));
+        assertThrows(ValidationException.class, () -> b.setQuantity("t-n", -1, t1));
+        long revision = b.getRevision();
+        b.setQuantity("t-n", 3, t1);
+        assertEquals(revision, b.getRevision());
+        assertEquals(3, b.findEntry("t-n").orElseThrow().quantity());
     }
 
     @Test

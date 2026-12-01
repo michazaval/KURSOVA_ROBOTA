@@ -18,16 +18,18 @@ public final class Motherboard extends Component {
     private final Integer maxMemoryGb;
     private final Integer m2Slots;
     private final Integer sataPorts;
+    private final Integer m2SataSlots;
     private final Set<String> supportedCpuIds;
 
     /**
+     * @param m2SataSlots     how many of the M.2 slots accept SATA-protocol M.2 drives; null = unknown
      * @param supportedCpuIds catalog CPU ids confirmed to work with the shipped/compatible BIOS; null = unknown
      */
     @JsonCreator
     public Motherboard(String id, String name, String manufacturer, String mpn, Verification verification,
                        String sourceUrl, String socket, String chipset, FormFactor formFactor,
                        MemoryType memoryType, Integer memorySlots, Integer maxMemoryGb, Integer m2Slots,
-                       Integer sataPorts, Set<String> supportedCpuIds) {
+                       Integer sataPorts, Integer m2SataSlots, Set<String> supportedCpuIds) {
         super(id, name, manufacturer, mpn, verification, sourceUrl);
         this.socket = Checks.token(socket, "socket");
         this.chipset = Checks.token(chipset, "chipset");
@@ -37,6 +39,10 @@ public final class Motherboard extends Component {
         this.maxMemoryGb = Checks.positive(maxMemoryGb, "maxMemoryGb", 8192);
         this.m2Slots = Checks.nonNegative(m2Slots, "m2Slots", 16);
         this.sataPorts = Checks.nonNegative(sataPorts, "sataPorts", 32);
+        this.m2SataSlots = Checks.nonNegative(m2SataSlots, "m2SataSlots", 16);
+        if (m2SataSlots != null && m2Slots != null && m2SataSlots > m2Slots) {
+            throw new ValidationException("m2SataSlots cannot exceed m2Slots");
+        }
         if (supportedCpuIds != null) {
             supportedCpuIds.forEach(cpu -> Checks.id(cpu, "supportedCpuIds"));
             this.supportedCpuIds = Set.copyOf(supportedCpuIds);
@@ -65,6 +71,7 @@ public final class Motherboard extends Component {
         specs.put("maxMemoryGb", maxMemoryGb);
         specs.put("m2Slots", m2Slots);
         specs.put("sataPorts", sataPorts);
+        specs.put("m2SataSlots", m2SataSlots);
     }
 
     public String getSocket() { return socket; }
@@ -75,5 +82,6 @@ public final class Motherboard extends Component {
     public Integer getMaxMemoryGb() { return maxMemoryGb; }
     public Integer getM2Slots() { return m2Slots; }
     public Integer getSataPorts() { return sataPorts; }
+    public Integer getM2SataSlots() { return m2SataSlots; }
     public Set<String> getSupportedCpuIds() { return supportedCpuIds; }
 }

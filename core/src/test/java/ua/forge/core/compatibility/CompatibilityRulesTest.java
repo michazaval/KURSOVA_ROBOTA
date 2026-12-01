@@ -127,7 +127,7 @@ class CompatibilityRulesTest {
         void capacityAboveBoardMaximumIsConflict() {
             Memory big = memory("t-ram-big", MemoryType.DDR5, 4, 64);
             Motherboard small = new Motherboard("t-mb-small", "Small", "T", null, null, null, "AM5", "X", FormFactor.ATX,
-                    MemoryType.DDR5, 4, 128, 2, 4, null);
+                    MemoryType.DDR5, 4, 128, 2, 4, 0, null);
             assertEquals(CONFLICT, rule.evaluate(build(small, big)).status());
         }
 

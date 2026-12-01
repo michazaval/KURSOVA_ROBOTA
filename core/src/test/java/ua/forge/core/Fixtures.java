@@ -23,7 +23,7 @@ public final class Fixtures {
     }
 
     public static Processor cpu(String id, String socket, Set<MemoryType> memory, Integer tdp, Boolean igpu) {
-        return new Processor(id, "Test CPU " + id, "TestVendor", null, null, null, socket, 8, 16, 5.0, tdp, memory, igpu);
+        return new Processor(id, "Test CPU " + id, "TestVendor", null, null, null, socket, 8, 16, 5.0, tdp, memory, igpu, null, null);
     }
 
     public static Motherboard boardAm5() {
@@ -36,7 +36,7 @@ public final class Fixtures {
 
     public static Motherboard board(String id, String socket, FormFactor ff, MemoryType mem, Set<String> cpus) {
         return new Motherboard(id, "Test board " + id, "TestVendor", null, null, null, socket, "X", ff, mem,
-                4, 192, 2, 4, cpus);
+                4, 192, 2, 4, 0, cpus);
     }
 
     public static Memory ddr5Kit() {

@@ -37,9 +37,10 @@ public final class PowerRule implements CompatibilityRule {
             }
         }
         Integer wattage = psu.get().getWattage();
+        String basis = build.cpu().map(Processor::powerEstimateBasis).orElse("none");
         if (wattage != null && total > wattage) {
             return result(ID, CONFLICT, "Оціночне споживання " + total + " Вт перевищує потужність блока " + wattage + " Вт.",
-                    ids, "estimatedDrawW", total, "psu.wattage", wattage);
+                    ids, "estimatedDrawW", total, "psu.wattage", wattage, "cpu.estimateBasis", basis);
         }
         if (wattage == null || !unknownIds.isEmpty()) {
             return result(ID, UNKNOWN, "Потужність блока або споживання частини компонентів невідомі.", ids,
@@ -48,9 +49,10 @@ public final class PowerRule implements CompatibilityRule {
         int loadPercent = (int) Math.ceil(total * 100.0 / wattage);
         if (loadPercent > WARNING_LOAD_PERCENT) {
             return result(ID, WARNING, "Оціночне навантаження " + loadPercent + "% (" + total + " / " + wattage
-                    + " Вт) — бажаний запас потужності.", ids, "estimatedDrawW", total, "psu.wattage", wattage);
+                    + " Вт) — бажаний запас потужності.", ids, "estimatedDrawW", total, "psu.wattage", wattage,
+                    "cpu.estimateBasis", basis);
         }
         return result(ID, PASS, "Оціночне навантаження " + loadPercent + "% (" + total + " / " + wattage + " Вт).", ids,
-                "estimatedDrawW", total, "psu.wattage", wattage);
+                "estimatedDrawW", total, "psu.wattage", wattage, "cpu.estimateBasis", basis);
     }
 }

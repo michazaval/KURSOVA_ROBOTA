@@ -5,7 +5,7 @@
     "version" : "v0"
   },
   "servers" : [ {
-    "url" : "http://127.0.0.1:44771",
+    "url" : "http://127.0.0.1:45879",
     "description" : "Generated server url"
   } ],
   "paths" : {
@@ -877,6 +877,10 @@
               "type" : "integer",
               "format" : "int32"
             },
+            "m2SataSlots" : {
+              "type" : "integer",
+              "format" : "int32"
+            },
             "supportedCpuIds" : {
               "type" : "array",
               "items" : {
@@ -948,6 +952,13 @@
               "uniqueItems" : true
             },
             "integratedGraphics" : {
+              "type" : "boolean"
+            },
+            "maxPowerW" : {
+              "type" : "integer",
+              "format" : "int32"
+            },
+            "boxCoolerIncluded" : {
               "type" : "boolean"
             }
           }
@@ -1031,6 +1042,12 @@
             "type" : "array",
             "items" : {
               "$ref" : "#/components/schemas/RuleResult"
+            }
+          },
+          "unverifiedComponentIds" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
             }
           }
         }

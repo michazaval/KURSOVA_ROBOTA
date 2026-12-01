@@ -14,6 +14,8 @@ import java.time.Instant;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
 import java.util.function.Predicate;
 import java.util.stream.Stream;
 
@@ -49,11 +51,20 @@ public final class SearchService {
     }
 
     /**
-     * True when adding (or, for single-slot categories, swapping in) the candidate produces a CONFLICT that
-     * involves the candidate. Conflicts already present between other parts do not hide candidates.
+     * True when adding the candidate (for single-slot categories: swapping it in) introduces a conflict.
+     * <p>
+     * The what-if result is compared with a baseline: the build without the candidate's slot (single-slot
+     * categories) or the build as it is (multi-unit categories). The candidate is rejected only for a rule that
+     * conflicts in the what-if build but not in the baseline, so conflicts already present between other parts
+     * never hide unrelated candidates. Limitation: if a rule already conflicts in the baseline, a candidate that
+     * makes it worse is not hidden (fail-open; the full report still shows the conflict after adding).
      */
     public boolean causesConflict(PCBuild build, Component candidate) {
-        PCBuild whatIf = build.copy();
+        PCBuild baseline = build.copy();
+        if (BuildEntry.isSingleSlot(candidate.category())) {
+            baseline.entriesOf(candidate.category()).forEach(e -> baseline.remove(e.componentId(), Instant.EPOCH));
+        }
+        PCBuild whatIf = baseline.copy();
         try {
             if (whatIf.findEntry(candidate.getId()).isEmpty()) {
                 whatIf.add(candidate, 1, Instant.EPOCH);
@@ -61,12 +72,15 @@ public final class SearchService {
         } catch (ValidationException slotLimitReached) {
             return true;
         }
-        if (BuildEntry.isSingleSlot(candidate.category()) || whatIf.findEntry(candidate.getId()).isPresent()) {
-            List<RuleResult> results = engine.check(ResolvedBuild.resolve(whatIf, catalog)).results();
-            return results.stream().anyMatch(r -> r.status() == CompatibilityStatus.CONFLICT
-                    && r.affectedIds().contains(candidate.getId()));
-        }
-        return false;
+        Set<String> before = conflictingRules(baseline);
+        return conflictingRules(whatIf).stream().anyMatch(rule -> !before.contains(rule));
+    }
+
+    private Set<String> conflictingRules(PCBuild build) {
+        return engine.check(ResolvedBuild.resolve(build, catalog)).results().stream()
+                .filter(r -> r.status() == CompatibilityStatus.CONFLICT)
+                .map(RuleResult::ruleId)
+                .collect(Collectors.toSet());
     }
 
     private static Predicate<Component> textMatcher(String text) {

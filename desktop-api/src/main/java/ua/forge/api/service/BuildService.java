@@ -58,7 +58,7 @@ public class BuildService {
 
     public synchronized PCBuild duplicate(String id, String name) {
         PCBuild source = get(id);
-        PCBuild copy = source.duplicate(newId(), name == null ? source.getName() + " (копія)" : name, clock.instant());
+        PCBuild copy = source.duplicate(newId(), name == null ? copyName(source.getName()) : name, clock.instant());
         builds.save(copy);
         return copy;
     }
@@ -109,6 +109,13 @@ public class BuildService {
         change.accept(working);
         builds.save(working);
         return working;
+    }
+
+    /** Appends a copy suffix while staying within the 120-character name limit. */
+    static String copyName(String name) {
+        String suffix = " (копія)";
+        int max = 120 - suffix.length();
+        return (name.length() > max ? name.substring(0, max).strip() : name) + suffix;
     }
 
     private static String newId() {

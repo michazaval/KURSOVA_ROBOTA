@@ -1,6 +1,8 @@
 package ua.forge.core.compatibility;
 
+import ua.forge.core.domain.Component;
 import ua.forge.core.domain.ComponentCategory;
+import ua.forge.core.domain.Verification;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -45,6 +47,8 @@ public final class CompatibilityEngine {
             overall = CompatibilityStatus.worst(overall, r.status());
         }
         List<ComponentCategory> missing = REQUIRED.stream().filter(c -> !build.has(c)).toList();
-        return new CompatibilityReport(overall, missing.isEmpty(), missing, results);
+        List<String> unverified = build.items().stream().map(ResolvedBuild.Item::component)
+                .filter(c -> c.getVerification() != Verification.VERIFIED).map(Component::getId).toList();
+        return new CompatibilityReport(overall, missing.isEmpty(), missing, results, unverified);
     }
 }

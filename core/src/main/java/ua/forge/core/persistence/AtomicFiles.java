@@ -31,7 +31,9 @@ public final class AtomicFiles {
                 ch.force(true);
             }
             if (keepBackup && Files.exists(target)) {
-                Files.copy(target, backupOf(target), StandardCopyOption.REPLACE_EXISTING);
+                Path backup = backupOf(target);
+                Files.copy(target, backup, StandardCopyOption.REPLACE_EXISTING);
+                fsyncFile(backup);
             }
             try {
                 Files.move(tmp, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
@@ -39,6 +41,7 @@ public final class AtomicFiles {
                 Files.move(tmp, target, StandardCopyOption.REPLACE_EXISTING);
             }
             tmp = null;
+            fsyncDirectory(dir);
         } catch (IOException e) {
             throw new StorageException("cannot write " + target, e);
         } finally {
@@ -49,6 +52,29 @@ public final class AtomicFiles {
                     // best effort cleanup; the original file is untouched
                 }
             }
+        }
+    }
+
+    /** Writes {@code content} as the backup copy of {@code target} (used to seed a backup for a new file). */
+    public static void writeBackup(Path target, byte[] content) {
+        write(backupOf(target), content, false);
+    }
+
+    private static void fsyncFile(Path file) throws IOException {
+        try (FileChannel ch = FileChannel.open(file, StandardOpenOption.WRITE)) {
+            ch.force(true);
+        }
+    }
+
+    /**
+     * Persists the rename itself on POSIX file systems. Opening a directory is not supported on Windows, where
+     * NTFS journals the metadata change; failures are therefore ignored.
+     */
+    private static void fsyncDirectory(Path dir) {
+        try (FileChannel ch = FileChannel.open(dir, StandardOpenOption.READ)) {
+            ch.force(true);
+        } catch (IOException | UnsupportedOperationException ignored) {
+            // best effort, see javadoc
         }
     }
 

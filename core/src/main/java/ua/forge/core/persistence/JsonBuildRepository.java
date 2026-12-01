@@ -74,14 +74,20 @@ public final class JsonBuildRepository implements BuildRepository {
 
     @Override
     public synchronized boolean delete(String id) {
-        if (builds.remove(id) == null) {
+        if (!builds.containsKey(id)) {
             return false;
         }
         try {
+            // Delete on disk first: if it fails, memory still matches disk and the error is reported.
             Files.deleteIfExists(fileOf(id));
-            Files.deleteIfExists(AtomicFiles.backupOf(fileOf(id)));
         } catch (IOException e) {
             throw new StorageException("cannot delete build " + id, e);
+        }
+        builds.remove(id);
+        try {
+            Files.deleteIfExists(AtomicFiles.backupOf(fileOf(id)));
+        } catch (IOException ignored) {
+            // stale backup only; it is never loaded because it does not end with .json
         }
         return true;
     }

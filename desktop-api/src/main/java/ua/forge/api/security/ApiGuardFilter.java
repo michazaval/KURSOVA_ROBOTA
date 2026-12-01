@@ -47,8 +47,11 @@ public final class ApiGuardFilter extends OncePerRequestFilter {
         }
         if (hasBody(request)) {
             long length = request.getContentLengthLong();
+            if (length < 0 && request.getHeader("Transfer-Encoding") == null) {
+                length = 0; // no body at all (e.g. POST /duplicate without options)
+            }
             if (length < 0) {
-                reject(response, 411, "length-required", "Content-Length is required");
+                reject(response, 411, "length-required", "Content-Length is required (chunked bodies are not accepted)");
                 return;
             }
             if (length > maxRequestBytes) {

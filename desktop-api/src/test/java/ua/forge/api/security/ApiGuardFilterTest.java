@@ -44,7 +44,11 @@ class ApiGuardFilterTest {
         assertEquals(200, run(ok).getStatus());
 
         MockHttpServletRequest chunked = request("POST", "127.0.0.1");
-        assertEquals(411, run(chunked).getStatus(), "no Content-Length");
+        chunked.addHeader("Transfer-Encoding", "chunked");
+        assertEquals(411, run(chunked).getStatus(), "chunked body without Content-Length");
+
+        MockHttpServletRequest noBody = request("POST", "127.0.0.1");
+        assertEquals(200, run(noBody).getStatus(), "POST without any body is allowed");
     }
 
     @Test

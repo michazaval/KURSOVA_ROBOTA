@@ -27,11 +27,13 @@ public final class PsuConnectorRule implements CompatibilityRule {
         }
         List<String> ids = new ArrayList<>(List.of(psu.get().getId()));
         Map<PowerConnector, Integer> need = new EnumMap<>(PowerConnector.class);
+        boolean unknownGpu = false;
         for (ResolvedBuild.Item<GraphicsCard> gpu : gpus) {
             ids.add(gpu.component().getId());
             Map<PowerConnector, Integer> required = gpu.component().getPowerConnectors();
             if (required == null) {
-                return result(ID, UNKNOWN, "Невідомі роз'єми живлення відеокарти.", ids);
+                unknownGpu = true; // keep evaluating known GPUs: a known shortage is still a CONFLICT
+                continue;
             }
             required.forEach((k, v) -> need.merge(k, v * gpu.quantity(), Integer::sum));
         }
@@ -54,14 +56,24 @@ public final class PsuConnectorRule implements CompatibilityRule {
             }
         }
         if (nv > hv) {
+            RuleResult adapterResult;
             int missing = nv - hv;
             if (eight >= missing * 3) {
-                return result(ID, WARNING, "Блок не має рідного 12V-2x6: потрібен перехідник із " + (missing * 3)
+                adapterResult = result(ID, WARNING, "Блок не має рідного 12V-2x6: потрібен перехідник із " + (missing * 3)
                         + " × 8-pin (зазвичай у комплекті відеокарти).", ids, "required", need, "available", have);
+                return unknownGpu ? unknownResult(ids, need, have) : adapterResult;
             }
             return result(ID, CONFLICT, "Бракує роз'єму 12V-2x6 і вільних 8-pin для перехідника.", ids,
                     "required", need, "available", have);
         }
+        if (unknownGpu) {
+            return unknownResult(ids, need, have);
+        }
         return result(ID, PASS, "Роз'ємів живлення відеокарти достатньо.", ids, "required", need, "available", have);
+    }
+
+    private static RuleResult unknownResult(List<String> ids, Map<PowerConnector, Integer> need, Map<PowerConnector, Integer> have) {
+        return result(ID, UNKNOWN, "Роз'єми живлення частини відеокарт невідомі; для відомих карт роз'ємів достатньо.", ids,
+                "required(known)", need, "available", have);
     }
 }
