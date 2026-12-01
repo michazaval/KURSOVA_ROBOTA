@@ -22,7 +22,19 @@ public final class JsonCodec {
     /** Upper bound for a single imported document; protects against accidental huge files. */
     public static final int MAX_DOCUMENT_BYTES = 16 * 1024 * 1024;
 
-    private final JsonMapper mapper = JsonMapper.builder()
+    private final JsonMapper mapper = strictBuilder().build();
+
+    /**
+     * The single strict configuration for all JSON the application reads (files, imports and API request bodies):
+     * unknown properties, scalar coercion, float-to-int truncation, duplicate keys and trailing tokens are rejected.
+     */
+    public static JsonMapper.Builder strictBuilder() {
+        return applyStrict(JsonMapper.builder());
+    }
+
+    /** Applies the strict settings to an existing builder (used to configure the framework's own mapper). */
+    public static JsonMapper.Builder applyStrict(JsonMapper.Builder builder) {
+        return builder
             .enable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
             .enable(DeserializationFeature.FAIL_ON_NULL_FOR_PRIMITIVES)
             .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
@@ -49,8 +61,8 @@ public final class JsonCodec {
                     .setCoercion(CoercionInputShape.Boolean, CoercionAction.Fail))
             .withCoercionConfig(LogicalType.Enum, cfg -> cfg
                     .setCoercion(CoercionInputShape.Integer, CoercionAction.Fail))
-            .enable(SerializationFeature.INDENT_OUTPUT)
-            .build();
+            .enable(SerializationFeature.INDENT_OUTPUT);
+    }
 
     public JsonMapper mapper() {
         return mapper;

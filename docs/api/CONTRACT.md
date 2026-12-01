@@ -9,7 +9,8 @@ Sample data for the frontend: [data/samples](../../data/samples) (demo fixtures,
   If startup fails, stdout prints `FORGE_API_FAILED reason=<text>` and the process exits with status 1.
 - Binds `127.0.0.1` only. Every request needs header `X-Forge-Token`; Host must be loopback (DNS-rebinding guard).
 - No CORS: the renderer calls the API through the preload/IPC bridge, never directly.
-- Bodies: max 16 MB; chunked bodies without `Content-Length` are rejected (411), a POST with no body is allowed. Stop = terminate the process; writes are atomic, so no data loss on kill.
+- Request bodies use the same strict JSON rules as files (unknown fields, duplicate keys, `2.9` or `"2"` for integers → 400
+  `malformed-request`). Bodies: max 16 MB; chunked bodies without `Content-Length` are rejected (411), a POST with no body is allowed. Stop = terminate the process; writes are atomic, so no data loss on kill.
 
 ## Errors (RFC 9457 `application/problem+json`)
 `{ "status": 409, "detail": "...", "code": "<code>", ...extra }`. Codes: `unauthorized` 401, `forbidden-host` 403,
@@ -46,15 +47,16 @@ Sample data for the frontend: [data/samples](../../data/samples) (demo fixtures,
   memory kits 8, GPU 4, storage 16. Every change increments `revision`; send `expectedRevision` to reject stale edits
   (required for assistant-proposed changes).
 - **CompatibilityReport**: `overall` (`CONFLICT > UNKNOWN > WARNING > PASS > NOT_APPLICABLE`), `complete`, `missingCategories`,
-  `results[{ruleId, status, message (uk), affectedIds, evidence}]`, `unverifiedComponentIds`.
-  **Show a build as compatible only when `overall == PASS && complete`** (`verifiedCompatible`); `PASS` with `complete=false`
+  `results[{ruleId, status, message (uk), affectedIds, evidence}]`, `unverifiedComponentIds`, `verifiedCompatible`.
+  **Show a build as compatible only when `verifiedCompatible` is true** (`overall == PASS && complete`); `PASS` with `complete=false`
   only means no problems among the chosen parts. If `unverifiedComponentIds` is non-empty, qualify the verdict
   ("based on unverified specifications"). Rules: socket, bios, memory, form-factor,
   psu-form-factor, gpu-clearance, cooler (incl. missing cooler vs box cooler), storage, power (estimate; >80 % warning;
   evidence `cpu.estimateBasis`), psu-connectors, display-output, catalog-reference.
 - **Compatible alternatives**: obtained with `GET /catalog/components?category=…&compatibleWith=<buildId>`. A candidate is
-  hidden only if it introduces a new conflicting rule compared with the build without it (single-slot categories are
-  judged as a replacement). If a rule already conflicts, candidates that worsen it are not hidden (fail-open).
+  hidden if adding it creates a conflict that the build without it does not have (single-slot categories are judged
+  as a replacement), or if it conflicts on its own with the rest of the build (checked without the other parts of
+  its category, e.g. a DDR4 kit for a DDR5 board even when memory slots are already over-filled).
 
 ## Storage
 `<dataDir>/catalog.json` (+`.bak` last good copy; corrupted file quarantined as `.corrupt-<ts>` and restored from backup)

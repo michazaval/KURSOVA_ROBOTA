@@ -5,7 +5,7 @@
     "version" : "v0"
   },
   "servers" : [ {
-    "url" : "http://127.0.0.1:45879",
+    "url" : "http://127.0.0.1:39309",
     "description" : "Generated server url"
   } ],
   "paths" : {
@@ -1049,6 +1049,9 @@
             "items" : {
               "type" : "string"
             }
+          },
+          "verifiedCompatible" : {
+            "type" : "boolean"
           }
         }
       },

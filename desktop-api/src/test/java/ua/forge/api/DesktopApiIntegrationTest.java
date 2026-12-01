@@ -264,10 +264,31 @@ class DesktopApiIntegrationTest {
     }
 
     @Test
+    void requestBodiesAreParsedStrictly() throws Exception { // round 2, P2-A
+        String id = call("POST", "/api/v1/builds", "{\"name\":\"Strict\"}").body().get("build").get("id").asString();
+        String items = "/api/v1/builds/" + id + "/items";
+        for (String body : List.of(
+                "{\"componentId\":\"demo-hdd-2tb\",\"quantity\":2.9}",
+                "{\"componentId\":\"demo-hdd-2tb\",\"quantity\":\"2\"}",
+                "{\"componentId\":\"demo-hdd-2tb\",\"componentId\":\"demo-ssd-nvme-1tb\"}",
+                "{\"componentId\":\"demo-hdd-2tb\",\"evil\":1}",
+                "{\"componentId\":\"demo-hdd-2tb\"} trailing")) {
+            Res r = call("POST", items, body);
+            assertEquals(400, r.status(), body + " -> " + r.raw());
+            assertEquals("malformed-request", r.body().get("code").asString());
+        }
+        assertEquals(400, call("POST", "/api/v1/builds", "{\"name\":\"X\",\"name\":\"Y\"}").status());
+        assertEquals(0, call("GET", "/api/v1/builds/" + id, null).body().get("build").get("revision").asLong(),
+                "no rejected body changed the build");
+        assertEquals(200, call("POST", items, "{\"componentId\":\"demo-hdd-2tb\",\"quantity\":2}").status());
+    }
+
+    @Test
     void compatibilityReportQualifiesUnverifiedData() throws Exception {
         Res imported = call("POST", "/api/v1/builds/import", Files.readString(Path.of("..", "data", "samples", "build.sample.json")));
         JsonNode report = imported.body().get("compatibility");
         assertEquals("PASS", report.get("overall").asString());
+        assertTrue(report.get("verifiedCompatible").asBoolean(), report.toString());
         assertEquals(8, report.get("unverifiedComponentIds").size());
     }
 

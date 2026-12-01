@@ -1,5 +1,6 @@
 package ua.forge.core.compatibility;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
 import ua.forge.core.domain.ComponentCategory;
 
 import java.util.List;
@@ -19,7 +20,8 @@ public record CompatibilityReport(CompatibilityStatus overall, boolean complete,
         unverifiedComponentIds = List.copyOf(unverifiedComponentIds);
     }
 
-    /** True only for a complete build without warnings, conflicts or unknowns. */
+    /** True only for a complete build without warnings, conflicts or unknowns. Serialized for the UI. */
+    @JsonProperty("verifiedCompatible")
     public boolean verifiedCompatible() {
         return overall == CompatibilityStatus.PASS && complete;
     }

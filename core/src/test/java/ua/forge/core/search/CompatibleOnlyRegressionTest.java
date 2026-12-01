@@ -64,6 +64,20 @@ class CompatibleOnlyRegressionTest {
     }
 
     @Test
+    void incompatibleKitIsHiddenEvenWhenMemoryRuleAlreadyConflicts() { // round 2, P2-B
+        // 3 x 2 modules on a 4-slot DDR5 board: the memory rule already conflicts (slots).
+        PCBuild b = build(Fixtures.cpuAm5(), Fixtures.boardAm5());
+        b.add(Fixtures.ddr5Kit(), 3, now);
+        assertEquals(List.of("t-ram-ddr5"), compatible(b, ComponentCategory.MEMORY), "DDR4 kit must not be offered for a DDR5 board");
+    }
+
+    @Test
+    void tooLongGpuIsHiddenEvenWhenClearanceAlreadyConflicts() { // round 2, P2-B
+        PCBuild b = build(Fixtures.caseAtx(), catalog.findById("t-gpu-long").orElseThrow());
+        assertEquals(List.of("t-gpu-mid"), compatible(b, ComponentCategory.GPU));
+    }
+
+    @Test
     void candidateThatIntroducesANewConflictIsStillHidden() {
         PCBuild b = build(Fixtures.cpuAm5(), Fixtures.caseAtx(), Fixtures.psu750());
         assertEquals(List.of("t-gpu-mid"), compatible(b, ComponentCategory.GPU));
