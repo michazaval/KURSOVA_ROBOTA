@@ -1,0 +1,151 @@
+import React from 'react';
+import { AlertTriangle, CheckCircle2, Eye, HelpCircle, XCircle } from 'lucide-react';
+import { CATEGORY_META } from '../types/domain';
+import type { DiagnosticIssueDto, RuleSeverity } from '../types/domain';
+import { useForge } from '../store/useForgeStore';
+import { DEMO_FIXTURE_NOTICE_UK } from '../data/demoFixtures';
+
+const SEVERITY_STYLE: Record<
+  RuleSeverity,
+  { label: string; colorVar: string; bgClass: string }
+> = {
+  PASS: {
+    label: 'PASS',
+    colorVar: 'var(--status-pass)',
+    bgClass: 'bg-emerald-500/10 border-emerald-500/25',
+  },
+  WARNING: {
+    label: 'WARNING',
+    colorVar: 'var(--status-warning)',
+    bgClass: 'bg-amber-500/10 border-amber-500/30',
+  },
+  CONFLICT: {
+    label: 'CONFLICT',
+    colorVar: 'var(--status-conflict)',
+    bgClass: 'bg-red-500/12 border-red-500/35',
+  },
+  UNKNOWN: {
+    label: 'UNKNOWN',
+    colorVar: 'var(--status-unknown)',
+    bgClass: 'bg-slate-400/10 border-slate-400/30',
+  },
+  NA: {
+    label: 'N/A',
+    colorVar: 'var(--status-na)',
+    bgClass: 'bg-zinc-500/10 border-zinc-500/20',
+  },
+};
+
+const SeverityIcon: React.FC<{ severity: RuleSeverity }> = ({ severity }) => {
+  const color = SEVERITY_STYLE[severity].colorVar;
+  switch (severity) {
+    case 'PASS':
+      return <CheckCircle2 className="h-3.5 w-3.5 shrink-0" style={{ color }} strokeWidth={1.8} />;
+    case 'WARNING':
+      return <AlertTriangle className="h-3.5 w-3.5 shrink-0" style={{ color }} strokeWidth={1.8} />;
+    case 'CONFLICT':
+      return <XCircle className="h-3.5 w-3.5 shrink-0" style={{ color }} strokeWidth={1.8} />;
+    default:
+      return <HelpCircle className="h-3.5 w-3.5 shrink-0" style={{ color }} strokeWidth={1.8} />;
+  }
+};
+
+export const DiagnosticsPanel: React.FC<{ compact?: boolean }> = ({ compact = false }) => {
+  const { validation, focusSlotIn3D, setLayout } = useForge();
+  const overall = SEVERITY_STYLE[validation.overallStatus];
+
+  const handleInspect = (issue: DiagnosticIssueDto) => {
+    const slot = issue.affectedSlots[0];
+    if (slot) {
+      focusSlotIn3D(slot);
+      if (compact) setLayout('studio');
+    }
+  };
+
+  return (
+    <section aria-label="Діагностика сумісності" className="flex flex-col gap-2.5">
+      <div className="flex items-center justify-between">
+        <div className="flex items-center gap-2">
+          <span className="font-mono text-[10px] tracking-[0.14em] uppercase text-[var(--text-muted)]">
+            Діагностика
+          </span>
+          <span
+            className={`rounded-[var(--radius-pill)] border px-2 py-0.5 font-mono text-[10px] font-semibold ${overall.bgClass}`}
+            style={{ color: overall.colorVar }}
+          >
+            {overall.label}
+          </span>
+        </div>
+        <span className="font-mono text-[10px] text-[var(--text-muted)]">
+          {validation.estimatedPowerW} Вт · БЖ ≥{validation.recommendedPsuW} Вт
+        </span>
+      </div>
+
+      {/* Explicit fixture provenance notice until Claude's Java API is live */}
+      {validation.authority === 'DEMO_FIXTURE_PREVIEW' && (
+        <div className="rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 py-1.5 text-[11px] leading-relaxed text-[var(--text-muted)]">
+          <span className="font-mono text-[10px] font-semibold text-[var(--accent)]">
+            DEMO FIXTURE ·{' '}
+          </span>
+          {DEMO_FIXTURE_NOTICE_UK}
+        </div>
+      )}
+
+      <div className="flex flex-col gap-1.5">
+        {validation.issues.map((issue) => {
+          const st = SEVERITY_STYLE[issue.severity];
+          return (
+            <div
+              key={issue.ruleId}
+              className={`rounded-[var(--radius-control)] border px-2.5 py-2 transition-colors ${st.bgClass}`}
+            >
+              <div className="flex items-start justify-between gap-2">
+                <div className="flex items-start gap-2">
+                  <div className="mt-0.5">
+                    <SeverityIcon severity={issue.severity} />
+                  </div>
+                  <div className="min-w-0">
+                    <div className="text-xs font-medium text-[var(--text-primary)]">
+                      {issue.titleUk}
+                    </div>
+                    {!compact && (
+                      <p className="mt-0.5 text-[11px] leading-relaxed text-[var(--text-secondary)]">
+                        {issue.explanationUk}
+                      </p>
+                    )}
+                    {issue.recommendationUk && (
+                      <p className="mt-1 text-[11px] text-[var(--text-primary)] opacity-90">
+                        Рішення: {issue.recommendationUk}
+                      </p>
+                    )}
+                    <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                      {issue.affectedSlots.map((slot) => (
+                        <span
+                          key={slot}
+                          className="rounded border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-1.5 py-0.5 font-mono text-[9px] uppercase text-[var(--text-secondary)]"
+                        >
+                          {CATEGORY_META[slot].shortUk}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+
+                {issue.affectedSlots.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => handleInspect(issue)}
+                    className="shrink-0 rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-1 text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                    title="Фокус на вузол у 3D"
+                  >
+                    <Eye className="h-3.5 w-3.5" strokeWidth={1.7} />
+                  </button>
+                )}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </section>
+  );
+};

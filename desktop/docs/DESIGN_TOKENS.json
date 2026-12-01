@@ -1,0 +1,151 @@
+{
+  "$schema": "https://design-tokens.github.io/format/draft",
+  "meta": {
+    "product": "FORGE",
+    "version": "1.0.0-m1",
+    "owner": "Antigravity (UI/UX & Frontend Lead)",
+    "constraints": {
+      "graphicsMode": "ultra-only",
+      "qualitySelectors": false,
+      "reducedMotionSupport": true,
+      "localePrimary": "uk-UA",
+      "currency": "UAH"
+    }
+  },
+  "shared": {
+    "spacing": {
+      "unit": "4px",
+      "hairline": "1px",
+      "topbarHeight": "52px",
+      "railWidthStudio": "268px",
+      "inspectorWidthStudio": "364px",
+      "sidebarWidthWorkspace": "284px",
+      "previewRailWidthWorkspace": "396px"
+    },
+    "typography": {
+      "numericVariant": "tabular-nums",
+      "scale": {
+        "micro": "11px",
+        "caption": "12px",
+        "body": "13px",
+        "subhead": "15px",
+        "title": "18px",
+        "display": "26px"
+      }
+    },
+    "semanticStatus": {
+      "pass": "#34D399",
+      "warning": "#FBBF24",
+      "conflict": "#F87171",
+      "unknown": "#94A3B8",
+      "na": "#52525B",
+      "online": "#34D399",
+      "offline": "#A1A1AA"
+    },
+    "motion": {
+      "easeEditorial": "cubic-bezier(0.22, 1, 0.36, 1)",
+      "easeSnap": "cubic-bezier(0.16, 1, 0.3, 1)",
+      "durationMicroMs": 140,
+      "durationPanelMs": 260,
+      "durationCameraMs": 720,
+      "durationInstallMs": 540,
+      "durationIntroMaxMs": 1150,
+      "reducedMotionDurationMs": 0
+    }
+  },
+  "concepts": {
+    "obsidian": {
+      "id": "obsidian",
+      "code": "01",
+      "name": "Obsidian Monolith",
+      "subtitle": "Apple Pro Display · Cinematic Dark Studio",
+      "colors": {
+        "bgCanvas": "#09090B",
+        "bgElevated": "#111114",
+        "bgSurface": "#18181B",
+        "bgSurfaceHover": "#202025",
+        "borderSubtle": "rgba(255, 255, 255, 0.08)",
+        "borderStrong": "rgba(255, 255, 255, 0.16)",
+        "textPrimary": "#F4F4F5",
+        "textSecondary": "#A1A1AA",
+        "textMuted": "#71717A",
+        "accent": "#7699FF",
+        "accentMuted": "rgba(118, 153, 255, 0.14)",
+        "accentBorder": "rgba(118, 153, 255, 0.42)",
+        "stageBg": "#070709",
+        "stageRim": "#7699FF"
+      },
+      "radius": {
+        "panel": "14px",
+        "control": "10px",
+        "pill": "9999px"
+      },
+      "typography": {
+        "sans": "'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif",
+        "mono": "'JetBrains Mono', 'Cascadia Mono', ui-monospace, monospace"
+      }
+    },
+    "titanium": {
+      "id": "titanium",
+      "code": "02",
+      "name": "Titanium Atelier",
+      "subtitle": "Anodized Hardware Lab · Architectural Warmth",
+      "colors": {
+        "bgCanvas": "#0D0F12",
+        "bgElevated": "#14171C",
+        "bgSurface": "#1B1F26",
+        "bgSurfaceHover": "#232831",
+        "borderSubtle": "rgba(236, 232, 224, 0.09)",
+        "borderStrong": "rgba(236, 232, 224, 0.19)",
+        "textPrimary": "#F2F1EC",
+        "textSecondary": "#A9ADB5",
+        "textMuted": "#6E7480",
+        "accent": "#D4A853",
+        "accentMuted": "rgba(212, 168, 83, 0.14)",
+        "accentBorder": "rgba(212, 168, 83, 0.44)",
+        "stageBg": "#0A0C0F",
+        "stageRim": "#D4A853"
+      },
+      "radius": {
+        "panel": "10px",
+        "control": "7px",
+        "pill": "8px"
+      },
+      "typography": {
+        "sans": "'Space Grotesk', 'Inter', -apple-system, 'Segoe UI', sans-serif",
+        "mono": "'JetBrains Mono', 'IBM Plex Mono', ui-monospace, monospace"
+      }
+    },
+    "kinetic": {
+      "id": "kinetic",
+      "code": "03",
+      "name": "Kinetic Telemetry",
+      "subtitle": "Precision CAD Instrument · Cyber Engineering",
+      "colors": {
+        "bgCanvas": "#07090D",
+        "bgElevated": "#0C1017",
+        "bgSurface": "#121822",
+        "bgSurfaceHover": "#182130",
+        "borderSubtle": "rgba(148, 163, 184, 0.14)",
+        "borderStrong": "rgba(56, 189, 248, 0.34)",
+        "textPrimary": "#F1F5F9",
+        "textSecondary": "#94A3B8",
+        "textMuted": "#64748B",
+        "accent": "#38BDF8",
+        "accentMuted": "rgba(56, 189, 248, 0.13)",
+        "accentBorder": "rgba(56, 189, 248, 0.45)",
+        "stageBg": "#05070B",
+        "stageRim": "#38BDF8"
+      },
+      "radius": {
+        "panel": "4px",
+        "control": "3px",
+        "pill": "3px"
+      },
+      "typography": {
+        "sans": "'Inter', 'Segoe UI', system-ui, sans-serif",
+        "mono": "'JetBrains Mono', 'Cascadia Code', ui-monospace, monospace"
+      }
+    }
+  }
+}
