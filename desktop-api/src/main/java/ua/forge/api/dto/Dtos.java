@@ -4,6 +4,10 @@ import ua.forge.core.compatibility.CompatibilityReport;
 import ua.forge.core.domain.Component;
 import ua.forge.core.domain.PCBuild;
 
+import ua.forge.core.recommendation.Purpose;
+import ua.forge.core.recommendation.RecommendationResult;
+
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
 
@@ -12,7 +16,7 @@ public final class Dtos {
     private Dtos() {
     }
 
-    public record HealthResponse(String status, String apiVersion, int catalogSize, String catalogRecoveryNote,
+    public record HealthResponse(String service, String status, String apiVersion, int catalogSize, String catalogRecoveryNote,
                                  List<String> buildLoadProblems) {
     }
 
@@ -45,6 +49,23 @@ public final class Dtos {
             return new BuildSummary(b.getId(), b.getName(), b.getRevision(), b.getUpdatedAt(),
                     b.getEntries().stream().mapToInt(e -> e.quantity()).sum());
         }
+    }
+
+    public record ManualPriceRequest(BigDecimal priceUah, Long expectedRevision) {
+    }
+
+    public record EntryRequest(String componentId, Integer quantity) {
+    }
+
+    /** Ad-hoc check of an unsaved selection (e.g. UI preview before saving). */
+    public record CompatibilityCheckRequest(List<EntryRequest> entries) {
+    }
+
+    /** @param saveAsName when present, the proposal is saved as a new build and returned with its id */
+    public record RecommendationRequestDto(Purpose purpose, BigDecimal budgetUah, String saveAsName) {
+    }
+
+    public record RecommendationResponse(RecommendationResult recommendation, String savedBuildId) {
     }
 
     /** Build plus its current compatibility report, so the UI renders both from one consistent snapshot. */

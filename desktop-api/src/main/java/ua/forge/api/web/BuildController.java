@@ -11,6 +11,9 @@ import ua.forge.core.compatibility.CompatibilityReport;
 import ua.forge.core.domain.PCBuild;
 import ua.forge.core.domain.ValidationException;
 
+import ua.forge.core.price.BudgetEvaluation;
+
+import java.math.BigDecimal;
 import java.util.List;
 
 /** Build CRUD, item editing with optional optimistic locking, compatibility and JSON import/export. */
@@ -75,6 +78,26 @@ public class BuildController {
     public BuildView removeItem(@PathVariable String id, @PathVariable String componentId,
                                 @RequestParam(required = false) Long expectedRevision) {
         return view(service.removeItem(id, componentId, expectedRevision));
+    }
+
+    /** Stores a user-entered unit price (UAH) for a component of the build; labeled manual with entry time. */
+    @PutMapping("/{id}/manual-prices/{componentId}")
+    public BuildView setManualPrice(@PathVariable String id, @PathVariable String componentId,
+                                    @RequestBody ManualPriceRequest request) {
+        require(request);
+        return view(service.setManualPrice(id, componentId, request.priceUah(), request.expectedRevision()));
+    }
+
+    @DeleteMapping("/{id}/manual-prices/{componentId}")
+    public BuildView clearManualPrice(@PathVariable String id, @PathVariable String componentId,
+                                      @RequestParam(required = false) Long expectedRevision) {
+        return view(service.clearManualPrice(id, componentId, expectedRevision));
+    }
+
+    /** FR09 budget fit over known prices only: FITS / OVER / UNKNOWN with price provenance per line. */
+    @GetMapping("/{id}/budget")
+    public BudgetEvaluation budget(@PathVariable String id, @RequestParam BigDecimal budgetUah) {
+        return service.budget(id, budgetUah);
     }
 
     @GetMapping("/{id}/compatibility")

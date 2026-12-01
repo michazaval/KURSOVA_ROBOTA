@@ -49,6 +49,16 @@ public final class CompatibilityEngine {
         List<ComponentCategory> missing = REQUIRED.stream().filter(c -> !build.has(c)).toList();
         List<String> unverified = build.items().stream().map(ResolvedBuild.Item::component)
                 .filter(c -> c.getVerification() != Verification.VERIFIED).map(Component::getId).toList();
-        return new CompatibilityReport(overall, missing.isEmpty(), missing, results, unverified);
+        Integer power = 0;
+        for (ResolvedBuild.Item<Component> item : build.items()) {
+            var draw = item.component().estimatedPowerDrawW();
+            if (draw.isEmpty()) {
+                power = null;
+                break;
+            }
+            power += draw.getAsInt() * item.quantity();
+        }
+        return new CompatibilityReport(overall, missing.isEmpty(), missing, results, unverified,
+                build.items().isEmpty() ? null : power);
     }
 }

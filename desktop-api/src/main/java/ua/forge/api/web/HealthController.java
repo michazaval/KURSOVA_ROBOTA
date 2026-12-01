@@ -22,7 +22,7 @@ public class HealthController {
 
     @GetMapping("/health")
     public HealthResponse health() {
-        return new HealthResponse("UP", API_VERSION, catalog.findAll().size(), catalog.recoveryNote().orElse(null),
+        return new HealthResponse("forge-desktop-api", "UP", API_VERSION, catalog.findAll().size(), catalog.recoveryNote().orElse(null),
                 builds.loadProblems());
     }
 }

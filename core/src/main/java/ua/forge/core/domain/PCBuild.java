@@ -4,10 +4,14 @@ import com.fasterxml.jackson.annotation.JsonCreator;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonPropertyOrder;
 
+import ua.forge.core.price.ManualPrice;
+
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
 import java.util.Objects;
 import java.util.Optional;
 
@@ -16,7 +20,7 @@ import java.util.Optional;
  * The build stores ids only, so editing the catalog never silently rewrites saved builds.
  * Every mutation increments {@link #getRevision()} which lets callers reject stale changes.
  */
-@JsonPropertyOrder({"id", "name", "revision", "createdAt", "updatedAt", "entries"})
+@JsonPropertyOrder({"id", "name", "revision", "createdAt", "updatedAt", "entries", "manualPrices"})
 public final class PCBuild {
     private final String id;
     private String name;
@@ -24,10 +28,19 @@ public final class PCBuild {
     private Instant updatedAt;
     private long revision;
     private final List<BuildEntry> entries;
+    private final Map<String, ManualPrice> manualPrices;
 
-    @JsonCreator
     public PCBuild(String id, String name, Instant createdAt, Instant updatedAt, long revision,
                    List<BuildEntry> entries) {
+        this(id, name, createdAt, updatedAt, revision, entries, null);
+    }
+
+    /**
+     * @param manualPrices user-entered unit prices keyed by component id; each key must be an entry of this build
+     */
+    @JsonCreator
+    public PCBuild(String id, String name, Instant createdAt, Instant updatedAt, long revision,
+                   List<BuildEntry> entries, Map<String, ManualPrice> manualPrices) {
         this.id = Checks.id(id, "id");
         this.name = Checks.text(name, "name", 120);
         this.createdAt = Objects.requireNonNull(createdAt, "createdAt");
@@ -49,10 +62,36 @@ public final class PCBuild {
                 this.entries.add(entry);
             }
         }
+        this.manualPrices = new TreeMap<>();
+        if (manualPrices != null) {
+            manualPrices.forEach((componentId, price) -> {
+                if (price == null || findEntry(componentId).isEmpty()) {
+                    throw new ValidationException("manual price for " + componentId + " does not match a build entry");
+                }
+                this.manualPrices.put(componentId, price);
+            });
+        }
     }
 
     public static PCBuild create(String id, String name, Instant now) {
-        return new PCBuild(id, name, now, now, 0, List.of());
+        return new PCBuild(id, name, now, now, 0, List.of(), null);
+    }
+
+    /** Stores a user-entered unit price for a component of this build (labeled manual, with entry time). */
+    public void setManualPrice(String componentId, ManualPrice price, Instant now) {
+        if (findEntry(componentId).isEmpty()) {
+            throw new ValidationException("component " + componentId + " is not in build " + id);
+        }
+        manualPrices.put(componentId, Objects.requireNonNull(price, "price"));
+        touch(now);
+    }
+
+    public boolean clearManualPrice(String componentId, Instant now) {
+        boolean removed = manualPrices.remove(componentId) != null;
+        if (removed) {
+            touch(now);
+        }
+        return removed;
     }
 
     /**
@@ -69,6 +108,8 @@ public final class PCBuild {
             if (quantity != 1) {
                 throw new ValidationException(category + " allows exactly one unit");
             }
+            entries.stream().filter(e -> e.category() == category).map(BuildEntry::componentId).toList()
+                    .forEach(manualPrices::remove);
             entries.removeIf(e -> e.category() == category);
             entries.add(new BuildEntry(component.getId(), category, 1));
         } else {
@@ -93,6 +134,7 @@ public final class PCBuild {
         }
         if (quantity == 0) {
             entries.remove(entry);
+            manualPrices.remove(componentId);
         } else {
             requireCategoryCapacity(entry.category(), quantity, componentId);
             entries.set(entries.indexOf(entry), entry.withQuantity(quantity));
@@ -103,6 +145,7 @@ public final class PCBuild {
     public boolean remove(String componentId, Instant now) {
         boolean removed = entries.removeIf(e -> e.componentId().equals(componentId));
         if (removed) {
+            manualPrices.remove(componentId);
             touch(now);
         }
         return removed;
@@ -115,12 +158,12 @@ public final class PCBuild {
 
     /** Copy with a new identity; entries are value objects and are shared safely. */
     public PCBuild duplicate(String newId, String newName, Instant now) {
-        return new PCBuild(newId, newName, now, now, 0, entries);
+        return new PCBuild(newId, newName, now, now, 0, entries, manualPrices);
     }
 
     /** Independent copy with the same identity and revision; mutate the copy and save it to avoid half-applied edits. */
     public PCBuild copy() {
-        return new PCBuild(id, name, createdAt, updatedAt, revision, entries);
+        return new PCBuild(id, name, createdAt, updatedAt, revision, entries, manualPrices);
     }
 
     /** Rejects a change prepared against another revision of this build. */
@@ -166,4 +209,5 @@ public final class PCBuild {
     public Instant getUpdatedAt() { return updatedAt; }
     public long getRevision() { return revision; }
     public List<BuildEntry> getEntries() { return Collections.unmodifiableList(entries); }
+    public Map<String, ManualPrice> getManualPrices() { return Collections.unmodifiableMap(manualPrices); }
 }

@@ -5,7 +5,7 @@
     "version" : "v0"
   },
   "servers" : [ {
-    "url" : "http://127.0.0.1:32847",
+    "url" : "http://127.0.0.1:43267",
     "description" : "Generated server url"
   } ],
   "paths" : {
@@ -119,6 +119,88 @@
         }
       }
     },
+    "/api/v1/builds/{id}/manual-prices/{componentId}" : {
+      "put" : {
+        "tags" : [ "build-controller" ],
+        "operationId" : "setManualPrice",
+        "parameters" : [ {
+          "name" : "id",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "componentId",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ManualPriceRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BuildView"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete" : {
+        "tags" : [ "build-controller" ],
+        "operationId" : "clearManualPrice",
+        "parameters" : [ {
+          "name" : "id",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "componentId",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "expectedRevision",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BuildView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/builds/{id}/items/{componentId}" : {
       "put" : {
         "tags" : [ "build-controller" ],
@@ -194,6 +276,80 @@
               "*/*" : {
                 "schema" : {
                   "$ref" : "#/components/schemas/BuildView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/recommendations" : {
+      "post" : {
+        "tags" : [ "planning-controller" ],
+        "operationId" : "recommend",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/RecommendationRequestDto"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/RecommendationResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/network/check" : {
+      "post" : {
+        "tags" : [ "network-controller" ],
+        "operationId" : "check",
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/NetworkStatus"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/compatibility/check" : {
+      "post" : {
+        "tags" : [ "planning-controller" ],
+        "operationId" : "check_1",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/CompatibilityCheckRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CompatibilityReport"
                 }
               }
             }
@@ -592,6 +748,24 @@
         }
       }
     },
+    "/api/v1/network" : {
+      "get" : {
+        "tags" : [ "network-controller" ],
+        "operationId" : "status",
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/NetworkStatus"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/health" : {
       "get" : {
         "tags" : [ "health-controller" ],
@@ -675,6 +849,39 @@
               "*/*" : {
                 "schema" : {
                   "$ref" : "#/components/schemas/CompatibilityReport"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/builds/{id}/budget" : {
+      "get" : {
+        "tags" : [ "build-controller" ],
+        "operationId" : "budget",
+        "parameters" : [ {
+          "name" : "id",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "budgetUah",
+          "in" : "query",
+          "required" : true,
+          "schema" : {
+            "type" : "number"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BudgetEvaluation"
                 }
               }
             }
@@ -981,12 +1188,11 @@
           }
         } ]
       },
-      "SetQuantityRequest" : {
+      "ManualPriceRequest" : {
         "type" : "object",
         "properties" : {
-          "quantity" : {
-            "type" : "integer",
-            "format" : "int32"
+          "priceUah" : {
+            "type" : "number"
           },
           "expectedRevision" : {
             "type" : "integer",
@@ -1050,8 +1256,24 @@
               "type" : "string"
             }
           },
+          "estimatedPowerDrawW" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
           "verifiedCompatible" : {
             "type" : "boolean"
+          }
+        }
+      },
+      "ManualPrice" : {
+        "type" : "object",
+        "properties" : {
+          "priceUah" : {
+            "type" : "number"
+          },
+          "enteredAt" : {
+            "type" : "string",
+            "format" : "date-time"
           }
         }
       },
@@ -1081,6 +1303,12 @@
             "items" : {
               "$ref" : "#/components/schemas/BuildEntry"
             }
+          },
+          "manualPrices" : {
+            "type" : "object",
+            "additionalProperties" : {
+              "$ref" : "#/components/schemas/ManualPrice"
+            }
           }
         }
       },
@@ -1108,6 +1336,261 @@
             "additionalProperties" : {
               "type" : "string"
             }
+          }
+        }
+      },
+      "SetQuantityRequest" : {
+        "type" : "object",
+        "properties" : {
+          "quantity" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "expectedRevision" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }
+      },
+      "RecommendationRequestDto" : {
+        "type" : "object",
+        "properties" : {
+          "purpose" : {
+            "type" : "string",
+            "enum" : [ "GAMING", "WORKSTATION", "BALANCED" ]
+          },
+          "budgetUah" : {
+            "type" : "number"
+          },
+          "saveAsName" : {
+            "type" : "string"
+          }
+        }
+      },
+      "BudgetEvaluation" : {
+        "type" : "object",
+        "properties" : {
+          "budgetUah" : {
+            "type" : "number"
+          },
+          "status" : {
+            "type" : "string",
+            "enum" : [ "FITS", "OVER", "UNKNOWN" ]
+          },
+          "knownTotalUah" : {
+            "type" : "number"
+          },
+          "unpricedLineCount" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "unpricedComponentIds" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "pricesAvailable" : {
+            "type" : "boolean"
+          },
+          "provenance" : {
+            "$ref" : "#/components/schemas/BudgetProvenance"
+          },
+          "lines" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/BudgetLine"
+            }
+          }
+        }
+      },
+      "BudgetLine" : {
+        "type" : "object",
+        "properties" : {
+          "componentId" : {
+            "type" : "string"
+          },
+          "category" : {
+            "type" : "string",
+            "enum" : [ "CPU", "MOTHERBOARD", "MEMORY", "GPU", "STORAGE", "PSU", "CASE", "COOLER" ]
+          },
+          "quantity" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "price" : {
+            "$ref" : "#/components/schemas/ResolvedPrice"
+          },
+          "lineTotalUah" : {
+            "type" : "number"
+          }
+        }
+      },
+      "BudgetProvenance" : {
+        "type" : "object",
+        "properties" : {
+          "allLive" : {
+            "type" : "boolean"
+          },
+          "includesStale" : {
+            "type" : "boolean"
+          },
+          "oldestStaleObservedAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "includesManual" : {
+            "type" : "boolean"
+          },
+          "earliestManualEnteredAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          }
+        }
+      },
+      "RecommendationResponse" : {
+        "type" : "object",
+        "properties" : {
+          "recommendation" : {
+            "$ref" : "#/components/schemas/RecommendationResult"
+          },
+          "savedBuildId" : {
+            "type" : "string"
+          }
+        }
+      },
+      "RecommendationResult" : {
+        "type" : "object",
+        "properties" : {
+          "purpose" : {
+            "type" : "string",
+            "enum" : [ "GAMING", "WORKSTATION", "BALANCED" ]
+          },
+          "entries" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/BuildEntry"
+            }
+          },
+          "candidates" : {
+            "type" : "object",
+            "additionalProperties" : {
+              "type" : "array",
+              "items" : {
+                "type" : "string"
+              }
+            }
+          },
+          "compatibility" : {
+            "$ref" : "#/components/schemas/CompatibilityReport"
+          },
+          "budget" : {
+            "$ref" : "#/components/schemas/BudgetEvaluation"
+          },
+          "budgetVerified" : {
+            "type" : "boolean"
+          },
+          "unpricedCandidateIds" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "notes" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          }
+        }
+      },
+      "ResolvedPrice" : {
+        "type" : "object",
+        "properties" : {
+          "unitPriceUah" : {
+            "type" : "number"
+          },
+          "source" : {
+            "type" : "string",
+            "enum" : [ "LIVE", "MANUAL", "STALE" ]
+          },
+          "asOf" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "availability" : {
+            "type" : "string",
+            "enum" : [ "IN_STOCK", "OUT_OF_STOCK", "UNKNOWN" ]
+          },
+          "merchant" : {
+            "type" : "string"
+          },
+          "productUrl" : {
+            "type" : "string"
+          }
+        }
+      },
+      "NetworkStatus" : {
+        "type" : "object",
+        "properties" : {
+          "mode" : {
+            "type" : "string",
+            "enum" : [ "ONLINE", "OFFLINE" ]
+          },
+          "reason" : {
+            "type" : "string",
+            "enum" : [ "NOT_CHECKED", "UNREACHABLE", "TIMEOUT", "TLS_ERROR", "REDIRECT", "HTTP_STATUS", "NOT_JSON", "INVALID_BODY", "WRONG_SERVICE", "INCOMPATIBLE" ]
+          },
+          "reasonGroup" : {
+            "type" : "string",
+            "enum" : [ "UNREACHABLE", "INVALID_RESPONSE", "INCOMPATIBLE" ]
+          },
+          "degraded" : {
+            "type" : "boolean"
+          },
+          "services" : {
+            "type" : "object",
+            "additionalProperties" : {
+              "type" : "string",
+              "enum" : [ "OK", "DOWN", "UNKNOWN" ]
+            }
+          },
+          "lastCheckedAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "nextCheckAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "retrying" : {
+            "type" : "boolean"
+          },
+          "serverUrl" : {
+            "type" : "string"
+          }
+        }
+      },
+      "CompatibilityCheckRequest" : {
+        "type" : "object",
+        "properties" : {
+          "entries" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/EntryRequest"
+            }
+          }
+        }
+      },
+      "EntryRequest" : {
+        "type" : "object",
+        "properties" : {
+          "componentId" : {
+            "type" : "string"
+          },
+          "quantity" : {
+            "type" : "integer",
+            "format" : "int32"
           }
         }
       },
@@ -1171,6 +1654,9 @@
       "HealthResponse" : {
         "type" : "object",
         "properties" : {
+          "service" : {
+            "type" : "string"
+          },
           "status" : {
             "type" : "string"
           },

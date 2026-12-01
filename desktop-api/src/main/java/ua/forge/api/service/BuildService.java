@@ -12,6 +12,15 @@ import ua.forge.core.persistence.JsonBuildRepository;
 import ua.forge.core.persistence.JsonCatalogRepository;
 import ua.forge.core.persistence.JsonCodec;
 
+import ua.forge.api.dto.Dtos;
+import ua.forge.core.price.BudgetEvaluation;
+import ua.forge.core.price.BudgetEvaluator;
+import ua.forge.core.price.ManualPrice;
+import ua.forge.core.price.PriceBook;
+import ua.forge.core.recommendation.RecommendationRequest;
+import ua.forge.core.recommendation.RecommendationResult;
+import ua.forge.core.recommendation.RecommendationStrategy;
+
 import java.time.Clock;
 import java.util.List;
 import java.util.UUID;
@@ -28,9 +37,13 @@ public class BuildService {
     private final CompatibilityEngine engine;
     private final JsonCodec codec;
     private final Clock clock;
+    private final PriceBook prices;
+    private final RecommendationStrategy strategy;
 
     public BuildService(JsonBuildRepository builds, JsonCatalogRepository catalog, CompatibilityEngine engine,
-                        JsonCodec codec, Clock clock) {
+                        JsonCodec codec, Clock clock, PriceBook prices, RecommendationStrategy strategy) {
+        this.prices = prices;
+        this.strategy = strategy;
         this.builds = builds;
         this.catalog = catalog;
         this.engine = engine;
@@ -89,6 +102,57 @@ public class BuildService {
         });
     }
 
+    public PCBuild setManualPrice(String id, String componentId, java.math.BigDecimal priceUah, Long expectedRevision) {
+        ManualPrice price = new ManualPrice(priceUah, clock.instant());
+        return mutate(id, expectedRevision, b -> b.setManualPrice(componentId, price, clock.instant()));
+    }
+
+    public PCBuild clearManualPrice(String id, String componentId, Long expectedRevision) {
+        return mutate(id, expectedRevision, b -> {
+            if (!b.clearManualPrice(componentId, clock.instant())) {
+                throw new NotFoundException("Manual price", componentId);
+            }
+        });
+    }
+
+    public BudgetEvaluation budget(String id, java.math.BigDecimal budgetUah) {
+        return new BudgetEvaluator(prices).evaluate(get(id), budgetUah);
+    }
+
+    /** Checks an unsaved selection; every id must exist in the catalog. */
+    public CompatibilityReport checkSelection(List<Dtos.EntryRequest> entries) {
+        if (entries == null || entries.isEmpty()) {
+            throw new ValidationException("entries are required");
+        }
+        PCBuild scratch = PCBuild.create("selection", "selection", clock.instant());
+        for (Dtos.EntryRequest e : entries) {
+            if (e == null || e.componentId() == null) {
+                throw new ValidationException("componentId is required");
+            }
+            Component c = catalog.findById(e.componentId())
+                    .orElseThrow(() -> new ValidationException("Component " + e.componentId() + " is not in the catalog"));
+            scratch.add(c, e.quantity() == null ? 1 : e.quantity(), clock.instant());
+        }
+        return check(scratch);
+    }
+
+    public Dtos.RecommendationResponse recommend(Dtos.RecommendationRequestDto request) {
+        if (request == null) {
+            throw new ValidationException("request body is required");
+        }
+        RecommendationResult result = strategy.recommend(new RecommendationRequest(request.purpose(), request.budgetUah()), prices);
+        String savedId = null;
+        if (request.saveAsName() != null) {
+            synchronized (this) {
+                PCBuild saved = new PCBuild(newId(), request.saveAsName(), clock.instant(), clock.instant(), 0,
+                        result.entries(), null);
+                builds.save(saved);
+                savedId = saved.getId();
+            }
+        }
+        return new Dtos.RecommendationResponse(result, savedId);
+    }
+
     public byte[] export(String id) {
         return codec.writeBuild(get(id));
     }
@@ -96,7 +160,8 @@ public class BuildService {
     /** Imports a build document under a fresh id so an import never overwrites an existing build. */
     public synchronized PCBuild importBuild(byte[] json) {
         PCBuild imported = codec.readBuild(json).build();
-        PCBuild copy = new PCBuild(newId(), imported.getName(), imported.getCreatedAt(), clock.instant(), 0, imported.getEntries());
+        PCBuild copy = new PCBuild(newId(), imported.getName(), imported.getCreatedAt(), clock.instant(), 0, imported.getEntries(),
+                imported.getManualPrices());
         builds.save(copy);
         return copy;
     }

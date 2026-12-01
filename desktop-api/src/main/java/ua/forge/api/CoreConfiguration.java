@@ -6,6 +6,9 @@ import ua.forge.core.compatibility.CompatibilityEngine;
 import ua.forge.core.persistence.JsonBuildRepository;
 import ua.forge.core.persistence.JsonCatalogRepository;
 import ua.forge.core.persistence.JsonCodec;
+import ua.forge.core.price.PriceBook;
+import ua.forge.core.recommendation.CompatibleFirstStrategy;
+import ua.forge.core.recommendation.RecommendationStrategy;
 import ua.forge.core.search.SearchService;
 
 import java.io.IOException;
@@ -42,6 +45,17 @@ public class CoreConfiguration {
     @Bean
     CompatibilityEngine compatibilityEngine() {
         return CompatibilityEngine.withDefaultRules();
+    }
+
+    /** Market prices: none until the server snapshot (FR10/FR12c) exists; manual prices live in builds. */
+    @Bean
+    PriceBook priceBook() {
+        return PriceBook.EMPTY;
+    }
+
+    @Bean
+    RecommendationStrategy recommendationStrategy(JsonCatalogRepository catalog, CompatibilityEngine engine) {
+        return new CompatibleFirstStrategy(catalog, engine);
     }
 
     @Bean

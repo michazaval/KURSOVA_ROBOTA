@@ -1,5 +1,6 @@
-# FORGE local API — contract v1 (proposed)
-Status: proposal for agreement with Antigravity (#2) and review by Codex (#3). Generated OpenAPI: [openapi.json](openapi.json).
+# FORGE local API — contract v1
+Status: frozen for the 0–4h gate of issue #1 (PRD v1.1) once independently reviewed; changes after that are additive
+or go through a versioned change. Agreement with Antigravity (#2), review by Codex (#3). Generated OpenAPI: [openapi.json](openapi.json).
 Sample data for the frontend: [data/samples](../../data/samples) (demo fixtures, not real products).
 
 ## Process and lifecycle
@@ -33,6 +34,11 @@ Sample data for the frontend: [data/samples](../../data/samples) (demo fixtures,
 | POST | `/builds/{id}/items` | `{componentId, quantity?, expectedRevision?}`; single-slot categories are replaced |
 | PUT / DELETE | `/builds/{id}/items/{componentId}` | `{quantity, expectedRevision?}` (0 removes) / `?expectedRevision=` |
 | GET | `/builds/{id}/compatibility` | `CompatibilityReport` |
+| PUT / DELETE | `/builds/{id}/manual-prices/{componentId}` | `{priceUah, expectedRevision?}` user-entered unit price (UAH, ≤ 2 decimals), stored with the build and its `enteredAt` |
+| GET | `/builds/{id}/budget?budgetUah=` | `BudgetEvaluation` (FR09) |
+| POST | `/compatibility/check` | `{entries:[{componentId, quantity?}]}` → `CompatibilityReport` for an unsaved selection |
+| POST | `/recommendations` | `{purpose: GAMING\|WORKSTATION\|BALANCED, budgetUah?, saveAsName?}` → `{recommendation, savedBuildId}` |
+| GET / POST | `/network`, `/network/check` | remote connectivity status (FR12a); POST schedules an immediate re-check and returns at once |
 | GET / POST | `/builds/{id}/export`, `/builds/import` | build document; import always gets a new id |
 
 ## Data model (JSON, `schemaVersion: 1`)
@@ -60,11 +66,61 @@ Sample data for the frontend: [data/samples](../../data/samples) (demo fixtures,
   Known limitation: a candidate that only worsens a conflict a cumulative rule already reports (power, PSU connectors,
   slot counts) and fits on its own is not hidden; the build's own report keeps showing that conflict.
 
+## Prices and budget (PRD v1.1 "Offline budget flow")
+- Unit price precedence per component: **LIVE offer > MANUAL (user-entered) > STALE (cached snapshot) > unknown**.
+  Several offers: lowest IN_STOCK, else lowest UNKNOWN availability, else lowest OUT_OF_STOCK.
+- `BudgetEvaluation`: `budgetUah, status (FITS|OVER|UNKNOWN), knownTotalUah (null when nothing is priced), unpricedLineCount,
+  unpricedComponentIds, pricesAvailable, provenance{allLive, includesStale, oldestStaleObservedAt, includesManual,
+  earliestManualEnteredAt}, lines[{componentId, category, quantity, price{unitPriceUah, source, asOf, availability, merchant,
+  productUrl}|null, lineTotalUah|null}]`. FITS only if every line is priced and total ≤ budget; OVER if known prices alone
+  exceed it; else UNKNOWN. Unknown price is never zero. Show FITS/OVER plain only when `provenance.allLive`, otherwise
+  qualify it ("stale, oldest observedAt …" / "includes manual prices, entered …").
+- Market offers are not available yet (`PriceBook.EMPTY` until FR10/FR12c snapshots); manual prices work offline.
+  Money is JSON number with ≤ 2 decimals (`8999.50`), never a string.
+- `RecommendationResult`: `purpose, entries (proposal, unsaved unless saveAsName), candidates{category:[ids ranked]},
+  compatibility, budget|null, budgetVerified, unpricedCandidateIds, notes[uk]`. Deterministic: categories in assembly order
+  (CPU, board, memory, storage, case, GPU, cooler, PSU), only candidates that introduce no conflict, ranked by documented
+  catalog attributes per purpose, ties by id; PSU must give a PASS/UNKNOWN power result. Without any price
+  `budgetVerified=false`, `budget=null` and a note says the budget is not verified; budget never filters unpriced candidates.
+
+## Remote connectivity (PRD v1.1 "Connectivity validation", FR12a)
+- Server endpoint from configuration only: `forge.network.server-url` / env `FORGE_SERVER_URL`, default
+  `https://api.zalupagriz.dev` (Cloudflare Tunnel). `FORGE_NETWORK_ENABLED=false` disables polling.
+- The local API polls `GET <server>/api/v1/health?_=<cache-buster>` on a background thread: 3 s timeout, no redirects,
+  retry backoff 3 s → 60 s (doubling), 30 s while ONLINE; an unsupported `apiVersion` stops retries until restart.
+- ONLINE only for HTTP 200 + `application/json` + body `{"service":"forge-server","apiVersion":1,"status":"ok"|"degraded",
+  "serverTime":ISO-8601,"services":{"market":"ok"|"down","assistant":"ok"|"down"}}` with `status` consistent with services.
+  Everything else is OFFLINE (Cloudflare 52x/1xxx pages, challenges, 3xx, 429, timeouts, TLS errors, non-JSON, wrong service).
+- `NetworkStatus`: `mode (ONLINE|OFFLINE), reason (NOT_CHECKED, UNREACHABLE, TIMEOUT, TLS_ERROR, REDIRECT, HTTP_STATUS,
+  NOT_JSON, INVALID_BODY, WRONG_SERVICE, INCOMPATIBLE)|null, reasonGroup (UNREACHABLE|INVALID_RESPONSE|INCOMPATIBLE)|null,
+  degraded, services{market, assistant: OK|DOWN|UNKNOWN}, lastCheckedAt, nextCheckAt, retrying, serverUrl`.
+  Reading it never waits for the network. A `serverTime` more than 5 min off is logged as `clock_skew` only.
+- `ua.forge.core.network.ServerHealth` is the frozen server health DTO for the Java server (FR12b, hour 48–72).
+
+## Mapping for the UI proposal (PR #10 `desktop/docs/API_CONTRACT_PROPOSAL.md`)
+| UI proposal | Contract v1 |
+|---|---|
+| `slots: {CPU, …}` single id per category | `entries[{componentId, category, quantity}]` (quantities, multi-drive, multi-GPU); a single-slot category is replaced on add |
+| category `RAM` | `MEMORY` |
+| `schemaVersion: "1.0"` (string) | `schemaVersion: 1` (integer) in documents |
+| `POST /builds/validate` | `POST /compatibility/check` (unsaved) or `GET /builds/{id}/compatibility` |
+| `overallStatus`, `issues[]`, `affectedSlots` | `overall`, `results[]` (`ruleId`, `status`, `message`, `affectedIds`, `evidence`), `verifiedCompatible` |
+| `estimatedPowerW` | `estimatedPowerDrawW` (null if any draw unknown); power rule evidence gives the basis |
+| `NA` | `NOT_APPLICABLE` |
+| `offer` inside component, `freshness` | separate price model: `BudgetLine.price.source` LIVE/MANUAL/STALE, unpriced = null; no DEMO prices are ever served |
+| price filters `minPriceUah`/`sort=price_asc` | not in v1 (no market data yet); planned with FR10 snapshot |
+| `suggestedFilter` | `GET /catalog/components?category=…&compatibleWith=<buildId>` |
+| health `remoteStatus`, `services` | `GET /network` (`mode`, `services`); `/health` is the local API only |
+| `/recommendations/build` (`gaming`, `workstation`, `balanced`) | `POST /recommendations` with `GAMING`/`WORKSTATION`/`BALANCED` |
+| fixed port 18742, no token | `FORGE_API_PORT` (or 0 + `FORGE_API_READY port=`), header `X-Forge-Token` from main process |
+| assistant chat/apply | FR11, planned (hour 48–72); apply will require `expectedRevision` |
+| `model3d`, `tierUk`, `summaryUk` | UI-side presentation data, derived from category/specs; not part of the Java contract |
+
 ## Storage
 `<dataDir>/catalog.json` (+`.bak` last good copy; corrupted file quarantined as `.corrupt-<ts>` and restored from backup)
 and `<dataDir>/builds/<id>.json`. Writes are temp-file + fsync + atomic rename.
 
 ## Not in this slice
-Recommendations / budget (FR09, incl. issue #1 budget and no-result tests — next PR), alternatives embedded in
-rule results (provided via compatible-only search instead), guides, market offers, assistant tools, server module, packaging. Price fields are intentionally absent
+Market offers/snapshots (FR10, FR12c), server module and health endpoint (FR12b), assistant tools (FR11), guides and
+Windows packaging. Price fields are intentionally absent
 from Component: offers are a separate model (ARCHITECTURE.md).

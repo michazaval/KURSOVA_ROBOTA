@@ -39,6 +39,7 @@ class DesktopApiIntegrationTest {
     static void props(DynamicPropertyRegistry registry) {
         registry.add("forge.data-dir", () -> dataDir.resolve("run-" + System.nanoTime()).toString());
         registry.add("forge.api-token", () -> TOKEN);
+        registry.add("forge.network.enabled", () -> "false");
     }
 
     @Value("${local.server.port}")
@@ -290,6 +291,78 @@ class DesktopApiIntegrationTest {
         assertEquals("PASS", report.get("overall").asString());
         assertTrue(report.get("verifiedCompatible").asBoolean(), report.toString());
         assertEquals(8, report.get("unverifiedComponentIds").size());
+    }
+
+    @Test
+    void networkStatusIsOfflineNotCheckedWhenPollingIsDisabled() throws Exception {
+        Res net = call("GET", "/api/v1/network", null);
+        assertEquals(200, net.status());
+        assertEquals("OFFLINE", net.body().get("mode").asString());
+        assertEquals("NOT_CHECKED", net.body().get("reason").asString());
+        assertEquals("https://api.zalupagriz.dev", net.body().get("serverUrl").asString());
+        assertEquals("forge-desktop-api", call("GET", "/api/v1/health", null).body().get("service").asString());
+    }
+
+    @Test
+    void manualPricesDriveBudgetAndSurviveExport() throws Exception { // FR09 cases (a), (d), (e) over HTTP
+        String id = call("POST", "/api/v1/builds", "{\"name\":\"Budget\"}").body().get("build").get("id").asString();
+        call("POST", "/api/v1/builds/" + id + "/items", "{\"componentId\":\"demo-cpu-am5-6c\"}");
+        call("POST", "/api/v1/builds/" + id + "/items", "{\"componentId\":\"demo-ram-ddr5-2x16\",\"quantity\":2}");
+
+        JsonNode none = call("GET", "/api/v1/builds/" + id + "/budget?budgetUah=30000", null).body();
+        assertEquals("UNKNOWN", none.get("status").asString());
+        assertTrue(none.get("knownTotalUah").isNull(), none.toString());
+        assertEquals(2, none.get("unpricedLineCount").asInt());
+
+        assertEquals(200, call("PUT", "/api/v1/builds/" + id + "/manual-prices/demo-cpu-am5-6c", "{\"priceUah\":8999.5}").status());
+        Res ram = call("PUT", "/api/v1/builds/" + id + "/manual-prices/demo-ram-ddr5-2x16", "{\"priceUah\":4000}");
+        assertEquals(200, ram.status(), ram.raw());
+        Res fitsRes = call("GET", "/api/v1/builds/" + id + "/budget?budgetUah=17000", null);
+        assertTrue(fitsRes.raw().contains("\"knownTotalUah\":16999.50"), "exact decimal on the wire: " + fitsRes.raw());
+        JsonNode fits = fitsRes.body();
+        assertEquals("FITS", fits.get("status").asString(), fits.toString());
+        assertEquals(0, new java.math.BigDecimal("16999.50").compareTo(fits.get("knownTotalUah").decimalValue()));
+        assertTrue(fits.get("provenance").get("includesManual").asBoolean());
+        assertEquals("MANUAL", fits.get("lines").get(0).get("price").get("source").asString());
+        assertEquals("OVER", call("GET", "/api/v1/builds/" + id + "/budget?budgetUah=16999.49", null).body().get("status").asString());
+
+        Res exported = call("GET", "/api/v1/builds/" + id + "/export", null);
+        JsonNode imported = call("POST", "/api/v1/builds/import", exported.raw()).body().get("build");
+        assertEquals(0, new java.math.BigDecimal("8999.50").compareTo(
+                imported.get("manualPrices").get("demo-cpu-am5-6c").get("priceUah").decimalValue()));
+
+        assertEquals(400, call("PUT", "/api/v1/builds/" + id + "/manual-prices/demo-gpu-mid", "{\"priceUah\":1}").status());
+        assertEquals(400, call("PUT", "/api/v1/builds/" + id + "/manual-prices/demo-cpu-am5-6c", "{\"priceUah\":-1}").status());
+        assertEquals(400, call("PUT", "/api/v1/builds/" + id + "/manual-prices/demo-cpu-am5-6c", "{\"priceUah\":\"9000\"}").status());
+        assertEquals(400, call("GET", "/api/v1/builds/" + id + "/budget?budgetUah=0", null).status());
+        assertEquals(200, call("DELETE", "/api/v1/builds/" + id + "/manual-prices/demo-cpu-am5-6c", null).status());
+        assertEquals(404, call("DELETE", "/api/v1/builds/" + id + "/manual-prices/demo-cpu-am5-6c", null).status());
+    }
+
+    @Test
+    void offlineRecommendationIsCompatibleAndLabeledNotVerified() throws Exception { // journey 1, case (a)
+        Res r = call("POST", "/api/v1/recommendations", "{\"purpose\":\"GAMING\",\"budgetUah\":35000,\"saveAsName\":\"Порада\"}");
+        assertEquals(200, r.status(), r.raw());
+        JsonNode rec = r.body().get("recommendation");
+        assertFalse(rec.get("budgetVerified").asBoolean());
+        assertTrue(rec.get("budget").isNull());
+        assertTrue(rec.get("compatibility").get("complete").asBoolean(), rec.toString());
+        assertNotEquals("CONFLICT", rec.get("compatibility").get("overall").asString());
+        String saved = r.body().get("savedBuildId").asString();
+        assertEquals(rec.get("entries").size(), call("GET", "/api/v1/builds/" + saved, null).body().get("build").get("entries").size());
+        assertEquals(400, call("POST", "/api/v1/recommendations", "{\"purpose\":\"MINING\"}").status());
+        assertEquals(400, call("POST", "/api/v1/recommendations", "{}").status());
+    }
+
+    @Test
+    void unsavedSelectionCanBeChecked() throws Exception {
+        Res conflict = call("POST", "/api/v1/compatibility/check",
+                "{\"entries\":[{\"componentId\":\"demo-cpu-am5-6c\"},{\"componentId\":\"demo-mb-lga1700-matx\"}]}");
+        assertEquals(200, conflict.status(), conflict.raw());
+        assertEquals("CONFLICT", conflict.body().get("overall").asString());
+        assertEquals(115, conflict.body().get("estimatedPowerDrawW").asInt(), "65 W CPU + 50 W board estimate");
+        assertEquals(400, call("POST", "/api/v1/compatibility/check", "{\"entries\":[{\"componentId\":\"nope\"}]}").status());
+        assertEquals(400, call("POST", "/api/v1/compatibility/check", "{\"entries\":[]}").status());
     }
 
     @Test
