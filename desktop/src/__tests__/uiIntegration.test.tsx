@@ -5,9 +5,9 @@ import App from '../App';
 
 // Stub lazy 3D WebGL canvas in jsdom so real <App /> layout transitions run deterministically
 vi.mock('../scene/ForgeViewport3D', () => ({
-  default: () => React.createElement('div', { 'data-testid': 'mock-viewport-3d' }, 'ULTRA 3D MOCK'),
+  default: () => React.createElement('div', { 'data-testid': 'mock-viewport-3d' }, '3D STAGE MOCK'),
   ForgeViewport3D: () =>
-    React.createElement('div', { 'data-testid': 'mock-viewport-3d' }, 'ULTRA 3D MOCK'),
+    React.createElement('div', { 'data-testid': 'mock-viewport-3d' }, '3D STAGE MOCK'),
 }));
 
 afterEach(() => {
@@ -21,7 +21,26 @@ function renderApp() {
   return render(<App />);
 }
 
-describe('FORGE Full App UI & Shared State Integration (FR04, FR06, FR08, FR11, NFR05)', () => {
+describe('FORGE Obsidian UI, Shared State, FR07, FR09 & FR11 Integration', () => {
+  it('enforces locked 01 Obsidian (no concept switcher, no ULTRA 3D stage badge) and places FR07 approximate-geometry note in inspector', () => {
+    window.localStorage.setItem('forge.reducedMotion.v1', 'true');
+    renderApp();
+
+    // Concepts 02/03 & concept switcher must NOT exist anywhere in the UI
+    expect(screen.queryByRole('group', { name: 'Візуальний концепт M1' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /02\s*Titanium/i })).toBeNull();
+    expect(screen.queryByRole('button', { name: /03\s*Kinetic/i })).toBeNull();
+    expect(screen.queryByText(/Atelier/i)).toBeNull();
+    expect(screen.queryByText(/Реєстр · CAD/i)).toBeNull();
+
+    // No tech-spec ULTRA 3D / 4x MSAA badge anywhere on stage or header
+    expect(screen.queryByText(/ULTRA 3D/i)).toBeNull();
+    expect(screen.queryByText(/4× MSAA/i)).toBeNull();
+
+    // Quiet approximate-geometry disclosure lives inside the inspector footer
+    expect(screen.getByText(/3D-геометрія орієнтовна/i)).toBeInTheDocument();
+  });
+
   it('recovers cleanly from corrupted localStorage build JSON and dismisses IntroCurtain on Space', () => {
     window.localStorage.setItem('forge.build.v1', '{corrupted-json');
     renderApp();
@@ -34,31 +53,45 @@ describe('FORGE Full App UI & Shared State Integration (FR04, FR06, FR08, FR11, 
     expect(screen.getByDisplayValue('FORGE Studio Reference AM5')).toBeInTheDocument();
   });
 
-  it('switches real Studio <-> Workspace via Alt+2 / Alt+1 while preserving build edits, spaces while typing, and clearing', () => {
+  it('switches Studio <-> Workspace via Alt+2 / Alt+1 while preserving build edits, spaces while typing, and clearing', () => {
     window.localStorage.setItem('forge.reducedMotion.v1', 'true');
     renderApp();
 
-    // Starts in Studio (B)
     const studioInput = screen.getByLabelText('Назва збірки');
-    // Clearing field completely must be allowed during editing
     fireEvent.change(studioInput, { target: { value: '' } });
     expect(studioInput).toHaveValue('');
-    // Trailing space while typing sequentially must NOT be eaten
     fireEvent.change(studioInput, { target: { value: 'FORGE ' } });
     expect(studioInput).toHaveValue('FORGE ');
-    fireEvent.change(studioInput, { target: { value: 'FORGE Ultra Build' } });
+    fireEvent.change(studioInput, { target: { value: 'FORGE Obsidian Build' } });
     fireEvent.blur(studioInput);
 
-    // Switch to Workspace C via Alt+2
+    // Switch to Workspace via Alt+2
     fireEvent.keyDown(window, { key: '2', altKey: true });
     const workspaceInput = screen.getByLabelText('Назва поточної збірки');
-    expect(workspaceInput).toHaveValue('FORGE Ultra Build');
+    expect(workspaceInput).toHaveValue('FORGE Obsidian Build');
 
     // Clear GPU slot in Workspace and verify Studio preserves cleared state on Alt+1
     fireEvent.click(screen.getByRole('button', { name: 'Очистити слот Відеокарта' }));
     fireEvent.keyDown(window, { key: '1', altKey: true });
-    expect(screen.getByLabelText('Назва збірки')).toHaveValue('FORGE Ultra Build');
+    expect(screen.getByLabelText('Назва збірки')).toHaveValue('FORGE Obsidian Build');
     expect(screen.getByText('Не обрано')).toBeInTheDocument();
+  });
+
+  it('supports FR09 offline budget input + manual price override without treating DEMO_FIXTURE as real market price', () => {
+    window.localStorage.setItem('forge.reducedMotion.v1', 'true');
+    renderApp();
+
+    fireEvent.keyDown(window, { key: '2', altKey: true });
+    const budgetInput = screen.getByLabelText(/Бюджет/i);
+    fireEvent.change(budgetInput, { target: { value: '50000' } });
+
+    // All 8 slots are DEMO_FIXTURE with no real cached/manual prices -> UNKNOWN
+    expect(screen.getByText(/UNKNOWN: 8 поз\. без ціни/i)).toBeInTheDocument();
+
+    // Entering a manual GPU price above 50000 -> OVER immediately even with 7 unpriced lines (case c)
+    const manualInput = screen.getByLabelText('Ручна ціна для Відеокарта');
+    fireEvent.change(manualInput, { target: { value: '60000' } });
+    expect(screen.getByText(/OVER \(включає ручні ціни/i)).toBeInTheDocument();
   });
 
   it('shows exact UNKNOWN badge (never PASS) for Ryzen 9 9900X in Workspace table', () => {
@@ -86,11 +119,9 @@ describe('FORGE Full App UI & Shared State Integration (FR04, FR06, FR08, FR11, 
     fireEvent.click(screen.getByRole('button', { name: 'Відкрити FORGE Copilot' }));
     fireEvent.click(screen.getByRole('button', { name: /Перевірити UX підтвердження/i }));
 
-    // Decline proposal -> build MUST remain on GIGABYTE Z790
     fireEvent.click(screen.getByRole('button', { name: 'Скасувати' }));
     expect(z790Row.textContent).toContain('Обрано');
 
-    // Confirm proposal -> resolves conflict to AM5 board
     fireEvent.click(screen.getByRole('button', { name: /Перевірити UX підтвердження/i }));
     fireEvent.click(screen.getByRole('button', { name: 'Підтвердити' }));
     expect(z790Row.textContent).not.toContain('Обрано');

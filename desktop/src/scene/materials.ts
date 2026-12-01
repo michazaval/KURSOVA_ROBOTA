@@ -1,5 +1,4 @@
 import * as THREE from 'three';
-import type { VisualConcept } from '../types/ui';
 
 export interface ForgeMaterialPalette {
   caseChassis: THREE.MeshStandardMaterial;
@@ -28,36 +27,13 @@ export interface ForgeMaterialPalette {
   dispose: () => void;
 }
 
-const CONCEPT_STAGE_COLORS: Record<
-  VisualConcept,
-  { bg: number; cycloramaPeak: string; accent: number; rimColor: number; interiorTint: number }
-> = {
-  obsidian: {
-    bg: 0x07070a,
-    cycloramaPeak: '#161b28',
-    accent: 0x7699ff,
-    rimColor: 0x8aabff,
-    interiorTint: 0xdbe7ff,
-  },
-  titanium: {
-    bg: 0x0a0c0f,
-    cycloramaPeak: '#1f1c16',
-    accent: 0xd4a853,
-    rimColor: 0xf0ca7a,
-    interiorTint: 0xfff3dc,
-  },
-  kinetic: {
-    bg: 0x05080d,
-    cycloramaPeak: '#0e1d2b',
-    accent: 0x38bdf8,
-    rimColor: 0x5cd2ff,
-    interiorTint: 0xd9f3ff,
-  },
-};
-
-export function getConceptStageColors(concept: VisualConcept) {
-  return CONCEPT_STAGE_COLORS[concept];
-}
+export const OBSIDIAN_STAGE = {
+  bg: 0x07070a,
+  cycloramaPeak: '#161b28',
+  accent: 0x7699ff,
+  rimColor: 0x8aabff,
+  interiorTint: 0xdbe7ff,
+} as const;
 
 function createBrushedMetalTexture(): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
@@ -73,7 +49,6 @@ function createBrushedMetalTexture(): THREE.CanvasTexture {
       ctx.fillStyle = `rgb(${v},${v},${v})`;
       ctx.fillRect(0, y, 512, 1);
     }
-    // Fine micro-scratches for realistic anodized roughness variation
     ctx.fillStyle = 'rgba(255,255,255,0.06)';
     for (let i = 0; i < 160; i += 1) {
       const y = (i * 29) % 512;
@@ -97,7 +72,6 @@ function createPcbTexture(): THREE.CanvasTexture {
     ctx.fillStyle = '#0d1016';
     ctx.fillRect(0, 0, 1024, 1024);
 
-    // Subtle diagonal precision bus traces (real high-end ATX PCB look)
     ctx.strokeStyle = 'rgba(148, 168, 200, 0.11)';
     ctx.lineWidth = 1.5;
     for (let i = 24; i < 1000; i += 18) {
@@ -109,7 +83,6 @@ function createPcbTexture(): THREE.CanvasTexture {
       ctx.stroke();
     }
 
-    // Horizontal bus traces around PCIe/M.2 lanes
     ctx.strokeStyle = 'rgba(180, 195, 220, 0.08)';
     for (let y = 520; y < 840; y += 12) {
       ctx.beginPath();
@@ -120,7 +93,6 @@ function createPcbTexture(): THREE.CanvasTexture {
       ctx.stroke();
     }
 
-    // Precision silkscreen border & mounting standoffs
     ctx.strokeStyle = 'rgba(244, 244, 245, 0.16)';
     ctx.lineWidth = 2;
     ctx.strokeRect(24, 24, 976, 976);
@@ -148,13 +120,9 @@ function createPcbTexture(): THREE.CanvasTexture {
       ctx.fill();
     }
 
-    // Micro silkscreen markings
     ctx.fillStyle = 'rgba(244, 244, 245, 0.28)';
     ctx.font = '600 22px monospace';
-    ctx.fillText('FORGE // ATX-ULTRA-PCB', 56, 932);
-    ctx.font = '500 15px monospace';
-    ctx.fillStyle = 'rgba(244, 244, 245, 0.18)';
-    ctx.fillText('PCIe 5.0 x16 · DDR5 EXPO · 18+2+1 VRM', 56, 958);
+    ctx.fillText('FORGE // ATX-REF-PCB', 56, 932);
   }
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -162,7 +130,7 @@ function createPcbTexture(): THREE.CanvasTexture {
   return tex;
 }
 
-function createGpuBackplateTexture(concept: VisualConcept): THREE.CanvasTexture {
+function createGpuBackplateTexture(): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
   canvas.width = 1024;
   canvas.height = 512;
@@ -171,17 +139,13 @@ function createGpuBackplateTexture(concept: VisualConcept): THREE.CanvasTexture 
     ctx.fillStyle = '#242933';
     ctx.fillRect(0, 0, 1024, 512);
 
-    // Fine horizontal brushed grain
     for (let y = 0; y < 512; y += 2) {
       const alpha = 0.03 + ((y * 19) % 11) * 0.004;
       ctx.fillStyle = `rgba(255,255,255,${alpha})`;
       ctx.fillRect(0, y, 1024, 1);
     }
 
-    // Diagonal machined architectural groove
-    const accentHex =
-      concept === 'titanium' ? '#d4a853' : concept === 'kinetic' ? '#38bdf8' : '#7699ff';
-    ctx.strokeStyle = accentHex;
+    ctx.strokeStyle = '#7699ff';
     ctx.globalAlpha = 0.55;
     ctx.lineWidth = 4;
     ctx.beginPath();
@@ -190,7 +154,6 @@ function createGpuBackplateTexture(concept: VisualConcept): THREE.CanvasTexture 
     ctx.stroke();
     ctx.globalAlpha = 1;
 
-    // Laser-etched industrial typography
     ctx.fillStyle = 'rgba(244, 244, 245, 0.42)';
     ctx.font = '700 32px sans-serif';
     ctx.fillText('FORGE // STUDIO RTX', 48, 92);
@@ -198,13 +161,11 @@ function createGpuBackplateTexture(concept: VisualConcept): THREE.CanvasTexture 
     ctx.font = '500 16px monospace';
     ctx.fillText('CNC ANODIZED THERMAL BACKPLATE', 48, 122);
 
-    // Precision pass-through louver fins on right side
     ctx.fillStyle = '#0d0f14';
     for (let x = 620; x < 950; x += 22) {
       ctx.fillRect(x, 76, 11, 360);
     }
 
-    // Corner Torx fasteners
     ctx.fillStyle = '#9aa3b2';
     for (const [x, y] of [
       [34, 34],
@@ -225,7 +186,7 @@ function createGpuBackplateTexture(concept: VisualConcept): THREE.CanvasTexture 
   return tex;
 }
 
-function createPumpDisplayTexture(concept: VisualConcept): THREE.CanvasTexture {
+function createPumpDisplayTexture(): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
   canvas.width = 512;
   canvas.height = 512;
@@ -234,24 +195,18 @@ function createPumpDisplayTexture(concept: VisualConcept): THREE.CanvasTexture {
     ctx.fillStyle = '#07090d';
     ctx.fillRect(0, 0, 512, 512);
 
-    const accent =
-      concept === 'titanium' ? '#d4a853' : concept === 'kinetic' ? '#38bdf8' : '#7699ff';
-
-    // Outer calibrated telemetry ring
     ctx.strokeStyle = 'rgba(255,255,255,0.14)';
     ctx.lineWidth = 6;
     ctx.beginPath();
     ctx.arc(256, 256, 206, 0, Math.PI * 2);
     ctx.stroke();
 
-    // Active gauge arc
-    ctx.strokeStyle = accent;
+    ctx.strokeStyle = '#7699ff';
     ctx.lineWidth = 10;
     ctx.beginPath();
     ctx.arc(256, 256, 206, -Math.PI * 0.75, Math.PI * 0.42);
     ctx.stroke();
 
-    // Tick marks
     ctx.strokeStyle = 'rgba(255,255,255,0.28)';
     ctx.lineWidth = 3;
     for (let i = 0; i < 36; i += 1) {
@@ -264,17 +219,13 @@ function createPumpDisplayTexture(concept: VisualConcept): THREE.CanvasTexture {
       ctx.stroke();
     }
 
-    // Crisp monochrome studio display readout (illustrative thermal label)
     ctx.fillStyle = '#f4f4f5';
     ctx.textAlign = 'center';
     ctx.font = '600 84px monospace';
     ctx.fillText('38°', 256, 272);
-    ctx.fillStyle = accent;
+    ctx.fillStyle = '#7699ff';
     ctx.font = '600 24px monospace';
     ctx.fillText('FORGE AIO', 256, 326);
-    ctx.fillStyle = 'rgba(244,244,245,0.45)';
-    ctx.font = '500 18px monospace';
-    ctx.fillText('ULTRA 360', 256, 178);
   }
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -282,16 +233,14 @@ function createPumpDisplayTexture(concept: VisualConcept): THREE.CanvasTexture {
   return tex;
 }
 
-export function createBackdropTexture(concept: VisualConcept): THREE.CanvasTexture {
-  const stage = CONCEPT_STAGE_COLORS[concept];
+export function createBackdropTexture(): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
   canvas.width = 1024;
   canvas.height = 1024;
   const ctx = canvas.getContext('2d');
   if (ctx) {
-    // Rich studio cyclorama radial glow behind the PC silhouette so dark aluminum pops dramatically
     const grad = ctx.createRadialGradient(512, 460, 40, 512, 500, 620);
-    grad.addColorStop(0, stage.cycloramaPeak);
+    grad.addColorStop(0, OBSIDIAN_STAGE.cycloramaPeak);
     grad.addColorStop(0.5, '#0b0d13');
     grad.addColorStop(1, '#050608');
     ctx.fillStyle = grad;
@@ -302,7 +251,7 @@ export function createBackdropTexture(concept: VisualConcept): THREE.CanvasTextu
   return tex;
 }
 
-export function createFloorTexture(concept: VisualConcept): THREE.CanvasTexture {
+export function createFloorTexture(): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
   canvas.width = 1024;
   canvas.height = 1024;
@@ -310,59 +259,27 @@ export function createFloorTexture(concept: VisualConcept): THREE.CanvasTexture 
   if (ctx) {
     ctx.clearRect(0, 0, 1024, 1024);
 
-    // Rich grounded contact shadow directly under the chassis
     const grad = ctx.createRadialGradient(512, 512, 55, 512, 512, 490);
-    grad.addColorStop(0, 'rgba(0, 0, 0, 0.82)');
-    grad.addColorStop(0.38, 'rgba(0, 0, 0, 0.42)');
+    grad.addColorStop(0, 'rgba(0, 0, 0, 0.84)');
+    grad.addColorStop(0.38, 'rgba(0, 0, 0, 0.44)');
     grad.addColorStop(0.75, 'rgba(0, 0, 0, 0.12)');
     grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, 1024, 1024);
 
-    // Subtle specular plinth highlight + calibrated precision rings
-    const lineColor =
-      concept === 'titanium'
-        ? 'rgba(212, 168, 83, 0.12)'
-        : concept === 'kinetic'
-          ? 'rgba(56, 189, 248, 0.16)'
-          : 'rgba(244, 244, 245, 0.07)';
-
-    ctx.strokeStyle = lineColor;
-    ctx.lineWidth = 1;
-
-    if (concept === 'kinetic' || concept === 'titanium') {
-      const step = 32;
-      for (let i = 0; i <= 1024; i += step) {
-        ctx.beginPath();
-        ctx.moveTo(i, 0);
-        ctx.lineTo(i, 1024);
-        ctx.stroke();
-        ctx.beginPath();
-        ctx.moveTo(0, i);
-        ctx.lineTo(1024, i);
-        ctx.stroke();
-      }
-    }
-
-    const ringColor =
-      concept === 'titanium'
-        ? 'rgba(212, 168, 83, 0.28)'
-        : concept === 'kinetic'
-          ? 'rgba(56, 189, 248, 0.30)'
-          : 'rgba(118, 153, 255, 0.22)';
-    ctx.strokeStyle = ringColor;
-    ctx.lineWidth = 1.6;
+    // Subtle Obsidian studio turntable calibration rings
+    ctx.strokeStyle = 'rgba(118, 153, 255, 0.18)';
+    ctx.lineWidth = 1.4;
     ctx.beginPath();
     ctx.arc(512, 512, 248, 0, Math.PI * 2);
     ctx.stroke();
 
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.09)';
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.08)';
     ctx.lineWidth = 1;
     ctx.beginPath();
     ctx.arc(512, 512, 340, 0, Math.PI * 2);
     ctx.stroke();
 
-    // Soft radial vignette mask
     ctx.globalCompositeOperation = 'destination-in';
     const mask = ctx.createRadialGradient(512, 512, 140, 512, 512, 505);
     mask.addColorStop(0, 'rgba(255,255,255,1)');
@@ -382,22 +299,12 @@ export interface StudioEnvironmentHandle {
   dispose: () => void;
 }
 
-/**
- * Procedural Multi-Softbox Cinema Studio HDRI Environment (PMREM).
- * Casts crisp architectural studio reflections across anodized aluminum,
- * nickel IHS, copper heatpipes, and physical tempered glass.
- */
-export function createStudioEnvironment(
-  renderer: THREE.WebGLRenderer,
-  concept: VisualConcept,
-): StudioEnvironmentHandle {
+export function createStudioEnvironment(renderer: THREE.WebGLRenderer): StudioEnvironmentHandle {
   const pmrem = new THREE.PMREMGenerator(renderer);
   pmrem.compileEquirectangularShader();
 
   const envScene = new THREE.Scene();
   envScene.background = new THREE.Color(0x0d1018);
-
-  const stage = CONCEPT_STAGE_COLORS[concept];
 
   const makeSoftbox = (
     w: number,
@@ -417,18 +324,12 @@ export function createStudioEnvironment(
     envScene.add(mesh);
   };
 
-  // Large overhead diffused studio ceiling bank
-  makeSoftbox(10, 4.2, 0xffffff, 4.2, [0, 6.2, 1.8]);
-  // Crisp front-left specular strip (creates signature Apple anodized edge gleam)
-  makeSoftbox(2.2, 6.5, 0xeef4ff, 3.6, [-5.2, 2.2, 4.8]);
-  // Broad warm-neutral fill panel
-  makeSoftbox(6.0, 4.0, 0xdbe4f0, 1.9, [4.8, 1.5, 5.2]);
-  // Concept-colored precision rim bank
-  makeSoftbox(2.4, 6.8, stage.rimColor, 4.0, [5.8, 2.0, -2.2]);
-  // Back-left hairline rim strip for tempered glass & backplate outline
-  makeSoftbox(2.8, 5.6, 0xffffff, 3.4, [-4.8, 2.8, -5.0]);
-  // Floor soft bounce so underside GPU fans and shroud stay legible
-  makeSoftbox(9, 9, 0x3b4456, 1.1, [0, -5, 0], [0, 0, 0]);
+  makeSoftbox(10, 4.2, 0xf8fbff, 2.0, [0, 6.4, -0.4]);
+  makeSoftbox(2.2, 6.5, 0xeef4ff, 1.9, [-5.6, 2.4, 3.6]);
+  makeSoftbox(5.0, 3.4, 0xdbe4f0, 0.75, [5.8, 2.8, 3.2]);
+  makeSoftbox(2.4, 6.8, OBSIDIAN_STAGE.rimColor, 2.8, [5.8, 2.0, -2.6]);
+  makeSoftbox(2.8, 5.6, 0xeaf0ff, 2.0, [-4.8, 2.8, -5.0]);
+  makeSoftbox(9, 9, 0x2a3140, 0.7, [0, -5, 0], [0, 0, 0]);
 
   const envRT = pmrem.fromScene(envScene, 0.03);
   pmrem.dispose();
@@ -449,61 +350,56 @@ export function createStudioEnvironment(
   };
 }
 
-export function createForgeMaterialPalette(
-  concept: VisualConcept,
-  accentLighting: boolean,
-): ForgeMaterialPalette {
-  const stage = CONCEPT_STAGE_COLORS[concept];
+export function createForgeMaterialPalette(accentLighting: boolean): ForgeMaterialPalette {
   const brushedTex = createBrushedMetalTexture();
   const pcbTex = createPcbTexture();
-  const gpuBackTex = createGpuBackplateTexture(concept);
-  const pumpTex = createPumpDisplayTexture(concept);
-
+  const gpuBackTex = createGpuBackplateTexture();
+  const pumpTex = createPumpDisplayTexture();
   const textures = [brushedTex, pcbTex, gpuBackTex, pumpTex];
 
   const caseChassis = new THREE.MeshStandardMaterial({
-    color: concept === 'titanium' ? 0x262a32 : 0x1e2128,
-    metalness: 0.84,
-    roughness: 0.3,
+    color: 0x161920,
+    metalness: 0.72,
+    roughness: 0.38,
     roughnessMap: brushedTex,
-    envMapIntensity: 1.55,
-  });
-
-  const caseTrim = new THREE.MeshStandardMaterial({
-    color: concept === 'titanium' ? 0x525763 : 0x3e434f,
-    metalness: 0.92,
-    roughness: 0.2,
-    roughnessMap: brushedTex,
-    envMapIntensity: 1.85,
-  });
-
-  const caseChrome = new THREE.MeshStandardMaterial({
-    color: 0xdbe2ec,
-    metalness: 0.98,
-    roughness: 0.12,
-    envMapIntensity: 2.0,
-  });
-
-  const caseWoodSlat = new THREE.MeshStandardMaterial({
-    color: concept === 'titanium' ? 0x735238 : 0x573b29,
-    metalness: 0.1,
-    roughness: 0.54,
     envMapIntensity: 0.95,
   });
 
+  const caseTrim = new THREE.MeshStandardMaterial({
+    color: 0x323744,
+    metalness: 0.88,
+    roughness: 0.24,
+    roughnessMap: brushedTex,
+    envMapIntensity: 1.35,
+  });
+
+  const caseChrome = new THREE.MeshStandardMaterial({
+    color: 0xd0d8e4,
+    metalness: 0.96,
+    roughness: 0.16,
+    envMapIntensity: 1.45,
+  });
+
+  const caseWoodSlat = new THREE.MeshStandardMaterial({
+    color: 0x573b29,
+    metalness: 0.08,
+    roughness: 0.56,
+    envMapIntensity: 0.75,
+  });
+
   const caseGlass = new THREE.MeshPhysicalMaterial({
-    color: 0xdce9ff,
-    metalness: 0.04,
-    roughness: 0.04,
-    transmission: 0.85,
+    color: 0xcbdcf7,
+    metalness: 0.02,
+    roughness: 0.08,
+    transmission: 0.88,
     transparent: true,
-    opacity: 0.24,
-    ior: 1.5,
-    thickness: 0.008,
-    reflectivity: 0.8,
-    clearcoat: 0.9,
-    clearcoatRoughness: 0.05,
-    envMapIntensity: 1.25,
+    opacity: 0.17,
+    ior: 1.48,
+    thickness: 0.006,
+    reflectivity: 0.32,
+    clearcoat: 0.28,
+    clearcoatRoughness: 0.12,
+    envMapIntensity: 0.42,
     depthWrite: false,
   });
 
@@ -567,11 +463,11 @@ export function createForgeMaterialPalette(
 
   const gpuBackplate = new THREE.MeshStandardMaterial({
     map: gpuBackTex,
-    color: 0xffffff,
-    metalness: 0.88,
-    roughness: 0.24,
+    color: 0xd4dae4,
+    metalness: 0.74,
+    roughness: 0.34,
     roughnessMap: brushedTex,
-    envMapIntensity: 1.65,
+    envMapIntensity: 0.95,
   });
 
   const gpuFinStack = new THREE.MeshStandardMaterial({
@@ -612,10 +508,9 @@ export function createForgeMaterialPalette(
     roughness: 0.12,
   });
 
-  // Restrained emissive intensity triggers subtle physical UnrealBloomPass halo without white clipping
   const accentEmissive = new THREE.MeshStandardMaterial({
-    color: stage.accent,
-    emissive: new THREE.Color(stage.accent),
+    color: OBSIDIAN_STAGE.accent,
+    emissive: new THREE.Color(OBSIDIAN_STAGE.accent),
     emissiveIntensity: accentLighting ? 1.45 : 0.12,
     metalness: 0.2,
     roughness: 0.22,

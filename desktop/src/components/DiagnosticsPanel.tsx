@@ -29,7 +29,7 @@ export const SEVERITY_STYLE: Record<
     colorVar: 'var(--status-unknown)',
     bgClass: 'bg-slate-400/12 border-slate-400/35',
   },
-  NA: {
+  NOT_APPLICABLE: {
     label: 'N/A',
     colorVar: 'var(--status-na)',
     bgClass: 'bg-zinc-500/10 border-zinc-500/20',
@@ -51,7 +51,7 @@ const SeverityIcon: React.FC<{ severity: RuleSeverity }> = ({ severity }) => {
 };
 
 export const DiagnosticsPanel: React.FC<{ compact?: boolean }> = ({ compact = false }) => {
-  const { validation, focusSlotIn3D, setLayout, concept } = useForge();
+  const { validation, focusSlotIn3D, setLayout } = useForge();
   const overall = SEVERITY_STYLE[validation.overallStatus];
 
   const handleInspect = (issue: DiagnosticIssueDto) => {
@@ -63,10 +63,10 @@ export const DiagnosticsPanel: React.FC<{ compact?: boolean }> = ({ compact = fa
   };
 
   return (
-    <section aria-label="Діагностика сумісності" className="flex flex-col gap-2.5">
-      <div className="flex items-center justify-between">
+    <section aria-label="Діагностика сумісності" className="flex flex-col gap-3">
+      <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <span className="font-mono text-[10px] tracking-[0.14em] uppercase text-[var(--text-muted)]">
+          <span className="text-[10px] font-medium tracking-[0.12em] uppercase text-[var(--text-muted)]">
             Діагностика
           </span>
           <span
@@ -82,7 +82,7 @@ export const DiagnosticsPanel: React.FC<{ compact?: boolean }> = ({ compact = fa
       </div>
 
       {validation.authority === 'DEMO_FIXTURE_PREVIEW' && (
-        <div className="rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 py-1.5 text-[11px] leading-relaxed text-[var(--text-muted)]">
+        <div className="rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2 text-[11px] leading-relaxed text-[var(--text-muted)]">
           <span className="font-mono text-[10px] font-semibold text-[var(--accent)]">
             DEMO FIXTURE ·{' '}
           </span>
@@ -90,43 +90,55 @@ export const DiagnosticsPanel: React.FC<{ compact?: boolean }> = ({ compact = fa
         </div>
       )}
 
-      <div className="flex flex-col gap-1.5">
+      {/* Claude PR #6 CompatibilityReport rule: distinguish verifiedCompatible vs incomplete/unverified */}
+      {!validation.complete && (
+        <div className="rounded-[var(--radius-control)] border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-[11px] leading-relaxed text-[var(--status-warning)]">
+          Збірка неповна (бракує:{' '}
+          {validation.missingCategories.map((c) => CATEGORY_META[c].shortUk).join(', ')}) — вердикт
+          сумісності попередній.
+        </div>
+      )}
+      {validation.complete &&
+        validation.overallStatus === 'PASS' &&
+        validation.unverifiedComponentIds.length > 0 && (
+          <div className="rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2 text-[11px] leading-relaxed text-[var(--text-secondary)]">
+            Примітка (FR05): перевірено на основі неперевірених специфікацій (
+            {validation.unverifiedComponentIds.length} UNVERIFIED).
+          </div>
+        )}
+
+      <div className="flex flex-col gap-2">
         {validation.issues.map((issue) => {
           const st = SEVERITY_STYLE[issue.severity];
           return (
             <div
               key={issue.ruleId}
-              className={`rounded-[var(--radius-control)] border px-2.5 py-2 transition-colors ${st.bgClass}`}
+              className={`rounded-[var(--radius-control)] border px-3 py-2.5 transition-colors ${st.bgClass}`}
             >
-              <div className="flex items-start justify-between gap-2">
+              <div className="flex items-start justify-between gap-2.5">
                 <div className="flex items-start gap-2">
                   <div className="mt-0.5">
                     <SeverityIcon severity={issue.severity} />
                   </div>
                   <div className="min-w-0">
-                    {concept === 'kinetic' && (
-                      <div className="font-mono text-[9px] tracking-wider uppercase text-[var(--text-muted)]">
-                        {issue.ruleId} · {issue.severity}
-                      </div>
-                    )}
-                    <div className="text-xs font-medium text-[var(--text-primary)]">
+                    <div className="text-[12px] font-medium leading-snug text-[var(--text-primary)]">
                       {issue.titleUk}
                     </div>
                     {!compact && (
-                      <p className="mt-0.5 text-[11px] leading-relaxed text-[var(--text-secondary)]">
+                      <p className="mt-1 text-[11px] leading-relaxed text-[var(--text-secondary)]">
                         {issue.explanationUk}
                       </p>
                     )}
                     {issue.recommendationUk && (
-                      <p className="mt-1 text-[11px] text-[var(--text-primary)] opacity-90">
+                      <p className="mt-1.5 text-[11px] leading-snug text-[var(--text-primary)] opacity-90">
                         Рішення: {issue.recommendationUk}
                       </p>
                     )}
-                    <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                    <div className="mt-2 flex flex-wrap items-center gap-1.5">
                       {issue.affectedSlots.map((slot) => (
                         <span
                           key={slot}
-                          className="rounded border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-1.5 py-0.5 font-mono text-[9px] uppercase text-[var(--text-secondary)]"
+                          className="rounded-[6px] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-1.5 py-0.5 font-mono text-[9.5px] uppercase text-[var(--text-secondary)]"
                         >
                           {CATEGORY_META[slot].shortUk}
                         </span>
@@ -140,7 +152,7 @@ export const DiagnosticsPanel: React.FC<{ compact?: boolean }> = ({ compact = fa
                     type="button"
                     onClick={() => handleInspect(issue)}
                     aria-label={`Показати вузол ${CATEGORY_META[issue.affectedSlots[0]].labelUk} у 3D`}
-                    className="shrink-0 rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-1 text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                    className="shrink-0 rounded-[8px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-1.5 text-[var(--text-secondary)] transition-colors hover:text-[var(--text-primary)]"
                     title="Фокус на вузол у 3D"
                   >
                     <Eye className="h-3.5 w-3.5" strokeWidth={1.7} />

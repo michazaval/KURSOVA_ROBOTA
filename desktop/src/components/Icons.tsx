@@ -46,14 +46,9 @@ export const ForgeWordmark: React.FC = () => (
       />
       <rect x="15.5" y="15.5" width="2.5" height="2.5" fill="var(--accent)" />
     </svg>
-    <div className="flex items-baseline gap-2">
-      <span className="text-[14px] font-semibold tracking-[0.22em] text-[var(--text-primary)]">
-        FORGE
-      </span>
-      <span className="hidden font-mono text-[10px] tracking-[0.12em] uppercase text-[var(--text-muted)] xl:inline">
-        ULTRA 3D
-      </span>
-    </div>
+    <span className="text-[14px] font-semibold tracking-[0.24em] text-[var(--text-primary)]">
+      FORGE
+    </span>
   </div>
 );
 
@@ -68,7 +63,7 @@ export const CategoryIcon: React.FC<{ category: ComponentCategory; className?: s
       return <CircuitBoard className={className} strokeWidth={1.7} />;
     case 'GPU':
       return <MonitorPlay className={className} strokeWidth={1.7} />;
-    case 'RAM':
+    case 'MEMORY':
       return <MemoryStick className={className} strokeWidth={1.7} />;
     case 'STORAGE':
       return <HardDrive className={className} strokeWidth={1.7} />;

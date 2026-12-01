@@ -22,7 +22,12 @@ export function isAllowedNavigationUrl(
     const parsed = new URL(targetUrl);
     if (parsed.protocol === 'file:' && allowedFileUrl) {
       const allowed = new URL(allowedFileUrl);
-      return parsed.protocol === 'file:' && parsed.pathname === allowed.pathname;
+      // Compare both host (rejects UNC file://attacker/...) and exact pathname
+      return (
+        parsed.protocol === 'file:' &&
+        parsed.host === allowed.host &&
+        parsed.pathname === allowed.pathname
+      );
     }
     if (devServerUrl) {
       const devOrigin = new URL(devServerUrl).origin;
@@ -32,6 +37,36 @@ export function isAllowedNavigationUrl(
   } catch {
     return false;
   }
+}
+
+/**
+ * Parses Claude's desktop-api stdout lifecycle lines (PR #6 CONTRACT.md):
+ * - `FORGE_API_READY port=<n>`
+ * - `FORGE_API_FAILED reason=<text>`
+ */
+export function parseJavaApiLifecycleLine(
+  line: string,
+): { event: 'READY'; port: number } | { event: 'FAILED'; reason: string } | null {
+  const readyMatch = line.trim().match(/^FORGE_API_READY\s+port=(\d{1,5})$/);
+  if (readyMatch) {
+    const port = Number(readyMatch[1]);
+    if (Number.isInteger(port) && port >= 1 && port <= 65535) {
+      return { event: 'READY', port };
+    }
+  }
+  const failMatch = line.trim().match(/^FORGE_API_FAILED\s+reason=(.+)$/);
+  if (failMatch) {
+    return { event: 'FAILED', reason: failMatch[1].trim() };
+  }
+  return null;
+}
+
+export function isAllowedLocalApiPath(apiPath: string): boolean {
+  if (!apiPath.startsWith('/api/v1/')) return false;
+  if (apiPath.includes('..') || apiPath.includes('://') || apiPath.includes('\r') || apiPath.includes('\n')) {
+    return false;
+  }
+  return true;
 }
 
 export function createSecureWebPreferences(preloadPath: string) {

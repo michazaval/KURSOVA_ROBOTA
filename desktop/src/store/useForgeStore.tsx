@@ -8,6 +8,7 @@ import React, {
   useState,
 } from 'react';
 import type {
+  BudgetEvaluationDto,
   BuildSlots,
   BuildValidationDto,
   ComponentCategory,
@@ -22,7 +23,6 @@ import type {
   LayoutMode,
   SavedCameraState,
   SceneControlsState,
-  VisualConcept,
 } from '../types/ui';
 import {
   DEFAULT_DEMO_BUILD,
@@ -31,22 +31,21 @@ import {
   evaluateDemoFixturePreview,
   parseBuildJson,
   serializeBuildJson,
+  slotsToEntries,
 } from '../data/demoFixtures';
+import { evaluateOfflineBudget } from '../data/budget';
 import {
+  fetchBuildCompatibilityWithFallback,
   loadCatalog,
   startNonBlockingHealthMonitor,
-  validateBuildWithFallback,
 } from '../data/apiClient';
 
 const STORAGE_KEY_BUILD = 'forge.build.v1';
-const STORAGE_KEY_CONCEPT = 'forge.concept.v1';
 const STORAGE_KEY_REDUCED_MOTION = 'forge.reducedMotion.v1';
 
 export interface ForgeStateContextValue {
   layout: LayoutMode;
   setLayout: (layout: LayoutMode) => void;
-  concept: VisualConcept;
-  setConcept: (concept: VisualConcept) => void;
   experience: ExperienceMode;
   setExperience: (mode: ExperienceMode) => void;
   reducedMotion: boolean;
@@ -57,12 +56,15 @@ export interface ForgeStateContextValue {
   catalog: ComponentDto[];
   build: PCBuildDto;
   validation: BuildValidationDto;
+  budgetEvaluation: BudgetEvaluationDto;
   selectedSlot: ComponentCategory;
   setSelectedSlot: (slot: ComponentCategory) => void;
   selectComponent: (category: ComponentCategory, componentId: string | null) => void;
   applyPresetSlots: (name: string, slots: BuildSlots) => void;
   renameBuild: (name: string) => void;
   commitBuildName: () => void;
+  setBudgetUah: (budgetUah: number | null) => void;
+  setManualPrice: (componentId: string, priceUah: number | null) => void;
   lastInstalledSlot: { slot: ComponentCategory; timestamp: number } | null;
 
   filters: CatalogFilters;
@@ -80,7 +82,6 @@ export interface ForgeStateContextValue {
   cameraPresetVersion: number;
   savedCameraRef: React.MutableRefObject<SavedCameraState | null>;
 
-  // Preserved Studio inspector state across Studio <-> Workspace switches (FR06)
   studioInspectorOpen: boolean;
   setStudioInspectorOpen: (open: boolean) => void;
   studioInspectorTab: 'swap' | 'diagnostics';
@@ -101,8 +102,6 @@ export interface ForgeStateContextValue {
 export const DEFAULT_FILTERS: CatalogFilters = {
   category: 'GPU',
   query: '',
-  minPriceUah: null,
-  maxPriceUah: null,
   socketFilter: 'ALL',
   maxTdpW: null,
   minM2Slots: null,
@@ -119,7 +118,7 @@ export const DEFAULT_FILTERS: CatalogFilters = {
   coolerTypeFilter: 'ALL',
   maxCoolerHeightMm: null,
   compatibleOnly: false,
-  sortBy: 'price_asc',
+  sortBy: 'name_asc',
 };
 
 const DEFAULT_SCENE_CONTROLS: SceneControlsState = {
@@ -128,14 +127,18 @@ const DEFAULT_SCENE_CONTROLS: SceneControlsState = {
   exploded: false,
   accentLighting: true,
   showAirflow: false,
-  showTelemetry: true,
+  showTelemetry: false,
 };
 
 const INITIAL_HEALTH: ServiceHealthDto = {
   networkMode: 'OFFLINE',
+  offlineReason: 'unreachable',
+  remoteStatus: null,
   localJavaAvailable: false,
-  marketService: 'UNAVAILABLE',
-  copilotService: 'UNAVAILABLE',
+  marketService: 'unavailable',
+  copilotService: 'unavailable',
+  clockSkewDetected: false,
+  retriesStopped: false,
   lastCheckedAt: null,
   retryInSeconds: null,
   detailUk: 'Перевірка локального Java Core та з’єднання у фоновому режимі…',
@@ -155,21 +158,12 @@ function loadInitialBuild(): PCBuildDto {
   }
 }
 
-function loadInitialConcept(): VisualConcept {
-  if (typeof window === 'undefined') return 'obsidian';
-  const saved = window.localStorage.getItem(STORAGE_KEY_CONCEPT);
-  if (saved === 'obsidian' || saved === 'titanium' || saved === 'kinetic') {
-    return saved;
-  }
-  return 'obsidian';
-}
-
 function loadInitialReducedMotion(): boolean {
   if (typeof window === 'undefined') return false;
   const saved = window.localStorage.getItem(STORAGE_KEY_REDUCED_MOTION);
   if (saved === 'true') return true;
   if (saved === 'false') return false;
-  return window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+  return window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches ?? false;
 }
 
 export function filterAndSortCatalog(
@@ -184,13 +178,6 @@ export function filterAndSortCatalog(
     if (q.length > 0) {
       const hay = `${item.name} ${item.brand} ${item.summaryUk} ${item.tierUk}`.toLowerCase();
       if (!hay.includes(q)) return false;
-    }
-    const price = item.offer.priceUah;
-    if (filters.minPriceUah !== null && (price === null || price < filters.minPriceUah)) {
-      return false;
-    }
-    if (filters.maxPriceUah !== null && (price === null || price > filters.maxPriceUah)) {
-      return false;
     }
     if (
       filters.socketFilter !== 'ALL' &&
@@ -230,14 +217,14 @@ export function filterAndSortCatalog(
     }
     if (
       filters.memoryTypeFilter !== 'ALL' &&
-      item.category === 'RAM' &&
+      item.category === 'MEMORY' &&
       item.specs.memoryType !== filters.memoryTypeFilter
     ) {
       return false;
     }
     if (
       filters.minRamCapacityGb !== null &&
-      item.category === 'RAM' &&
+      item.category === 'MEMORY' &&
       (item.specs.capacityGb ?? 0) < filters.minRamCapacityGb
     ) {
       return false;
@@ -320,7 +307,6 @@ export function filterAndSortCatalog(
 
 export const ForgeProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [layout, setLayout] = useState<LayoutMode>('studio');
-  const [concept, setConceptState] = useState<VisualConcept>(loadInitialConcept);
   const [experience, setExperience] = useState<ExperienceMode>('expert');
   const [reducedMotion, setReducedMotionState] = useState<boolean>(loadInitialReducedMotion);
   const [introVisible, setIntroVisible] = useState<boolean>(() => !loadInitialReducedMotion());
@@ -359,20 +345,11 @@ export const ForgeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   }, [toast]);
 
   useEffect(() => {
-    document.documentElement.setAttribute('data-concept', concept);
-    try {
-      window.localStorage.setItem(STORAGE_KEY_CONCEPT, concept);
-    } catch {
-      // Ignore storage quota errors
-    }
-  }, [concept]);
-
-  useEffect(() => {
     document.documentElement.setAttribute('data-reduced-motion', reducedMotion ? 'true' : 'false');
     try {
       window.localStorage.setItem(STORAGE_KEY_REDUCED_MOTION, String(reducedMotion));
     } catch {
-      // Ignore
+      // Ignore storage quota errors
     }
   }, [reducedMotion]);
 
@@ -380,16 +357,14 @@ export const ForgeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     try {
       window.localStorage.setItem(STORAGE_KEY_BUILD, serializeBuildJson(build));
     } catch {
-      // Ignore
+      // Ignore storage quota errors
     }
   }, [build]);
 
-  // Non-blocking background health probe (FR12 / NFR03)
   useEffect(() => {
     return startNonBlockingHealthMonitor(setHealth);
   }, []);
 
-  // Sync catalog from local Java API automatically when available, canceling stale requests (NFR03)
   useEffect(() => {
     if (!health.localJavaAvailable) return;
     const controller = new AbortController();
@@ -401,22 +376,26 @@ export const ForgeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     return () => controller.abort();
   }, [health.localJavaAvailable]);
 
-  // Validate build against authoritative Java API when available, canceling stale calls (NFR03)
   useEffect(() => {
     if (!health.localJavaAvailable) {
       setRemoteValidation(null);
       return;
     }
     const controller = new AbortController();
-    void validateBuildWithFallback(build.slots, catalog, true, controller.signal).then((res) => {
+    void fetchBuildCompatibilityWithFallback(
+      build.id,
+      build.slots,
+      catalog,
+      true,
+      controller.signal,
+    ).then((res) => {
       if (!controller.signal.aborted) {
         setRemoteValidation(res);
       }
     });
     return () => controller.abort();
-  }, [build.slots, catalog, health.localJavaAvailable]);
+  }, [build.id, build.slots, catalog, health.localJavaAvailable]);
 
-  // Keyboard shortcuts (NFR05): Alt+1 Studio, Alt+2 Workspace, Esc/Space closes intro/overlays
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
@@ -438,10 +417,6 @@ export const ForgeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [introVisible, copilotOpen, guideOpen]);
 
-  const setConcept = useCallback((next: VisualConcept) => {
-    setConceptState(next);
-  }, []);
-
   const setReducedMotion = useCallback((val: boolean) => {
     setReducedMotionState(val);
     if (val) setIntroVisible(false);
@@ -456,14 +431,16 @@ export const ForgeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   const selectComponent = useCallback(
     (category: ComponentCategory, componentId: string | null) => {
-      setBuild((prev) => ({
-        ...prev,
-        updatedAt: new Date().toISOString(),
-        slots: {
-          ...prev.slots,
-          [category]: componentId,
-        },
-      }));
+      setBuild((prev) => {
+        const nextSlots: BuildSlots = { ...prev.slots, [category]: componentId };
+        return {
+          ...prev,
+          revision: prev.revision + 1,
+          updatedAt: new Date().toISOString(),
+          slots: nextSlots,
+          entries: slotsToEntries(nextSlots),
+        };
+      });
       setSelectedSlotState(category);
       if (componentId !== null) {
         setLastInstalledSlot({ slot: category, timestamp: Date.now() });
@@ -474,19 +451,23 @@ export const ForgeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   const applyPresetSlots = useCallback(
     (name: string, slots: BuildSlots) => {
-      setBuild((prev) => ({
-        ...prev,
-        name,
-        updatedAt: new Date().toISOString(),
-        slots: { ...slots },
-      }));
+      setBuild((prev) => {
+        const nextSlots = { ...slots };
+        return {
+          ...prev,
+          name,
+          revision: prev.revision + 1,
+          updatedAt: new Date().toISOString(),
+          slots: nextSlots,
+          entries: slotsToEntries(nextSlots),
+        };
+      });
       setLastInstalledSlot({ slot: 'GPU', timestamp: Date.now() });
       showToast(`Застосовано збірку «${name}»`);
     },
     [showToast],
   );
 
-  // Preserve spaces and empty intermediate state while typing; trim/fallback only on commitBuildName (blur/Enter)
   const renameBuild = useCallback((name: string) => {
     setBuild((prev) => ({
       ...prev,
@@ -503,12 +484,45 @@ export const ForgeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       return {
         ...prev,
         name: nextName,
+        revision: prev.revision + 1,
         updatedAt: new Date().toISOString(),
       };
     });
   }, []);
 
-  // StrictMode-pure filter update (no nested setState inside updater)
+  const setBudgetUah = useCallback((budgetUah: number | null) => {
+    const clean =
+      budgetUah !== null && Number.isFinite(budgetUah) && budgetUah > 0
+        ? Math.round(budgetUah)
+        : null;
+    setBuild((prev) => ({
+      ...prev,
+      budgetUah: clean,
+      revision: prev.revision + 1,
+      updatedAt: new Date().toISOString(),
+    }));
+  }, []);
+
+  const setManualPrice = useCallback((componentId: string, priceUah: number | null) => {
+    setBuild((prev) => {
+      const nextManual = { ...prev.manualPrices };
+      if (priceUah === null || !Number.isFinite(priceUah) || priceUah <= 0) {
+        delete nextManual[componentId];
+      } else {
+        nextManual[componentId] = {
+          priceUah: Math.round(priceUah),
+          enteredAt: new Date().toISOString(),
+        };
+      }
+      return {
+        ...prev,
+        manualPrices: nextManual,
+        revision: prev.revision + 1,
+        updatedAt: new Date().toISOString(),
+      };
+    });
+  }, []);
+
   const updateFilters = useCallback((patch: Partial<CatalogFilters>) => {
     setFilters((prev) => ({ ...prev, ...patch }));
     if (patch.category) {
@@ -550,7 +564,7 @@ export const ForgeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     const presetMap: Record<ComponentCategory, CameraPreset> = {
       CPU: 'cpu',
       COOLER: 'cpu',
-      RAM: 'cpu',
+      MEMORY: 'cpu',
       MOTHERBOARD: 'interior',
       STORAGE: 'interior',
       GPU: 'gpu',
@@ -571,6 +585,18 @@ export const ForgeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   );
 
   const validation = remoteValidation ?? previewValidation;
+
+  const budgetEvaluation = useMemo(
+    () =>
+      evaluateOfflineBudget(
+        build.entries,
+        catalog,
+        build.manualPrices,
+        build.budgetUah,
+        health.networkMode,
+      ),
+    [build.entries, catalog, build.manualPrices, build.budgetUah, health.networkMode],
+  );
 
   const filteredCatalog = useMemo(
     () => filterAndSortCatalog(catalog, filters, build.slots),
@@ -596,8 +622,6 @@ export const ForgeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     () => ({
       layout,
       setLayout,
-      concept,
-      setConcept,
       experience,
       setExperience,
       reducedMotion,
@@ -607,12 +631,15 @@ export const ForgeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       catalog,
       build,
       validation,
+      budgetEvaluation,
       selectedSlot,
       setSelectedSlot,
       selectComponent,
       applyPresetSlots,
       renameBuild,
       commitBuildName,
+      setBudgetUah,
+      setManualPrice,
       lastInstalledSlot,
       filters,
       updateFilters,
@@ -642,7 +669,6 @@ export const ForgeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     }),
     [
       layout,
-      concept,
       experience,
       reducedMotion,
       introVisible,
@@ -650,12 +676,15 @@ export const ForgeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       catalog,
       build,
       validation,
+      budgetEvaluation,
       selectedSlot,
       setSelectedSlot,
       selectComponent,
       applyPresetSlots,
       renameBuild,
       commitBuildName,
+      setBudgetUah,
+      setManualPrice,
       lastInstalledSlot,
       filters,
       updateFilters,

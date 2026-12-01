@@ -2,18 +2,18 @@ import type { ComponentCategory } from './domain';
 
 export type LayoutMode = 'studio' | 'workspace';
 
-export type VisualConcept = 'obsidian' | 'titanium' | 'kinetic';
-
 export type ExperienceMode = 'beginner' | 'expert';
 
 export type CameraPreset = 'hero' | 'front' | 'interior' | 'gpu' | 'cpu';
 
+/**
+ * Catalog filters aligned with Claude PR #6 (`GET /api/v1/catalog/components`):
+ * Components carry typed technical specifications only (no prices on Component; offers are separate).
+ * Every category provides >= 2 category-specific spec filters/ranges (FR03).
+ */
 export interface CatalogFilters {
   category: ComponentCategory;
   query: string;
-  minPriceUah: number | null;
-  maxPriceUah: number | null;
-  // Category-specific filters & ranges (FR03: >= 2 per category)
   socketFilter: 'ALL' | 'AM5' | 'LGA1700';
   maxTdpW: number | null;
   minM2Slots: number | null;
@@ -30,7 +30,7 @@ export interface CatalogFilters {
   coolerTypeFilter: 'ALL' | 'AIR' | 'AIO_360';
   maxCoolerHeightMm: number | null;
   compatibleOnly: boolean;
-  sortBy: 'price_asc' | 'price_desc' | 'name_asc' | 'power_desc';
+  sortBy: 'name_asc' | 'power_desc' | 'price_asc' | 'price_desc';
 }
 
 export interface SceneTelemetry {
@@ -58,6 +58,4 @@ export interface SceneControlsState {
 export interface SavedCameraState {
   pos: [number, number, number];
   target: [number, number, number];
-  azimuthDeg: number;
-  elevationDeg: number;
 }

@@ -32,7 +32,7 @@ export const CopilotDrawer: React.FC = () => {
 
   if (!copilotOpen) return null;
 
-  const isCopilotOnline = health.networkMode === 'ONLINE' && health.copilotService === 'UP';
+  const isCopilotOnline = health.networkMode === 'ONLINE' && health.copilotService === 'ok';
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -83,7 +83,7 @@ export const CopilotDrawer: React.FC = () => {
       if (replacement) {
         setPreviewProposal({
           id: `prop-${Date.now()}`,
-          baseBuildUpdatedAt: build.updatedAt,
+          baseRevision: build.revision,
           summaryUk: `Замінити материнську плату під сокет ${targetSocket}`,
           rationaleUk:
             'Демо-сценарій підтвердження (FR11): пропозиція не змінює збірку, доки користувач явно не натисне «Підтвердити». У продакшн-версії генерується серверним Qwen через інструменти Java.',
@@ -103,7 +103,7 @@ export const CopilotDrawer: React.FC = () => {
     if (conflict.ruleId === 'PREVIEW_GPU_CLEARANCE' || conflict.ruleId === 'PREVIEW_RADIATOR_CLEARANCE') {
       setPreviewProposal({
         id: `prop-${Date.now()}`,
-        baseBuildUpdatedAt: build.updatedAt,
+        baseRevision: build.revision,
         summaryUk: 'Перейти на корпус із запасом GPU 410 мм та радіатором 360 мм',
         rationaleUk:
           'Демо-сценарій підтвердження (FR11): Lian Li O11 Vision Panoramic усуває габаритний конфлікт.',
@@ -122,7 +122,7 @@ export const CopilotDrawer: React.FC = () => {
     if (conflict.ruleId === 'PREVIEW_COOLER_CLEARANCE') {
       setPreviewProposal({
         id: `prop-${Date.now()}`,
-        baseBuildUpdatedAt: build.updatedAt,
+        baseRevision: build.revision,
         summaryUk: 'Замінити високу башту на Noctua NH-D15 (165 мм)',
         rationaleUk: 'Демо-сценарій підтвердження (FR11): висота 165 мм сумісна з корпусом.',
         changes: [
@@ -137,16 +137,16 @@ export const CopilotDrawer: React.FC = () => {
       return;
     }
 
-    if (conflict.ruleId === 'PREVIEW_RAM_TYPE') {
+    if (conflict.ruleId === 'PREVIEW_MEMORY_TYPE') {
       setPreviewProposal({
         id: `prop-${Date.now()}`,
-        baseBuildUpdatedAt: build.updatedAt,
+        baseRevision: build.revision,
         summaryUk: 'Замінити ОЗП на сумісний DDR5-6000',
         rationaleUk: 'Демо-сценарій підтвердження (FR11): усуває конфлікт DDR4 ↔ DDR5.',
         changes: [
           {
-            slot: 'RAM',
-            fromComponentId: build.slots.RAM,
+            slot: 'MEMORY',
+            fromComponentId: build.slots.MEMORY,
             toComponentId: 'ram-ddr5-32-6000',
           },
         ],
@@ -158,7 +158,7 @@ export const CopilotDrawer: React.FC = () => {
     if (conflict.ruleId === 'PREVIEW_PSU_POWER') {
       setPreviewProposal({
         id: `prop-${Date.now()}`,
-        baseBuildUpdatedAt: build.updatedAt,
+        baseRevision: build.revision,
         summaryUk: 'Оновити БЖ до 1000W ATX 3.1',
         rationaleUk: 'Демо-сценарій підтвердження (FR11): забезпечує запас потужності під флагманську GPU.',
         changes: [
@@ -175,8 +175,10 @@ export const CopilotDrawer: React.FC = () => {
 
   const applyProposal = () => {
     if (!previewProposal) return;
-    if (previewProposal.baseBuildUpdatedAt !== build.updatedAt) {
-      showToast('Збірка змінилася після формування пропозиції — відхилено (stale version guard).');
+    if (previewProposal.baseRevision !== build.revision) {
+      showToast(
+        `Збірка змінилася (revision ${previewProposal.baseRevision} → ${build.revision}) — відхилено (stale-build guard).`,
+      );
       setPreviewProposal(null);
       return;
     }

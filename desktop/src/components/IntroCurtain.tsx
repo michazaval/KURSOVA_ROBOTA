@@ -27,17 +27,17 @@ export const IntroCurtain: React.FC = () => {
       className="fixed inset-0 z-50 flex cursor-pointer flex-col items-center justify-center bg-[var(--bg-canvas)] transition-opacity duration-300"
     >
       <div className="flex flex-col items-center gap-4">
-        <div className="h-px w-20 bg-[var(--accent)] opacity-80" />
-        <div className="text-3xl font-semibold tracking-[0.38em] text-[var(--text-primary)]">
+        <div className="h-px w-16 bg-[var(--accent)] opacity-75" />
+        <div className="text-[28px] font-semibold tracking-[0.38em] text-[var(--text-primary)]">
           FORGE
         </div>
-        <div className="font-mono text-[11px] tracking-[0.22em] uppercase text-[var(--text-muted)]">
-          ULTRA 3D · STUDIO & WORKSPACE
+        <div className="text-xs tracking-[0.14em] text-[var(--text-muted)]">
+          Конфігуратор персонального комп’ютера
         </div>
         <button
           type="button"
           onClick={dismissIntro}
-          className="mt-5 font-mono text-[10px] tracking-[0.16em] uppercase text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+          className="mt-6 text-[11px] tracking-[0.04em] text-[var(--text-secondary)] transition-colors hover:text-[var(--text-primary)]"
         >
           Натисніть, Space або Esc, щоб пропустити
         </button>

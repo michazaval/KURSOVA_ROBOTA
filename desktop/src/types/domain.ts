@@ -1,8 +1,13 @@
+/**
+ * Domain DTOs aligned 1-to-1 with Claude's Java Contract (PR #6: docs/api/CONTRACT.md & openapi.json)
+ * and PRD v1.1 (FR09 Offline Budget Flow & FR12 Connectivity Validation).
+ */
+
 export type ComponentCategory =
   | 'CPU'
   | 'MOTHERBOARD'
+  | 'MEMORY'
   | 'GPU'
-  | 'RAM'
   | 'STORAGE'
   | 'PSU'
   | 'CASE'
@@ -12,7 +17,7 @@ export const CATEGORY_ORDER: ComponentCategory[] = [
   'CPU',
   'MOTHERBOARD',
   'GPU',
-  'RAM',
+  'MEMORY',
   'STORAGE',
   'PSU',
   'CASE',
@@ -41,7 +46,7 @@ export const CATEGORY_META: Record<
     descriptionUk: 'Відповідає за 3D-графіку, ігри та прискорення рендерингу.',
     guideStep: 3,
   },
-  RAM: {
+  MEMORY: {
     labelUk: 'Оперативна пам’ять',
     shortUk: 'RAM',
     descriptionUk: 'Швидка пам’ять для активних програм та ігор (DDR5 / DDR4).',
@@ -72,6 +77,8 @@ export const CATEGORY_META: Record<
     guideStep: 2,
   },
 };
+
+export type VerificationStatus = 'VERIFIED' | 'UNVERIFIED';
 
 export type ModelArchetype3D =
   | 'cpu-am5'
@@ -105,6 +112,11 @@ export interface MarketOfferDto {
   noteUk?: string;
 }
 
+export interface ManualPriceEntry {
+  priceUah: number;
+  enteredAt: string;
+}
+
 export interface ComponentSpecs {
   socket?: 'AM5' | 'LGA1700';
   memoryType?: 'DDR5' | 'DDR4';
@@ -114,6 +126,7 @@ export interface ComponentSpecs {
   cores?: number;
   boostGhz?: number;
   tdpW?: number;
+  maxPowerW?: number;
   vramGb?: number;
   lengthMm?: number;
   slotsWidth?: number;
@@ -125,7 +138,7 @@ export interface ComponentSpecs {
   wattageW?: number;
   efficiency?: string;
   atx31?: boolean;
-  formFactor?: 'ATX' | 'mATX';
+  formFactor?: 'ATX' | 'MICRO_ATX';
   m2Slots?: number;
   readSpeedMb?: number;
   biosVerifiedFor?: string[];
@@ -137,6 +150,9 @@ export interface ComponentDto {
   category: ComponentCategory;
   name: string;
   brand: string;
+  manufacturer?: string;
+  verification: VerificationStatus;
+  sourceUrl?: string | null;
   tierUk: string;
   summaryUk: string;
   model3d: ModelArchetype3D;
@@ -145,12 +161,13 @@ export interface ComponentDto {
   dataSource: 'JAVA_API' | 'DEMO_FIXTURE';
 }
 
-export type RuleSeverity = 'PASS' | 'CONFLICT' | 'WARNING' | 'UNKNOWN' | 'NA';
+export type RuleSeverity = 'PASS' | 'CONFLICT' | 'WARNING' | 'UNKNOWN' | 'NOT_APPLICABLE';
 
 export interface DiagnosticIssueDto {
   ruleId: string;
   severity: RuleSeverity;
   affectedSlots: ComponentCategory[];
+  affectedIds?: string[];
   titleUk: string;
   explanationUk: string;
   recommendationUk?: string;
@@ -159,6 +176,10 @@ export interface DiagnosticIssueDto {
 
 export interface BuildValidationDto {
   overallStatus: RuleSeverity;
+  complete: boolean;
+  missingCategories: ComponentCategory[];
+  verifiedCompatible: boolean;
+  unverifiedComponentIds: string[];
   estimatedPowerW: number;
   recommendedPsuW: number;
   totalPriceUah: number;
@@ -170,24 +191,71 @@ export interface BuildValidationDto {
 
 export type BuildSlots = Record<ComponentCategory, string | null>;
 
+export interface BuildEntryDto {
+  componentId: string;
+  category: ComponentCategory;
+  quantity: number;
+}
+
+/**
+ * Matches Claude's PR #6 build JSON document (`schemaVersion: 1`, `entries[]`, `revision`)
+ * extended with PRD v1.1 FR09 `manualPrices` + `budgetUah` roundtrip.
+ */
 export interface PCBuildDto {
-  schemaVersion: '1.0';
+  schemaVersion: 1;
   id: string;
   name: string;
+  revision: number;
+  createdAt: string;
   updatedAt: string;
   slots: BuildSlots;
+  entries: BuildEntryDto[];
+  budgetUah: number | null;
+  manualPrices: Record<string, ManualPriceEntry>;
 }
 
 export type NetworkMode = 'ONLINE' | 'OFFLINE';
 
+export type OfflineReason = 'unreachable' | 'invalid_response' | 'incompatible' | null;
+
+export type RemoteServiceState = 'ok' | 'down' | 'unavailable';
+
 export interface ServiceHealthDto {
   networkMode: NetworkMode;
+  offlineReason: OfflineReason;
+  remoteStatus: 'ok' | 'degraded' | null;
   localJavaAvailable: boolean;
-  marketService: 'UP' | 'UNAVAILABLE';
-  copilotService: 'UP' | 'UNAVAILABLE';
+  marketService: RemoteServiceState;
+  copilotService: RemoteServiceState;
+  clockSkewDetected: boolean;
+  retriesStopped: boolean;
   lastCheckedAt: string | null;
   retryInSeconds: number | null;
   detailUk: string;
+}
+
+export type EffectivePriceSource = 'LIVE' | 'MANUAL' | 'STALE' | 'UNKNOWN';
+
+export interface EffectiveComponentPrice {
+  componentId: string;
+  unitPriceUah: number | null;
+  source: EffectivePriceSource;
+  timestamp: string | null;
+  availabilityNoteUk?: string;
+}
+
+export type BudgetFitStatus = 'FITS' | 'OVER' | 'UNKNOWN' | 'NO_BUDGET';
+
+export interface BudgetEvaluationDto {
+  budgetUah: number | null;
+  knownTotalUah: number;
+  unpricedLineCount: number;
+  fitStatus: BudgetFitStatus;
+  weakestSource: EffectivePriceSource | null;
+  oldestObservedAt: string | null;
+  latestManualEnteredAt: string | null;
+  qualifierUk: string;
+  perComponent: Record<string, EffectiveComponentPrice>;
 }
 
 export interface GlossaryEntry {
@@ -198,7 +266,7 @@ export interface GlossaryEntry {
 
 export interface CopilotProposalDto {
   id: string;
-  baseBuildUpdatedAt: string;
+  baseRevision: number;
   summaryUk: string;
   rationaleUk: string;
   changes: Array<{

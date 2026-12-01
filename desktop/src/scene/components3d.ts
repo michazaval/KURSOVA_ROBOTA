@@ -508,7 +508,7 @@ function buildRam(component: ComponentDto, pal: ForgeMaterialPalette): THREE.Gro
     group.add(stick);
   }
 
-  tagSlot(group, 'RAM');
+  tagSlot(group, 'MEMORY');
   return group;
 }
 
@@ -901,11 +901,11 @@ export function buildAssembledPC(
     root.add(cpu);
   }
 
-  if (components.RAM) {
-    const ram = buildRam(components.RAM, pal);
+  if (components.MEMORY) {
+    const ram = buildRam(components.MEMORY, pal);
     ram.position.copy(moboOrigin);
-    slotGroups.RAM = ram;
-    basePositions.set('RAM', ram.position.clone());
+    slotGroups.MEMORY = ram;
+    basePositions.set('MEMORY', ram.position.clone());
     root.add(ram);
   }
 
@@ -950,7 +950,7 @@ export function buildAssembledPC(
     MOTHERBOARD: new THREE.Vector3(0, 0, 0.05),
     CPU: new THREE.Vector3(0, 0.03, 0.16),
     COOLER: new THREE.Vector3(0, 0.08, 0.28),
-    RAM: new THREE.Vector3(0.06, 0.02, 0.22),
+    MEMORY: new THREE.Vector3(0.06, 0.02, 0.22),
     STORAGE: new THREE.Vector3(0, 0.01, 0.14),
     GPU: new THREE.Vector3(0, -0.05, 0.29),
     PSU: new THREE.Vector3(-0.18, -0.04, 0.06),

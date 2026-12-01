@@ -1,9 +1,12 @@
 import type {
+  BuildEntryDto,
   BuildSlots,
   BuildValidationDto,
+  ComponentCategory,
   ComponentDto,
   DiagnosticIssueDto,
   GlossaryEntry,
+  ManualPriceEntry,
   PCBuildDto,
   RuleSeverity,
 } from '../types/domain';
@@ -12,11 +15,12 @@ import { CATEGORY_ORDER } from '../types/domain';
 /**
  * EXPLICITLY LABELED DEMO FIXTURES (M1 Design Sprint / Offline Prototype).
  * Authoritative catalog, compatibility engine and real Ukrainian market offers
- * live exclusively in Java Core / API (owned by Claude, Issue #1).
- * Prices below are demo-only reference fixtures, NEVER represented as live shop data.
+ * live exclusively in Java Core / API (owned by Claude, Issue #1 / PR #6).
+ * All fixture components carry `verification: 'UNVERIFIED'` and `freshness: 'DEMO_FIXTURE'`
+ * and are NEVER presented as verified market data.
  */
 export const DEMO_FIXTURE_NOTICE_UK =
-  'Локальні демо-фікстури (M1): ціни та прев’ю перевірки є демонстраційними до підключення Java API (#1, Claude).';
+  'Локальні демо-фікстури (M1): специфікації UNVERIFIED, прев’ю перевірки демонстраційне до підключення Java API (#1, Claude).';
 
 const FIXTURE_STAMP = '2026-12-01T18:00:00Z';
 
@@ -27,6 +31,8 @@ export const DEMO_CATALOG: ComponentDto[] = [
     category: 'CPU',
     name: 'AMD Ryzen 7 7800X3D',
     brand: 'AMD',
+    manufacturer: 'AMD',
+    verification: 'UNVERIFIED',
     tierUk: 'Ігровий флагман · AM5',
     summaryUk: '8 ядер / 16 потоків, 96 МБ 3D V-Cache, до 5.0 ГГц, 120 Вт TDP.',
     model3d: 'cpu-am5',
@@ -54,6 +60,8 @@ export const DEMO_CATALOG: ComponentDto[] = [
     category: 'CPU',
     name: 'AMD Ryzen 5 7600X',
     brand: 'AMD',
+    manufacturer: 'AMD',
+    verification: 'UNVERIFIED',
     tierUk: 'Оптимальний баланс · AM5',
     summaryUk: '6 ядер / 12 потоків, до 5.3 ГГц, висока ефективність на AM5.',
     model3d: 'cpu-am5',
@@ -72,7 +80,6 @@ export const DEMO_CATALOG: ComponentDto[] = [
       inStock: null,
       observedAt: FIXTURE_STAMP,
       freshness: 'DEMO_FIXTURE',
-      noteUk: 'Демо-орієнтир до підключення Java Market API',
     },
     dataSource: 'DEMO_FIXTURE',
   },
@@ -81,6 +88,8 @@ export const DEMO_CATALOG: ComponentDto[] = [
     category: 'CPU',
     name: 'AMD Ryzen 9 9900X',
     brand: 'AMD',
+    manufacturer: 'AMD',
+    verification: 'UNVERIFIED',
     tierUk: 'Робоча станція · Zen 5 AM5',
     summaryUk:
       '12 ядер / 24 потоки, до 5.6 ГГц; потребує підтвердженої версії BIOS на платах 600-ї серії.',
@@ -108,6 +117,8 @@ export const DEMO_CATALOG: ComponentDto[] = [
     category: 'CPU',
     name: 'Intel Core i7-14700K',
     brand: 'Intel',
+    manufacturer: 'Intel',
+    verification: 'UNVERIFIED',
     tierUk: 'Гібридна продуктивність · LGA1700',
     summaryUk: '20 ядер (8P+12E), до 5.6 ГГц, високий піковий TDP 253 Вт.',
     model3d: 'cpu-lga1700',
@@ -136,6 +147,8 @@ export const DEMO_CATALOG: ComponentDto[] = [
     category: 'MOTHERBOARD',
     name: 'MSI MAG B650 TOMAHAWK WIFI',
     brand: 'MSI',
+    manufacturer: 'MSI',
+    verification: 'UNVERIFIED',
     tierUk: 'Інженерний стандарт · AM5 ATX',
     summaryUk: 'Сокет AM5, DDR5 до 7600+, 14+2+1 фаз VRM, 3×M.2, Wi-Fi 6E.',
     model3d: 'mobo-atx-dark',
@@ -161,6 +174,8 @@ export const DEMO_CATALOG: ComponentDto[] = [
     category: 'MOTHERBOARD',
     name: 'ASUS ProArt X670E-CREATOR WIFI',
     brand: 'ASUS',
+    manufacturer: 'ASUS',
+    verification: 'UNVERIFIED',
     tierUk: 'Студійна серія · AM5 ATX',
     summaryUk: 'Сокет AM5, 4×M.2, подвійний USB4, 10Gb LAN, анодовані радіатори.',
     model3d: 'mobo-atx-proart',
@@ -186,6 +201,8 @@ export const DEMO_CATALOG: ComponentDto[] = [
     category: 'MOTHERBOARD',
     name: 'GIGABYTE Z790 AORUS ELITE AX',
     brand: 'GIGABYTE',
+    manufacturer: 'GIGABYTE',
+    verification: 'UNVERIFIED',
     tierUk: 'Платформа Intel · LGA1700 ATX',
     summaryUk: 'Сокет LGA1700, DDR5, 16+1+2 VRM, 4×M.2 PCIe 4.0, Wi-Fi 6E.',
     model3d: 'mobo-atx-lga1700',
@@ -213,6 +230,8 @@ export const DEMO_CATALOG: ComponentDto[] = [
     category: 'GPU',
     name: 'ASUS Dual GeForce RTX 4070 SUPER 12GB',
     brand: 'ASUS',
+    manufacturer: 'ASUS',
+    verification: 'UNVERIFIED',
     tierUk: '1440p Ultra · Компакт 267 мм',
     summaryUk: '12 ГБ GDDR6X, 2 вентилятори, довжина 267 мм, 220 Вт TDP.',
     model3d: 'gpu-dual-267',
@@ -237,6 +256,8 @@ export const DEMO_CATALOG: ComponentDto[] = [
     category: 'GPU',
     name: 'ASUS ProArt GeForce RTX 4080 SUPER 16GB',
     brand: 'ASUS',
+    manufacturer: 'ASUS',
+    verification: 'UNVERIFIED',
     tierUk: '4K & 3D Studio · 300 мм',
     summaryUk: '16 ГБ GDDR6X, 3 вентилятори, стриманий алюмінієвий кожух 300 мм, 320 Вт TDP.',
     model3d: 'gpu-tri-300',
@@ -261,6 +282,8 @@ export const DEMO_CATALOG: ComponentDto[] = [
     category: 'GPU',
     name: 'MSI GeForce RTX 4090 SUPRIM X 24GB',
     brand: 'MSI',
+    manufacturer: 'MSI',
+    verification: 'UNVERIFIED',
     tierUk: 'Флагман 4K / AI · 336 мм',
     summaryUk:
       '24 ГБ GDDR6X, 3.5 слота, довжина 336 мм, 450 Вт TDP; потребує просторого корпусу та БЖ 850+ Вт.',
@@ -282,12 +305,14 @@ export const DEMO_CATALOG: ComponentDto[] = [
     dataSource: 'DEMO_FIXTURE',
   },
 
-  // === RAM ===
+  // === MEMORY (aligned with Claude PR #6 Category.MEMORY) ===
   {
     id: 'ram-ddr5-32-6000',
-    category: 'RAM',
+    category: 'MEMORY',
     name: 'G.SKILL Trident Z5 Neo 32GB (2×16GB) DDR5-6000',
     brand: 'G.SKILL',
+    manufacturer: 'G.SKILL',
+    verification: 'UNVERIFIED',
     tierUk: 'Оптимум AM5 · CL30',
     summaryUk: '2×16 ГБ DDR5-6000 CL30, профіль AMD EXPO, анодовані радіатори.',
     model3d: 'ram-2x',
@@ -310,9 +335,11 @@ export const DEMO_CATALOG: ComponentDto[] = [
   },
   {
     id: 'ram-ddr5-64-6000',
-    category: 'RAM',
+    category: 'MEMORY',
     name: 'Corsair Dominator Titanium 64GB (4×16GB) DDR5-6000',
     brand: 'Corsair',
+    manufacturer: 'Corsair',
+    verification: 'UNVERIFIED',
     tierUk: 'Робоча станція · 4 модулі',
     summaryUk: '4×16 ГБ DDR5-6000 CL30, фрезеровані алюмінієві радіатори, 4 зайняті DIMM.',
     model3d: 'ram-4x',
@@ -335,9 +362,11 @@ export const DEMO_CATALOG: ComponentDto[] = [
   },
   {
     id: 'ram-ddr4-32-3600',
-    category: 'RAM',
+    category: 'MEMORY',
     name: 'Kingston FURY Renegade 32GB (2×16GB) DDR4-3600',
     brand: 'Kingston',
+    manufacturer: 'Kingston',
+    verification: 'UNVERIFIED',
     tierUk: 'Попереднє покоління · DDR4',
     summaryUk:
       '2×16 ГБ DDR4-3600 CL16 (несумісна з DDR5-платами — корисно для перевірки правил).',
@@ -366,6 +395,8 @@ export const DEMO_CATALOG: ComponentDto[] = [
     category: 'STORAGE',
     name: 'Samsung 990 PRO 2TB NVMe M.2',
     brand: 'Samsung',
+    manufacturer: 'Samsung',
+    verification: 'UNVERIFIED',
     tierUk: 'Флагман PCIe 4.0',
     summaryUk: '2 ТБ, читання до 7450 МБ/с, M.2 2280, висока витривалість TBW.',
     model3d: 'nvme-heatsink',
@@ -389,6 +420,8 @@ export const DEMO_CATALOG: ComponentDto[] = [
     category: 'STORAGE',
     name: 'Kingston KC3000 1TB NVMe M.2',
     brand: 'Kingston',
+    manufacturer: 'Kingston',
+    verification: 'UNVERIFIED',
     tierUk: 'Швидкий базовий · 1 ТБ',
     summaryUk: '1 ТБ PCIe 4.0, читання до 7000 МБ/с, низькопрофільний графеновий тепловідвід.',
     model3d: 'nvme-bare',
@@ -412,6 +445,8 @@ export const DEMO_CATALOG: ComponentDto[] = [
     category: 'STORAGE',
     name: 'WD_BLACK SN850X 4TB Heatsink NVMe',
     brand: 'Western Digital',
+    manufacturer: 'Western Digital',
+    verification: 'UNVERIFIED',
     tierUk: 'Медіа / 3D архів · 4 ТБ',
     summaryUk: '4 ТБ PCIe 4.0 із масивним алюмінієвим радіатором, до 7300 МБ/с.',
     model3d: 'nvme-heatsink',
@@ -437,6 +472,8 @@ export const DEMO_CATALOG: ComponentDto[] = [
     category: 'PSU',
     name: 'Corsair RM850x ATX 3.1 (850W)',
     brand: 'Corsair',
+    manufacturer: 'Corsair',
+    verification: 'UNVERIFIED',
     tierUk: '80+ Gold · Повністю модульний',
     summaryUk: '850 Вт, нативний кабель 12V-2x6, напівпасивний режим Zero RPM.',
     model3d: 'psu-modular',
@@ -460,6 +497,8 @@ export const DEMO_CATALOG: ComponentDto[] = [
     category: 'PSU',
     name: 'Corsair HX1000i ATX 3.1 (1000W)',
     brand: 'Corsair',
+    manufacturer: 'Corsair',
+    verification: 'UNVERIFIED',
     tierUk: '80+ Platinum · Флагманський запас',
     summaryUk: '1000 Вт, цифровий контроль напруги, 12V-2x6 для систем із RTX 4090.',
     model3d: 'psu-modular',
@@ -483,6 +522,8 @@ export const DEMO_CATALOG: ComponentDto[] = [
     category: 'PSU',
     name: 'be quiet! System Power 10 (650W)',
     brand: 'be quiet!',
+    manufacturer: 'be quiet!',
+    verification: 'UNVERIFIED',
     tierUk: '80+ Bronze · Базовий',
     summaryUk: '650 Вт, підходить для систем середнього класу (недостатньо для 450 Вт флагманів).',
     model3d: 'psu-modular',
@@ -508,8 +549,11 @@ export const DEMO_CATALOG: ComponentDto[] = [
     category: 'CASE',
     name: 'Fractal Design North Charcoal TG',
     brand: 'Fractal Design',
+    manufacturer: 'Fractal Design',
+    verification: 'UNVERIFIED',
     tierUk: 'Архітектурний Mid-Tower · ATX',
-    summaryUk: 'Продувний фасад із рейками, загартоване скло, GPU до 355 мм, кулер до 170 мм, AIO 360 мм.',
+    summaryUk:
+      'Продувний фасад із рейками, загартоване скло, GPU до 355 мм, кулер до 170 мм, AIO 360 мм.',
     model3d: 'case-mesh-atx',
     specs: {
       formFactor: 'ATX',
@@ -532,8 +576,11 @@ export const DEMO_CATALOG: ComponentDto[] = [
     category: 'CASE',
     name: 'Lian Li O11 Vision Panoramic',
     brand: 'Lian Li',
+    manufacturer: 'Lian Li',
+    verification: 'UNVERIFIED',
     tierUk: 'Панорамна вітрина · Dual Glass',
-    summaryUk: 'Подвійне безрамкове скло, простір під GPU до 410 мм, кулер до 174 мм та 360 мм радіатор.',
+    summaryUk:
+      'Подвійне безрамкове скло, простір під GPU до 410 мм, кулер до 174 мм та 360 мм радіатор.',
     model3d: 'case-panoramic',
     specs: {
       formFactor: 'ATX',
@@ -556,6 +603,8 @@ export const DEMO_CATALOG: ComponentDto[] = [
     category: 'CASE',
     name: 'NZXT H5 Compact Studio',
     brand: 'NZXT',
+    manufacturer: 'NZXT',
+    verification: 'UNVERIFIED',
     tierUk: 'Компактний ATX · Ліміт GPU 315 мм',
     summaryUk: 'Стриманий компактний ATX; ліміт GPU 315 мм, кулер до 165 мм, радіатор до 240 мм.',
     model3d: 'case-compact-atx',
@@ -582,6 +631,8 @@ export const DEMO_CATALOG: ComponentDto[] = [
     category: 'COOLER',
     name: 'ARCTIC Liquid Freezer III 360 Black',
     brand: 'ARCTIC',
+    manufacturer: 'ARCTIC',
+    verification: 'UNVERIFIED',
     tierUk: 'СВО 360 мм · Максимальне відведення',
     summaryUk: '360 мм радіатор, 3×120 мм вентилятори, обплетені шланги, тиха помпа.',
     model3d: 'cooler-aio-360',
@@ -605,6 +656,8 @@ export const DEMO_CATALOG: ComponentDto[] = [
     category: 'COOLER',
     name: 'Noctua NH-D15 chromax.black',
     brand: 'Noctua',
+    manufacturer: 'Noctua',
+    verification: 'UNVERIFIED',
     tierUk: 'Двосекційна башта · 165 мм',
     summaryUk: '6 мідних теплових трубок, два 140/120 мм ротори, висота 165 мм, еталонна тиша.',
     model3d: 'cooler-air-dual',
@@ -628,8 +681,11 @@ export const DEMO_CATALOG: ComponentDto[] = [
     category: 'COOLER',
     name: 'DeepCool ASSASSIN IV Studio',
     brand: 'DeepCool',
+    manufacturer: 'DeepCool',
+    verification: 'UNVERIFIED',
     tierUk: 'Висока башта · 172 мм',
-    summaryUk: 'Монолітний чорний куб-радіатор висотою 172 мм — потребує корпусу з запасом >172 мм.',
+    summaryUk:
+      'Монолітний чорний куб-радіатор висотою 172 мм — потребує корпусу з запасом >172 мм.',
     model3d: 'cooler-air-dual',
     specs: {
       coolerType: 'AIR',
@@ -648,21 +704,58 @@ export const DEMO_CATALOG: ComponentDto[] = [
   },
 ];
 
+export function slotsToEntries(slots: BuildSlots): BuildEntryDto[] {
+  const entries: BuildEntryDto[] = [];
+  for (const cat of CATEGORY_ORDER) {
+    const id = slots[cat];
+    if (id) {
+      entries.push({ componentId: id, category: cat, quantity: 1 });
+    }
+  }
+  return entries;
+}
+
+export function entriesToSlots(entries: BuildEntryDto[]): BuildSlots {
+  const slots: BuildSlots = {
+    CPU: null,
+    MOTHERBOARD: null,
+    GPU: null,
+    MEMORY: null,
+    STORAGE: null,
+    PSU: null,
+    CASE: null,
+    COOLER: null,
+  };
+  for (const e of entries) {
+    if (!slots[e.category]) {
+      slots[e.category] = e.componentId;
+    }
+  }
+  return slots;
+}
+
+const DEFAULT_SLOTS: BuildSlots = {
+  CPU: 'cpu-r7-7800x3d',
+  MOTHERBOARD: 'mb-x670e-proart',
+  GPU: 'gpu-4080s-proart',
+  MEMORY: 'ram-ddr5-64-6000',
+  STORAGE: 'ssd-990pro-2tb',
+  PSU: 'psu-rm850x',
+  CASE: 'case-north-mesh',
+  COOLER: 'cool-aio-360',
+};
+
 export const DEFAULT_DEMO_BUILD: PCBuildDto = {
-  schemaVersion: '1.0',
+  schemaVersion: 1,
   id: 'build-forge-studio-01',
   name: 'FORGE Studio Reference AM5',
+  revision: 0,
+  createdAt: FIXTURE_STAMP,
   updatedAt: FIXTURE_STAMP,
-  slots: {
-    CPU: 'cpu-r7-7800x3d',
-    MOTHERBOARD: 'mb-x670e-proart',
-    GPU: 'gpu-4080s-proart',
-    RAM: 'ram-ddr5-64-6000',
-    STORAGE: 'ssd-990pro-2tb',
-    PSU: 'psu-rm850x',
-    CASE: 'case-north-mesh',
-    COOLER: 'cool-aio-360',
-  },
+  slots: DEFAULT_SLOTS,
+  entries: slotsToEntries(DEFAULT_SLOTS),
+  budgetUah: null,
+  manualPrices: {},
 };
 
 export function getComponentById(
@@ -719,7 +812,7 @@ export const BEGINNER_PRESETS: BeginnerPreset[] = [
       CPU: 'cpu-r5-7600x',
       MOTHERBOARD: 'mb-b650-tomahawk',
       GPU: 'gpu-4070s-dual',
-      RAM: 'ram-ddr5-32-6000',
+      MEMORY: 'ram-ddr5-32-6000',
       STORAGE: 'ssd-kc3000-1tb',
       PSU: 'psu-rm850x',
       CASE: 'case-north-mesh',
@@ -735,7 +828,7 @@ export const BEGINNER_PRESETS: BeginnerPreset[] = [
       CPU: 'cpu-r7-7800x3d',
       MOTHERBOARD: 'mb-x670e-proart',
       GPU: 'gpu-4080s-proart',
-      RAM: 'ram-ddr5-64-6000',
+      MEMORY: 'ram-ddr5-64-6000',
       STORAGE: 'ssd-990pro-2tb',
       PSU: 'psu-rm850x',
       CASE: 'case-north-mesh',
@@ -751,7 +844,7 @@ export const BEGINNER_PRESETS: BeginnerPreset[] = [
       CPU: 'cpu-r7-7800x3d',
       MOTHERBOARD: 'mb-x670e-proart',
       GPU: 'gpu-4090-suprim',
-      RAM: 'ram-ddr5-64-6000',
+      MEMORY: 'ram-ddr5-64-6000',
       STORAGE: 'ssd-sn850x-4tb',
       PSU: 'psu-hx1000i',
       CASE: 'case-o11-panoramic',
@@ -774,21 +867,21 @@ export const GLOSSARY_ENTRIES: GlossaryEntry[] = [
       'Окрім суми номінальних TDP процесора й відеокарти, враховуються пікові стрибки споживання та запас 25–30% для тихої й стабільної роботи блока живлення.',
   },
   {
-    term: 'Габарити GPU та висота кулера (мм)',
+    term: 'Габарити GPU та радіатор СВО (мм)',
     shortUk: 'Фізичні обмеження внутрішнього простору корпусу.',
     detailUk:
       'Якщо довжина відеокарти (наприклад, 336 мм) або радіатор СВО (360 мм) перевищують ліміт корпусу, вузол фізично не поміститься.',
   },
   {
-    term: 'Статус UNKNOWN (BIOS / Дані)',
-    shortUk: 'Відсутність підтверджених даних не дорівнює сумісності.',
+    term: 'Статус UNKNOWN та UNVERIFIED',
+    shortUk: 'Відсутність підтверджених даних ніколи не дорівнює PASS.',
     detailUk:
-      'За стандартом FORGE (FR05), якщо версія BIOS плати або габарити не підтверджені у каталозі, система чесно показує UNKNOWN замість хибного PASS.',
+      'За стандартом FORGE (FR05 / Claude CONTRACT.md), збірка вважається повністю сумісною лише при verifiedCompatible=true (PASS + повний склад), а неперевірені специфікації завжди позначаються явно.',
   },
 ];
 
 const SEVERITY_RANK: Record<RuleSeverity, number> = {
-  NA: 0,
+  NOT_APPLICABLE: 0,
   PASS: 1,
   WARNING: 2,
   UNKNOWN: 3,
@@ -796,10 +889,8 @@ const SEVERITY_RANK: Record<RuleSeverity, number> = {
 };
 
 /**
- * UI-ONLY DEMO FIXTURE PREVIEW EVALUATOR.
- * Clearly tagged `authority: 'DEMO_FIXTURE_PREVIEW'`.
- * Replaced 100% by `POST /api/v1/builds/validate` when Claude's Java API (#1) is running.
- * Strictly respects PRD rule: missing specs/BIOS ALWAYS yield UNKNOWN, never PASS.
+ * UI-ONLY DEMO FIXTURE PREVIEW EVALUATOR aligned with Claude PR #6 CompatibilityReport shape.
+ * Replaced 100% by Claude's Java API (`GET /api/v1/builds/{id}/compatibility`) when local API is running.
  */
 export function evaluateDemoFixturePreview(
   slots: BuildSlots,
@@ -808,15 +899,20 @@ export function evaluateDemoFixturePreview(
   const cpu = getComponentById(catalog, slots.CPU);
   const mobo = getComponentById(catalog, slots.MOTHERBOARD);
   const gpu = getComponentById(catalog, slots.GPU);
-  const ram = getComponentById(catalog, slots.RAM);
+  const memory = getComponentById(catalog, slots.MEMORY);
   const storage = getComponentById(catalog, slots.STORAGE);
   const psu = getComponentById(catalog, slots.PSU);
   const pcCase = getComponentById(catalog, slots.CASE);
   const cooler = getComponentById(catalog, slots.COOLER);
 
-  const selected = [cpu, mobo, gpu, ram, storage, psu, pcCase, cooler].filter(
+  const selected = [cpu, mobo, gpu, memory, storage, psu, pcCase, cooler].filter(
     (c): c is ComponentDto => c !== null,
   );
+  const missingCategories: ComponentCategory[] = CATEGORY_ORDER.filter((c) => !slots[c]);
+  const complete = missingCategories.length === 0;
+  const unverifiedComponentIds = selected
+    .filter((c) => c.verification !== 'VERIFIED')
+    .map((c) => c.id);
 
   let totalPriceUah = 0;
   let missingPriceCount = 0;
@@ -831,9 +927,9 @@ export function evaluateDemoFixturePreview(
   const baseSystemW = 45;
   const estimatedPowerW =
     baseSystemW +
-    (cpu?.specs.tdpW ?? 0) +
+    (cpu?.specs.maxPowerW ?? cpu?.specs.tdpW ?? 0) +
     (gpu?.specs.tdpW ?? 0) +
-    (ram?.specs.tdpW ?? 0) +
+    (memory?.specs.tdpW ?? 0) +
     (storage?.specs.tdpW ?? 0) +
     (cooler?.specs.tdpW ?? 0);
   const recommendedPsuW = Math.ceil((estimatedPowerW * 1.35) / 50) * 50;
@@ -871,7 +967,6 @@ export function evaluateDemoFixturePreview(
         source: 'DEMO_FIXTURE_PREVIEW',
       });
 
-      // BIOS check: missing biosVerifiedFor OR unverified cpuGeneration MUST yield UNKNOWN
       if (
         !cpu.specs.cpuGeneration ||
         !mobo.specs.biosVerifiedFor ||
@@ -891,34 +986,34 @@ export function evaluateDemoFixturePreview(
     }
   }
 
-  // 2. RAM <-> Motherboard memory type
-  if (ram && mobo) {
-    if (!ram.specs.memoryType || !mobo.specs.memoryType) {
+  // 2. MEMORY <-> Motherboard memory type
+  if (memory && mobo) {
+    if (!memory.specs.memoryType || !mobo.specs.memoryType) {
       issues.push({
-        ruleId: 'PREVIEW_RAM_TYPE',
+        ruleId: 'PREVIEW_MEMORY_TYPE',
         severity: 'UNKNOWN',
-        affectedSlots: ['RAM', 'MOTHERBOARD'],
+        affectedSlots: ['MEMORY', 'MOTHERBOARD'],
         titleUk: 'Відсутні дані про стандарт оперативної пам’яті',
         explanationUk: 'Неможливо підтвердити сумісність DDR без явної специфікації обох вузлів.',
         source: 'DEMO_FIXTURE_PREVIEW',
       });
-    } else if (ram.specs.memoryType !== mobo.specs.memoryType) {
+    } else if (memory.specs.memoryType !== mobo.specs.memoryType) {
       issues.push({
-        ruleId: 'PREVIEW_RAM_TYPE',
+        ruleId: 'PREVIEW_MEMORY_TYPE',
         severity: 'CONFLICT',
-        affectedSlots: ['RAM', 'MOTHERBOARD'],
-        titleUk: `Несумісний стандарт пам’яті: ${ram.specs.memoryType} на платі ${mobo.specs.memoryType}`,
-        explanationUk: `Модулі ${ram.name} (${ram.specs.memoryType}) фізично не підходять у слоти ${mobo.specs.memoryType}.`,
+        affectedSlots: ['MEMORY', 'MOTHERBOARD'],
+        titleUk: `Несумісний стандарт пам’яті: ${memory.specs.memoryType} на платі ${mobo.specs.memoryType}`,
+        explanationUk: `Модулі ${memory.name} (${memory.specs.memoryType}) фізично не підходять у слоти ${mobo.specs.memoryType}.`,
         recommendationUk: `Оберіть комплект ${mobo.specs.memoryType}.`,
         source: 'DEMO_FIXTURE_PREVIEW',
       });
     } else {
       issues.push({
-        ruleId: 'PREVIEW_RAM_TYPE',
+        ruleId: 'PREVIEW_MEMORY_TYPE',
         severity: 'PASS',
-        affectedSlots: ['RAM', 'MOTHERBOARD'],
-        titleUk: `Пам’ять ${ram.specs.memoryType} сумісна`,
-        explanationUk: `${ram.specs.capacityGb} ГБ (${ram.specs.memorySticks}×) коректно підтримується платою.`,
+        affectedSlots: ['MEMORY', 'MOTHERBOARD'],
+        titleUk: `Пам’ять ${memory.specs.memoryType} сумісна`,
+        explanationUk: `${memory.specs.capacityGb} ГБ (${memory.specs.memorySticks}×) коректно підтримується платою.`,
         source: 'DEMO_FIXTURE_PREVIEW',
       });
     }
@@ -1039,7 +1134,8 @@ export function evaluateDemoFixturePreview(
         severity: 'UNKNOWN',
         affectedSlots: ['COOLER', 'CASE'],
         titleUk: 'Невідомий тип системи охолодження',
-        explanationUk: 'У специфікації кулера відсутній тип (AIR / AIO) — сумісність із корпусом не підтверджено.',
+        explanationUk:
+          'У специфікації кулера відсутній тип (AIR / AIO) — сумісність із корпусом не підтверджено.',
         source: 'DEMO_FIXTURE_PREVIEW',
       });
     }
@@ -1089,7 +1185,7 @@ export function evaluateDemoFixturePreview(
     }
   }
 
-  let overallStatus: RuleSeverity = 'NA';
+  let overallStatus: RuleSeverity = 'NOT_APPLICABLE';
   for (const issue of issues) {
     if (SEVERITY_RANK[issue.severity] > SEVERITY_RANK[overallStatus]) {
       overallStatus = issue.severity;
@@ -1098,6 +1194,10 @@ export function evaluateDemoFixturePreview(
 
   return {
     overallStatus,
+    complete,
+    missingCategories,
+    verifiedCompatible: overallStatus === 'PASS' && complete && unverifiedComponentIds.length === 0,
+    unverifiedComponentIds,
     estimatedPowerW,
     recommendedPsuW,
     totalPriceUah,
@@ -1108,10 +1208,6 @@ export function evaluateDemoFixturePreview(
   };
 }
 
-/**
- * Returns the exact worst RuleSeverity for placing `candidate` into `currentSlots`,
- * preserving UNKNOWN and WARNING faithfully (never mislabeling them as PASS).
- */
 export function evaluateCandidateSeverityInPreview(
   candidate: ComponentDto,
   currentSlots: BuildSlots,
@@ -1132,8 +1228,64 @@ export function evaluateCandidateSeverityInPreview(
   return worst;
 }
 
+/**
+ * Serializes build to Claude PR #6 compatible JSON document (`schemaVersion: 1`, `build.entries[]`, `revision`)
+ * preserving PRD v1.1 FR09 `budgetUah` and `manualPrices` (acceptance case (e)).
+ */
 export function serializeBuildJson(build: PCBuildDto): string {
-  return JSON.stringify(build, null, 2);
+  const doc = {
+    schemaVersion: 1,
+    build: {
+      id: build.id,
+      name: build.name,
+      revision: build.revision,
+      createdAt: build.createdAt,
+      updatedAt: build.updatedAt,
+      entries: build.entries,
+      budgetUah: build.budgetUah,
+      manualPrices: build.manualPrices,
+    },
+  };
+  return JSON.stringify(doc, null, 2);
+}
+
+function normalizeCategory(raw: unknown): ComponentCategory | null {
+  if (raw === 'RAM') return 'MEMORY'; // backward-compatible import alias
+  if (typeof raw === 'string' && (CATEGORY_ORDER as string[]).includes(raw)) {
+    return raw as ComponentCategory;
+  }
+  return null;
+}
+
+function parseManualPrices(
+  raw: unknown,
+  validIds: Set<string>,
+): { ok: true; manualPrices: Record<string, ManualPriceEntry> } | { ok: false; errorUk: string } {
+  if (raw === undefined || raw === null) return { ok: true, manualPrices: {} };
+  if (typeof raw !== 'object' || Array.isArray(raw)) {
+    return { ok: false, errorUk: 'Некоректний формат поля manualPrices.' };
+  }
+  const out: Record<string, ManualPriceEntry> = {};
+  for (const [compId, val] of Object.entries(raw as Record<string, unknown>)) {
+    if (!validIds.has(compId)) {
+      return { ok: false, errorUk: `Невідомий компонент "${compId}" у manualPrices.` };
+    }
+    if (!val || typeof val !== 'object' || Array.isArray(val)) {
+      return { ok: false, errorUk: `Некоректний запис ручної ціни для "${compId}".` };
+    }
+    const entry = val as Record<string, unknown>;
+    if (
+      typeof entry.priceUah !== 'number' ||
+      !Number.isFinite(entry.priceUah) ||
+      entry.priceUah <= 0 ||
+      typeof entry.enteredAt !== 'string' ||
+      Number.isNaN(Date.parse(entry.enteredAt))
+    ) {
+      return { ok: false, errorUk: `Некоректна сума або дата ручної ціни для "${compId}".` };
+    }
+    out[compId] = { priceUah: Math.round(entry.priceUah), enteredAt: entry.enteredAt };
+  }
+  return { ok: true, manualPrices: out };
 }
 
 export function parseBuildJson(
@@ -1151,67 +1303,99 @@ export function parseBuildJson(
     return { ok: false, errorUk: 'Некоректний формат збірки: очікується JSON-об’єкт.' };
   }
 
-  const obj = parsed as Record<string, unknown>;
-  if (obj.schemaVersion !== '1.0') {
+  const root = parsed as Record<string, unknown>;
+  if (root.schemaVersion !== 1) {
     return {
       ok: false,
-      errorUk: `Непідтримувана версія схеми "${String(obj.schemaVersion ?? 'відсутня')}" (очікується "1.0").`,
+      errorUk: `Непідтримувана версія схеми "${String(root.schemaVersion ?? 'відсутня')}" (очікується ціле число 1 згідно з Java Contract).`,
     };
   }
 
-  if (!obj.slots || typeof obj.slots !== 'object' || Array.isArray(obj.slots)) {
-    return { ok: false, errorUk: 'У файлі відсутній коректний об’єкт "slots" із комплектуючими.' };
-  }
+  const b =
+    root.build && typeof root.build === 'object' && !Array.isArray(root.build)
+      ? (root.build as Record<string, unknown>)
+      : root;
 
-  const rawSlots = obj.slots as Record<string, unknown>;
   const validIds = new Set(catalog.map((c) => c.id));
-  const cleanSlots = {} as BuildSlots;
+  const cleanEntries: BuildEntryDto[] = [];
 
-  for (const cat of CATEGORY_ORDER) {
-    const val = rawSlots[cat];
-    if (val === null || val === undefined) {
-      cleanSlots[cat] = null;
-    } else if (typeof val === 'string' && validIds.has(val)) {
-      const comp = catalog.find((c) => c.id === val);
-      if (comp && comp.category === cat) {
-        cleanSlots[cat] = val;
-      } else {
+  if (Array.isArray(b.entries)) {
+    for (const rawEntry of b.entries) {
+      if (!rawEntry || typeof rawEntry !== 'object' || Array.isArray(rawEntry)) {
+        return { ok: false, errorUk: 'Некоректний елемент у масиві "entries".' };
+      }
+      const item = rawEntry as Record<string, unknown>;
+      const cat = normalizeCategory(item.category);
+      const compId = item.componentId;
+      const qty = item.quantity;
+      if (
+        !cat ||
+        typeof compId !== 'string' ||
+        !validIds.has(compId) ||
+        typeof qty !== 'number' ||
+        !Number.isInteger(qty) ||
+        qty < 1 ||
+        qty > 16
+      ) {
         return {
           ok: false,
-          errorUk: `Компонент "${val}" не належить до категорії ${cat}.`,
+          errorUk: `Некоректний запис компонента "${String(compId)}" у "entries".`,
         };
       }
-    } else {
-      return {
-        ok: false,
-        errorUk: `Невідомий ідентифікатор компонента "${String(val)}" у слоті ${cat}.`,
-      };
+      const comp = catalog.find((c) => c.id === compId);
+      if (!comp || comp.category !== cat) {
+        return { ok: false, errorUk: `Компонент "${compId}" не належить до категорії ${cat}.` };
+      }
+      cleanEntries.push({ componentId: compId, category: cat, quantity: qty });
     }
+  } else {
+    return { ok: false, errorUk: 'У файлі відсутній масив "entries" із комплектуючими.' };
+  }
+
+  const manualRes = parseManualPrices(b.manualPrices, validIds);
+  if (!manualRes.ok) return manualRes;
+
+  let budgetUah: number | null = null;
+  if (b.budgetUah !== undefined && b.budgetUah !== null) {
+    if (typeof b.budgetUah !== 'number' || !Number.isFinite(b.budgetUah) || b.budgetUah <= 0) {
+      return { ok: false, errorUk: 'Некоректне значення бюджету budgetUah.' };
+    }
+    budgetUah = Math.round(b.budgetUah);
   }
 
   const name =
-    typeof obj.name === 'string' && obj.name.trim().length > 0
-      ? obj.name.trim().slice(0, 80)
+    typeof b.name === 'string' && b.name.trim().length > 0
+      ? b.name.trim().slice(0, 80)
       : 'Імпортована збірка FORGE';
   const id =
-    typeof obj.id === 'string' && obj.id.trim().length > 0
-      ? obj.id.trim().slice(0, 64)
+    typeof b.id === 'string' && b.id.trim().length > 0
+      ? b.id.trim().slice(0, 64)
       : `build-import-${Date.now()}`;
+  const revision =
+    typeof b.revision === 'number' && Number.isInteger(b.revision) && b.revision >= 0
+      ? b.revision
+      : 0;
+  const nowIso = new Date().toISOString();
 
   return {
     ok: true,
     build: {
-      schemaVersion: '1.0',
+      schemaVersion: 1,
       id,
       name,
-      updatedAt: new Date().toISOString(),
-      slots: cleanSlots,
+      revision,
+      createdAt: typeof b.createdAt === 'string' ? b.createdAt : nowIso,
+      updatedAt: nowIso,
+      slots: entriesToSlots(cleanEntries),
+      entries: cleanEntries,
+      budgetUah,
+      manualPrices: manualRes.manualPrices,
     },
   };
 }
 
 export function formatUah(amount: number | null): string {
-  if (amount === null) return 'Ціна недоступна';
+  if (amount === null || !Number.isFinite(amount)) return 'Ціна недоступна';
   return `${new Intl.NumberFormat('uk-UA').format(amount)} ₴`;
 }
 
