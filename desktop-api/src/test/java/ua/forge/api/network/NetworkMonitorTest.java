@@ -24,7 +24,10 @@ import static org.junit.jupiter.api.Assertions.*;
 
 /** FR12a/FR12c-style checks against a local mock server (no real network). */
 class NetworkMonitorTest {
-    record Reply(int status, String type, String body, long delayMs, String location) {
+    record Reply(int status, String type, String body, long delayMs, String location, long bodyStallMs) {
+        Reply(int status, String type, String body, long delayMs, String location) {
+            this(status, type, body, delayMs, location, 0);
+        }
     }
 
     volatile Reply reply;
@@ -51,7 +54,14 @@ class NetworkMonitorTest {
             }
             exchange.sendResponseHeaders(r.status(), bytes.length == 0 ? -1 : bytes.length);
             try (OutputStream out = exchange.getResponseBody()) {
+                if (r.bodyStallMs() > 0) {
+                    out.write(bytes, 0, Math.min(18, bytes.length));
+                    out.flush();
+                    Thread.sleep(r.bodyStallMs());
+                }
                 out.write(bytes);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
             } catch (IOException ignored) {
                 // client gave up (timeout test)
             }
@@ -149,6 +159,42 @@ class NetworkMonitorTest {
         }
         assertTrue(worst < 50_000_000L, "status()/checkNow() must not wait for the network; worst " + worst / 1_000_000 + " ms");
         await(st -> st.reason() == OfflineReason.TIMEOUT);
+    }
+
+    @Test
+    void stalledBodyIsCutOffByTheSameDeadline() throws Exception { // round-5 P1-2
+        reply = new Reply(200, "application/json", okBody("ok", "ok"), 0, null, 10_000);
+        NetworkMonitor m = monitor(startServer(), Duration.ofMillis(500));
+        long t0 = System.nanoTime();
+        assertEquals(OfflineReason.TIMEOUT, m.probe().reason());
+        long ms = (System.nanoTime() - t0) / 1_000_000;
+        assertTrue(ms < 1500, "probe must end near the 500 ms deadline, took " + ms + " ms");
+        reply = new Reply(200, "application/json", okBody("ok", "ok"), 0, null);
+        m.start();
+        await(st -> st.mode() == NetworkMode.ONLINE);
+    }
+
+    @Test
+    void oversizedBodyIsRejectedWithoutReadingItAll() throws Exception {
+        reply = new Reply(200, "application/json", "{\"pad\":\"" + "x".repeat(200_000) + "\"}", 0, null);
+        NetworkMonitor m = monitor(startServer(), Duration.ofSeconds(2));
+        assertEquals(OfflineReason.INVALID_BODY, m.probe().reason());
+    }
+
+    @Test
+    void manualChecksAreCoalesced() throws Exception { // round-5 P2-3
+        reply = new Reply(503, "text/plain", "down", 0, null);
+        NetworkMonitor m = new NetworkMonitor(new NetworkProperties(true, startServer(), Duration.ofSeconds(1),
+                Duration.ofSeconds(30), Duration.ofSeconds(60), Duration.ofSeconds(30)), Clock.systemUTC());
+        monitor = m;
+        m.start();
+        await(st -> st.lastCheckedAt() != null);
+        int before = requestedUris.size();
+        for (int i = 0; i < 300; i++) {
+            m.checkNow();
+        }
+        Thread.sleep(1500);
+        assertTrue(requestedUris.size() - before <= 1, "300 rapid re-checks caused " + (requestedUris.size() - before) + " requests");
     }
 
     @Test

@@ -20,7 +20,7 @@ public record RuleResult(String ruleId, CompatibilityStatus status, String messa
         Objects.requireNonNull(status);
         Objects.requireNonNull(message);
         affectedIds = List.copyOf(affectedIds);
-        evidence = Map.copyOf(evidence);
+        evidence = java.util.Collections.unmodifiableMap(new java.util.LinkedHashMap<>(evidence)); // keeps rule order
     }
 
     public static RuleResult notApplicable(String ruleId, String message) {

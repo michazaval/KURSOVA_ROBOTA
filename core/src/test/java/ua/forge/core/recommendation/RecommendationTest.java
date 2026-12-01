@@ -28,7 +28,8 @@ class RecommendationTest {
     void zeroPriceRecordsStillGiveACompatibleBuildLabeledNotVerified() { // budget case (a), journey 1
         RecommendationResult r = strategy.recommend(new RecommendationRequest(Purpose.GAMING, new BigDecimal("40000")), PriceBook.EMPTY);
         assertFalse(r.budgetVerified());
-        assertNull(r.budget(), "no totals presented as prices");
+        assertEquals(BudgetStatus.UNKNOWN, r.budget().status(), "PRD case (a): budget status UNKNOWN");
+        assertNull(r.budget().knownTotalUah(), "no totals presented as prices");
         assertTrue(r.notes().stream().anyMatch(n -> n.contains("Бюджет не перевірено")));
         assertNotEquals(CompatibilityStatus.CONFLICT, r.compatibility().overall(), r.compatibility().results().toString());
         assertTrue(r.compatibility().complete(), r.compatibility().missingCategories().toString());
@@ -48,7 +49,8 @@ class RecommendationTest {
                 .live(new PriceOffer("t-cpu-am5", "m", new BigDecimal("9000"), Availability.IN_STOCK, TestPriceBook.TEST_URL + "a", now))
                 .live(new PriceOffer("t-cpu-lga1700", "m", new BigDecimal("50000"), Availability.IN_STOCK, TestPriceBook.TEST_URL + "b", now));
         RecommendationResult r = strategy.recommend(new RecommendationRequest(Purpose.GAMING, new BigDecimal("20000")), book);
-        assertTrue(r.budgetVerified());
+        assertFalse(r.budgetVerified(), "only the CPU is priced");
+        assertTrue(r.notes().stream().anyMatch(n -> n.contains("частково")), r.notes().toString());
         assertEquals(List.of("t-cpu-am5"), r.candidates().get(ComponentCategory.CPU), "50 000 UAH CPU excluded by its known price");
         assertTrue(r.unpricedCandidateIds().contains("t-mb-am5"), "unpriced candidates are kept and listed");
         assertNotNull(r.budget());

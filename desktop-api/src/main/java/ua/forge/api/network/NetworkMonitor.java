@@ -13,8 +13,6 @@ import ua.forge.core.network.OfflineReason;
 import ua.forge.core.network.ServiceState;
 
 import javax.net.ssl.SSLException;
-import java.io.IOException;
-import java.io.InputStream;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -24,10 +22,13 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicLong;
 
 /**
@@ -40,6 +41,9 @@ import java.util.concurrent.atomic.AtomicLong;
 public class NetworkMonitor {
     private static final Logger log = LoggerFactory.getLogger(NetworkMonitor.class);
     static final String HEALTH_PATH = "/api/v1/health";
+    static final int MAX_BODY_BYTES = 64 * 1024;
+    /** Manual re-checks closer together than this are coalesced, so a UI loop cannot hammer the server. */
+    static final Duration MIN_MANUAL_INTERVAL = Duration.ofSeconds(2);
 
     private final NetworkProperties props;
     private final HealthClassifier classifier = HealthClassifier.current();
@@ -50,6 +54,8 @@ public class NetworkMonitor {
     private volatile NetworkStatus status;
     private volatile Duration backoff;
     private ScheduledFuture<?> next;
+    private volatile boolean checking;
+    private volatile Instant lastStartedAt;
 
     public NetworkMonitor(NetworkProperties props, Clock clock) {
         this.props = props;
@@ -81,7 +87,9 @@ public class NetworkMonitor {
 
     /** Requests an immediate check (e.g. a "retry" button); returns at once with the current status. */
     public synchronized NetworkStatus checkNow() {
-        if (props.enabled() && status.retrying()) {
+        Instant last = lastStartedAt;
+        boolean recent = last != null && Duration.between(last, clock.instant()).compareTo(MIN_MANUAL_INTERVAL) < 0;
+        if (props.enabled() && status.retrying() && !checking && !recent) {
             schedule(Duration.ZERO);
         }
         return status;
@@ -95,6 +103,8 @@ public class NetworkMonitor {
     }
 
     private void runCheck() {
+        checking = true;
+        lastStartedAt = clock.instant();
         HealthClassification result;
         try {
             result = probe();
@@ -102,7 +112,11 @@ public class NetworkMonitor {
             log.warn("Health check failed unexpectedly", e);
             result = classifier.transportFailure(OfflineReason.UNREACHABLE, e.getClass().getSimpleName());
         }
-        publish(result);
+        try {
+            publish(result);
+        } finally {
+            checking = false;
+        }
     }
 
     HealthClassification probe() {
@@ -112,21 +126,27 @@ public class NetworkMonitor {
                 .header("Accept", "application/json")
                 .header("Cache-Control", "no-cache")
                 .GET().build();
+        // One deadline for the whole exchange (connect, headers and body): a stalled body cannot hold the monitor.
+        CompletableFuture<HttpResponse<byte[]>> exchange = http.sendAsync(request, LimitedBodySubscriber.handler(MAX_BODY_BYTES));
         try {
-            HttpResponse<InputStream> response = http.send(request, HttpResponse.BodyHandlers.ofInputStream());
-            byte[] body;
-            try (InputStream in = response.body()) {
-                body = in.readNBytes(64 * 1024 + 1);
-            }
+            HttpResponse<byte[]> response = exchange.get(props.timeout().toMillis(), TimeUnit.MILLISECONDS);
             String type = response.headers().firstValue("Content-Type").orElse(null);
-            return classifier.classify(response.statusCode(), type, body, clock.instant());
-        } catch (HttpTimeoutException e) {
+            return classifier.classify(response.statusCode(), type, response.body(), clock.instant());
+        } catch (TimeoutException e) {
+            exchange.cancel(true);
             return classifier.transportFailure(OfflineReason.TIMEOUT, "timeout after " + props.timeout());
-        } catch (SSLException e) {
-            return classifier.transportFailure(OfflineReason.TLS_ERROR, e.getClass().getSimpleName());
-        } catch (IOException e) {
-            return classifier.transportFailure(OfflineReason.UNREACHABLE, e.getClass().getSimpleName());
+        } catch (ExecutionException e) {
+            Throwable cause = e.getCause();
+            if (cause instanceof HttpTimeoutException) {
+                return classifier.transportFailure(OfflineReason.TIMEOUT, "timeout after " + props.timeout());
+            }
+            if (cause instanceof SSLException) {
+                return classifier.transportFailure(OfflineReason.TLS_ERROR, cause.getClass().getSimpleName());
+            }
+            return classifier.transportFailure(OfflineReason.UNREACHABLE,
+                    cause == null ? "unknown" : cause.getClass().getSimpleName());
         } catch (InterruptedException e) {
+            exchange.cancel(true);
             Thread.currentThread().interrupt();
             return classifier.transportFailure(OfflineReason.UNREACHABLE, "interrupted");
         }

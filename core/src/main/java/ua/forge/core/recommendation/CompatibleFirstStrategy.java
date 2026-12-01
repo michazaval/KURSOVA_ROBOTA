@@ -2,9 +2,11 @@ package ua.forge.core.recommendation;
 
 import ua.forge.core.catalog.CatalogRepository;
 import ua.forge.core.compatibility.CompatibilityEngine;
+import ua.forge.core.compatibility.CompatibilityReport;
 import ua.forge.core.compatibility.CompatibilityStatus;
 import ua.forge.core.compatibility.PowerRule;
 import ua.forge.core.compatibility.ResolvedBuild;
+import ua.forge.core.compatibility.RuleResult;
 import ua.forge.core.domain.*;
 import ua.forge.core.price.*;
 import ua.forge.core.search.SearchService;
@@ -14,20 +16,26 @@ import java.time.Instant;
 import java.util.*;
 
 /**
- * Greedy, deterministic proposal (PRD "Offline budget flow"): fill categories in assembly order with the
- * best-ranked candidate that does not introduce a conflict. With known prices a budget excludes only candidates whose
- * known price no longer fits; unpriced candidates are never excluded and are reported. Without any price the
- * budget neither filters nor ranks and the result is labeled not verified.
+ * Deterministic proposal by bounded depth-first search (PRD "Offline budget flow", journey 1).
+ * <p>
+ * Categories are filled in assembly order. At each step the candidates that introduce no conflict are ordered
+ * compatibility-first (worst rule status involving the candidate: PASS &lt; WARNING &lt; UNKNOWN), then by documented
+ * purpose attributes, then by id. If a later required category ends up empty, the search backtracks and tries the
+ * next candidate of an earlier category, so a complete compatible build is found whenever one exists within the
+ * search bounds. With known prices a candidate is skipped only when its known price plus the cheapest known price
+ * reserved for each remaining category exceeds the budget; unpriced candidates are never excluded by budget.
  */
 public final class CompatibleFirstStrategy implements RecommendationStrategy {
     /**
-     * Assembly order. The case is chosen before GPU and cooler because it bounds their dimensions; choosing the
-     * largest GPU first could leave no case that fits it. The PSU is last because it depends on total draw.
+     * Assembly order. The case is chosen before GPU and cooler because it bounds their dimensions; the PSU is last
+     * because it depends on total draw.
      */
     static final List<ComponentCategory> ORDER = List.of(ComponentCategory.CPU, ComponentCategory.MOTHERBOARD,
             ComponentCategory.MEMORY, ComponentCategory.STORAGE, ComponentCategory.CASE, ComponentCategory.GPU,
             ComponentCategory.COOLER, ComponentCategory.PSU);
     static final int MAX_ALTERNATIVES = 5;
+    /** Upper bound of candidate placements tried in one search; keeps worst-case latency bounded. */
+    static final int MAX_STEPS = 4000;
 
     private final CatalogRepository catalog;
     private final CompatibilityEngine engine;
@@ -41,82 +49,206 @@ public final class CompatibleFirstStrategy implements RecommendationStrategy {
 
     @Override
     public RecommendationResult recommend(RecommendationRequest request, PriceBook prices) {
-        PriceResolver resolver = new PriceResolver(prices);
-        PCBuild build = PCBuild.create("recommendation", "Рекомендація", Instant.EPOCH);
-        Map<ComponentCategory, List<String>> candidates = new EnumMap<>(ComponentCategory.class);
-        Set<String> unpricedKept = new TreeSet<>();
-        List<String> notes = new ArrayList<>();
-        BigDecimal spent = BigDecimal.ZERO;
-        boolean anyPrice = false;
+        Search s = new Search(request, new PriceResolver(prices));
+        PCBuild start = PCBuild.create("recommendation", "Рекомендація", Instant.EPOCH);
+        boolean complete = s.fill(0, start, BigDecimal.ZERO);
+        PCBuild proposal = complete ? s.best : s.deepest;
 
-        for (ComponentCategory category : ORDER) {
-            if (!needed(category, request.purpose(), build, notes)) {
-                continue;
+        List<String> notes = new ArrayList<>(s.notesFor(proposal, complete));
+        CompatibilityReport report = engine.check(ResolvedBuild.resolve(proposal, catalog));
+        BudgetEvaluation budget = null;
+        boolean budgetVerified = false;
+        if (request.budgetUah() != null) {
+            budget = new BudgetEvaluator(prices).evaluate(proposal, request.budgetUah());
+            if (budget.status() == BudgetStatus.FITS && !report.complete()) {
+                budget = withStatus(budget, BudgetStatus.UNKNOWN); // never FITS for a build that cannot be completed
             }
-            List<Component> ranked = catalog.findByCategory(category).stream()
-                    .filter(c -> !search.causesConflict(build, c))
-                    .filter(c -> category != ComponentCategory.PSU || powerPasses(build, c))
-                    .sorted(PurposeRanking.forCategory(category, request.purpose()))
-                    .toList();
-            List<Component> affordable = new ArrayList<>();
-            for (Component c : ranked) {
-                Optional<ResolvedPrice> price = resolver.resolve(c.getId(), null);
-                anyPrice |= price.isPresent();
-                if (price.isEmpty()) {
-                    affordable.add(c);
-                    if (request.budgetUah() != null) {
-                        unpricedKept.add(c.getId());
-                    }
-                } else if (request.budgetUah() == null
-                        || spent.add(price.get().unitPriceUah()).compareTo(request.budgetUah()) <= 0) {
-                    affordable.add(c);
+            budgetVerified = budget.pricesAvailable() && budget.unpricedLineCount() == 0;
+        } else {
+            budgetVerified = proposal.getEntries().stream()
+                    .allMatch(e -> s.resolver.resolve(e.componentId(), null).isPresent()) && !proposal.isEmpty();
+        }
+        if (request.budgetUah() != null && !budgetVerified) {
+            notes.add(budget != null && budget.pricesAvailable()
+                    ? "Бюджет перевірено лише частково: для частини компонентів немає цін."
+                    : "Бюджет не перевірено — немає даних про ціни. Введіть ціни вручну або підключіться до сервера.");
+        }
+        return new RecommendationResult(request.purpose(), proposal.getEntries(), s.candidatesOf(proposal), report,
+                budget, budgetVerified, new ArrayList<>(s.unpricedKept), notes);
+    }
+
+    private static BudgetEvaluation withStatus(BudgetEvaluation b, BudgetStatus status) {
+        return new BudgetEvaluation(b.budgetUah(), status, b.knownTotalUah(), b.unpricedLineCount(),
+                b.unpricedComponentIds(), b.pricesAvailable(), b.provenance(), b.lines());
+    }
+
+    /** State of one search. */
+    private final class Search {
+        final RecommendationRequest request;
+        final PriceResolver resolver;
+        final Map<ComponentCategory, BigDecimal> reserve = new EnumMap<>(ComponentCategory.class);
+        final Map<ComponentCategory, List<String>> candidatesAtChoice = new EnumMap<>(ComponentCategory.class);
+        final Map<ComponentCategory, String> failure = new EnumMap<>(ComponentCategory.class);
+        final Set<String> unpricedKept = new TreeSet<>();
+        PCBuild best;
+        PCBuild deepest;
+        int deepestCount = -1;
+        int steps;
+        boolean limitReached;
+
+        Search(RecommendationRequest request, PriceResolver resolver) {
+            this.request = request;
+            this.resolver = resolver;
+            for (ComponentCategory category : ORDER) {
+                reserve.put(category, cheapestKnownOrZero(category));
+            }
+        }
+
+        /** Depth-first fill from {@code index}; true when every required category is filled. */
+        boolean fill(int index, PCBuild build, BigDecimal spent) {
+            if (build.getEntries().size() > deepestCount) {
+                deepest = build.copy();
+                deepestCount = build.getEntries().size();
+            }
+            if (index == ORDER.size()) {
+                best = build.copy();
+                return true;
+            }
+            ComponentCategory category = ORDER.get(index);
+            if (!needed(category, request.purpose(), build)) {
+                return fill(index + 1, build, spent);
+            }
+            List<Component> ranked = ranked(category, build);
+            if (ranked.isEmpty()) {
+                failure.putIfAbsent(category, catalog.findByCategory(category).isEmpty() ? "empty" : "incompatible");
+                return false;
+            }
+            BigDecimal laterReserve = BigDecimal.ZERO;
+            for (int i = index + 1; i < ORDER.size(); i++) {
+                laterReserve = laterReserve.add(reserve.get(ORDER.get(i)));
+            }
+            int tried = 0;
+            for (Component candidate : ranked) {
+                if (tried == MAX_ALTERNATIVES || steps >= MAX_STEPS) {
+                    limitReached |= steps >= MAX_STEPS;
+                    break;
+                }
+                Optional<ResolvedPrice> price = resolver.resolve(candidate.getId(), null);
+                if (price.isEmpty() && request.budgetUah() != null) {
+                    unpricedKept.add(candidate.getId());
+                }
+                BigDecimal after = price.map(p -> spent.add(p.unitPriceUah())).orElse(spent);
+                if (request.budgetUah() != null && price.isPresent()
+                        && after.add(laterReserve).compareTo(request.budgetUah()) > 0) {
+                    failure.putIfAbsent(category, "budget");
+                    continue;
+                }
+                tried++;
+                steps++;
+                PCBuild next = build.copy();
+                next.add(candidate, 1, Instant.EPOCH);
+                candidatesAtChoice.put(category, ranked.stream().limit(MAX_ALTERNATIVES).map(Component::getId).toList());
+                if (fill(index + 1, next, after)) {
+                    return true;
                 }
             }
-            if (affordable.isEmpty()) {
-                notes.add(ranked.isEmpty()
-                        ? "Немає сумісного кандидата для категорії «" + category.displayNameUk() + "»."
-                        : "Жоден сумісний кандидат категорії «" + category.displayNameUk() + "» не вкладається в бюджет за відомими цінами.");
-                continue;
-            }
-            candidates.put(category, affordable.stream().limit(MAX_ALTERNATIVES).map(Component::getId).toList());
-            Component chosen = affordable.getFirst();
-            build.add(chosen, 1, Instant.EPOCH);
-            Optional<ResolvedPrice> price = resolver.resolve(chosen.getId(), null);
-            if (price.isPresent()) {
-                spent = spent.add(price.get().unitPriceUah());
-            }
+            failure.putIfAbsent(category, "after-choices");
+            return false;
         }
 
-        boolean budgetVerified = anyPrice;
-        BudgetEvaluation budget = null;
-        if (request.budgetUah() != null && anyPrice) {
-            budget = new BudgetEvaluator(prices).evaluate(build, request.budgetUah());
+        /** Candidates introducing no conflict, compatibility-first, then purpose attributes, then id. */
+        List<Component> ranked(ComponentCategory category, PCBuild build) {
+            Map<String, Integer> severity = new HashMap<>();
+            List<Component> ok = new ArrayList<>();
+            for (Component c : catalog.findByCategory(category)) {
+                if (search.causesConflict(build, c)) {
+                    continue;
+                }
+                if (category == ComponentCategory.PSU && !powerPasses(build, c)) {
+                    continue;
+                }
+                severity.put(c.getId(), worstStatusInvolving(build, c));
+                ok.add(c);
+            }
+            Comparator<Component> order = Comparator.<Component>comparingInt(c -> severity.get(c.getId()))
+                    .thenComparing(PurposeRanking.forCategory(category, request.purpose()));
+            ok.sort(order);
+            return ok;
         }
-        if (!anyPrice) {
-            notes.add("Бюджет не перевірено — немає даних про ціни. Введіть ціни вручну або підключіться до сервера.");
+
+        int worstStatusInvolving(PCBuild build, Component candidate) {
+            PCBuild whatIf = build.copy();
+            whatIf.add(candidate, 1, Instant.EPOCH);
+            int worst = 0;
+            for (RuleResult r : engine.check(ResolvedBuild.resolve(whatIf, catalog)).results()) {
+                if (r.affectedIds().contains(candidate.getId())) {
+                    worst = Math.max(worst, r.status().severity());
+                }
+            }
+            return worst;
         }
-        return new RecommendationResult(request.purpose(), build.getEntries(), candidates,
-                engine.check(ResolvedBuild.resolve(build, catalog)), budget, budgetVerified,
-                new ArrayList<>(unpricedKept), notes);
+
+        BigDecimal cheapestKnownOrZero(ComponentCategory category) {
+            BigDecimal min = null;
+            for (Component c : catalog.findByCategory(category)) {
+                Optional<ResolvedPrice> p = resolver.resolve(c.getId(), null);
+                if (p.isEmpty()) {
+                    return BigDecimal.ZERO; // an unpriced candidate might be chosen: reserve nothing
+                }
+                min = min == null || p.get().unitPriceUah().compareTo(min) < 0 ? p.get().unitPriceUah() : min;
+            }
+            return min == null ? BigDecimal.ZERO : min;
+        }
+
+        Map<ComponentCategory, List<String>> candidatesOf(PCBuild proposal) {
+            Map<ComponentCategory, List<String>> result = new EnumMap<>(ComponentCategory.class);
+            for (BuildEntry e : proposal.getEntries()) {
+                List<String> list = candidatesAtChoice.getOrDefault(e.category(), List.of(e.componentId()));
+                List<String> ordered = new ArrayList<>(List.of(e.componentId()));
+                list.stream().filter(id -> !id.equals(e.componentId())).forEach(ordered::add);
+                result.put(e.category(), ordered);
+            }
+            return result;
+        }
+
+        List<String> notesFor(PCBuild proposal, boolean complete) {
+            List<String> notes = new ArrayList<>();
+            Optional<Processor> cpu = ResolvedBuild.resolve(proposal, catalog).cpu();
+            if (request.purpose() == Purpose.BALANCED && proposal.entriesOf(ComponentCategory.GPU).isEmpty()
+                    && cpu.map(Processor::getIntegratedGraphics).orElse(null) == Boolean.TRUE) {
+                notes.add("Збалансована збірка використовує вбудовану графіку процесора; відеокарту можна додати пізніше.");
+            }
+            if (complete) {
+                return notes;
+            }
+            for (ComponentCategory category : ORDER) {
+                if (!proposal.entriesOf(category).isEmpty() || !needed(category, request.purpose(), proposal)) {
+                    continue;
+                }
+                String name = category.displayNameUk();
+                String reason = failure.getOrDefault(category, "after-choices");
+                notes.add(switch (reason) {
+                    case "empty" -> "У каталозі немає компонентів категорії «" + name + "».";
+                    case "budget" -> "Не знайдено «" + name + "», що вкладається в бюджет за відомими цінами разом з іншими компонентами.";
+                    default -> "Не вдалося підібрати «" + name + "», сумісну з іншими компонентами, серед перевірених варіантів.";
+                });
+            }
+            if (limitReached) {
+                notes.add("Пошук обмежено " + MAX_STEPS + " варіантами; повна збірка може існувати серед неперевірених.");
+            }
+            return notes;
+        }
     }
 
     /**
      * GPU: always for gaming/workstation; for balanced only when the chosen CPU does not have known integrated
      * graphics. Cooler: skipped only when the chosen CPU is known to ship with a box cooler.
      */
-    private boolean needed(ComponentCategory category, Purpose purpose, PCBuild build, List<String> notes) {
+    private boolean needed(ComponentCategory category, Purpose purpose, PCBuild build) {
         Optional<Processor> cpu = ResolvedBuild.resolve(build, catalog).cpu();
         return switch (category) {
-            case GPU -> {
-                if (purpose != Purpose.BALANCED) {
-                    yield true;
-                }
-                boolean igpu = cpu.map(Processor::getIntegratedGraphics).orElse(null) == Boolean.TRUE;
-                if (igpu) {
-                    notes.add("Збалансована збірка використовує вбудовану графіку процесора; відеокарту можна додати пізніше.");
-                }
-                yield !igpu;
-            }
+            case GPU -> purpose != Purpose.BALANCED
+                    || cpu.map(Processor::getIntegratedGraphics).orElse(null) != Boolean.TRUE;
             case COOLER -> cpu.map(Processor::getBoxCoolerIncluded).orElse(null) != Boolean.TRUE;
             default -> true;
         };

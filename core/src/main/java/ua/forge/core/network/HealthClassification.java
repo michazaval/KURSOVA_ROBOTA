@@ -14,7 +14,7 @@ import java.util.Map;
 public record HealthClassification(NetworkMode mode, OfflineReason reason, boolean degraded,
                                    Map<String, ServiceState> services, boolean clockSkew, String detail) {
     public HealthClassification {
-        services = Map.copyOf(services);
+        services = java.util.Collections.unmodifiableMap(new java.util.TreeMap<>(services));
     }
 
     static HealthClassification offline(OfflineReason reason, String detail) {

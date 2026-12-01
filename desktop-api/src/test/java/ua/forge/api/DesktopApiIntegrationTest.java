@@ -345,7 +345,8 @@ class DesktopApiIntegrationTest {
         assertEquals(200, r.status(), r.raw());
         JsonNode rec = r.body().get("recommendation");
         assertFalse(rec.get("budgetVerified").asBoolean());
-        assertTrue(rec.get("budget").isNull());
+        assertEquals("UNKNOWN", rec.get("budget").get("status").asString(), "PRD case (a)");
+        assertTrue(rec.get("budget").get("knownTotalUah").isNull(), "no totals presented as prices");
         assertTrue(rec.get("compatibility").get("complete").asBoolean(), rec.toString());
         assertNotEquals("CONFLICT", rec.get("compatibility").get("overall").asString());
         String saved = r.body().get("savedBuildId").asString();

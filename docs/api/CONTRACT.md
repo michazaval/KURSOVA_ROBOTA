@@ -22,7 +22,7 @@ Sample data for the frontend: [data/samples](../../data/samples) (demo fixtures,
 ## Endpoints (`/api/v1`)
 | Method | Path | Notes |
 |---|---|---|
-| GET | `/health` | `status`, `apiVersion`, `catalogSize`, `catalogRecoveryNote` (non-null after backup recovery), `buildLoadProblems` |
+| GET | `/health` | local API only: `service` (`forge-desktop-api`), `status`, `apiVersion`, `catalogSize`, `catalogRecoveryNote` (non-null after backup recovery), `buildLoadProblems` |
 | GET | `/catalog/components` | `q`, `category`, repeated `range=attr:min:max` (bound may be empty), repeated `eq=attr:value`, `sort` (`name` or spec attribute), `desc`, `compatibleWith=<buildId>`, `limit` ≤ 500 → `{items, total}` |
 | GET/PUT/DELETE | `/catalog/components/{id}` | PUT body id must match path; category cannot change |
 | POST | `/catalog/components` | 201; strict parsing, unknown fields rejected |
@@ -38,7 +38,7 @@ Sample data for the frontend: [data/samples](../../data/samples) (demo fixtures,
 | GET | `/builds/{id}/budget?budgetUah=` | `BudgetEvaluation` (FR09) |
 | POST | `/compatibility/check` | `{entries:[{componentId, quantity?}]}` → `CompatibilityReport` for an unsaved selection |
 | POST | `/recommendations` | `{purpose: GAMING\|WORKSTATION\|BALANCED, budgetUah?, saveAsName?}` → `{recommendation, savedBuildId}` |
-| GET / POST | `/network`, `/network/check` | remote connectivity status (FR12a); POST schedules an immediate re-check and returns at once |
+| GET / POST | `/network`, `/network/check` | remote connectivity status (FR12a); POST schedules an immediate re-check and returns at once; re-checks within 2 s of the last one (or while one runs) are coalesced |
 | GET / POST | `/builds/{id}/export`, `/builds/import` | build document; import always gets a new id |
 
 ## Data model (JSON, `schemaVersion: 1`)
@@ -49,7 +49,8 @@ Sample data for the frontend: [data/samples](../../data/samples) (demo fixtures,
   booleans must be `true/false`, enums must be names, duplicate keys and unknown fields are rejected.
   Notable optional fields: CPU `maxPowerW` (PPT/PL2, preferred over `tdpW` for power), CPU `boxCoolerIncluded`,
   motherboard `m2SataSlots` (M.2 slots accepting SATA drives; unknown → SATA M.2 drives are UNKNOWN).
-- **PCBuild**: `id, name, revision, createdAt, updatedAt, entries[{componentId, category, quantity}]`. Limits: CPU/board/PSU/case/cooler 1,
+- **PCBuild**: `id, name, revision, createdAt, updatedAt, entries[{componentId, category, quantity}],
+  manualPrices{componentId:{priceUah, enteredAt}}` (keys must be entries; removing/replacing a part drops its manual price). Limits: CPU/board/PSU/case/cooler 1,
   memory kits 8, GPU 4, storage 16. Every change increments `revision`; send `expectedRevision` to reject stale edits
   (required for assistant-proposed changes).
 - **CompatibilityReport**: `overall` (`CONFLICT > UNKNOWN > WARNING > PASS > NOT_APPLICABLE`), `complete`, `missingCategories`,
@@ -77,11 +78,17 @@ Sample data for the frontend: [data/samples](../../data/samples) (demo fixtures,
   qualify it ("stale, oldest observedAt …" / "includes manual prices, entered …").
 - Market offers are not available yet (`PriceBook.EMPTY` until FR10/FR12c snapshots); manual prices work offline.
   Money is JSON number with ≤ 2 decimals (`8999.50`), never a string.
-- `RecommendationResult`: `purpose, entries (proposal, unsaved unless saveAsName), candidates{category:[ids ranked]},
-  compatibility, budget|null, budgetVerified, unpricedCandidateIds, notes[uk]`. Deterministic: categories in assembly order
-  (CPU, board, memory, storage, case, GPU, cooler, PSU), only candidates that introduce no conflict, ranked by documented
-  catalog attributes per purpose, ties by id; PSU must give a PASS/UNKNOWN power result. Without any price
-  `budgetVerified=false`, `budget=null` and a note says the budget is not verified; budget never filters unpriced candidates.
+- `RecommendationResult`: `purpose, entries (proposal, unsaved unless saveAsName), candidates{category:[ids ranked, chosen
+  first]} (keys in category enum order), compatibility, budget, budgetVerified, unpricedCandidateIds, notes[uk]`.
+  Deterministic bounded depth-first search: categories in assembly order (CPU, board, memory, storage, case, GPU, cooler,
+  PSU); per category only candidates introducing no conflict, ordered compatibility-first (worst rule status involving the
+  candidate PASS < WARNING < UNKNOWN), then documented purpose attributes, then id; up to 5 alternatives per category and
+  4000 placements; backtracks when a later required category cannot be filled. PSU must give a PASS/UNKNOWN power result.
+  `budget` is present whenever `budgetUah` is given (UNKNOWN with `knownTotalUah=null` when nothing is priced) and is never
+  FITS for an incomplete proposal. With known prices a candidate is skipped only if its known price plus the cheapest known
+  price reserved for each later category exceeds the budget; unpriced candidates are never excluded. `budgetVerified` is true
+  only when every proposed part is priced; otherwise a note says the budget is not (or only partly) verified. Notes for an
+  unfilled category say whether the catalog has none, none fits the budget, or none fits with the other choices.
 
 ## Remote connectivity (PRD v1.1 "Connectivity validation", FR12a)
 - Server endpoint from configuration only: `forge.network.server-url` / env `FORGE_SERVER_URL`, default
@@ -110,7 +117,13 @@ Sample data for the frontend: [data/samples](../../data/samples) (demo fixtures,
 | `offer` inside component, `freshness` | separate price model: `BudgetLine.price.source` LIVE/MANUAL/STALE, unpriced = null; no DEMO prices are ever served |
 | price filters `minPriceUah`/`sort=price_asc` | not in v1 (no market data yet); planned with FR10 snapshot |
 | `suggestedFilter` | `GET /catalog/components?category=…&compatibleWith=<buildId>` |
-| health `remoteStatus`, `services` | `GET /network` (`mode`, `services`); `/health` is the local API only |
+| health `remoteStatus`, `services.copilot` `UP/UNAVAILABLE` | `GET /network` (`mode`, `services.assistant` `OK/DOWN/UNKNOWN`); `/health` is the local API only |
+| component `brand`, nested `specs{…}` | `manufacturer`; typed fields are flat on the component (see data model) |
+| `wattageW`, `coolerMaxHeightMm`, `maxRadiatorMm` | `wattage`, `maxCoolerHeightMm`, `radiatorSizesMm` (set of supported lengths) |
+| `PUT /builds/{id}` (full replace) | `PATCH /builds/{id}` (name) + item endpoints with `expectedRevision` |
+| `totalPriceUah`, `missingPriceCount` | `GET /builds/{id}/budget` → `knownTotalUah`, `unpricedLineCount` |
+| `recommendedPsuW` | no equivalent in v1 (power rule result + `estimatedPowerDrawW`) |
+| query `compatibleWithBuildId` | `compatibleWith` |
 | `/recommendations/build` (`gaming`, `workstation`, `balanced`) | `POST /recommendations` with `GAMING`/`WORKSTATION`/`BALANCED` |
 | fixed port 18742, no token | `FORGE_API_PORT` (or 0 + `FORGE_API_READY port=`), header `X-Forge-Token` from main process |
 | assistant chat/apply | FR11, planned (hour 48–72); apply will require `expectedRevision` |

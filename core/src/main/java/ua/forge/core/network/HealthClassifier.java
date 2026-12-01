@@ -26,7 +26,9 @@ public final class HealthClassifier {
     private static final Set<String> SERVICE_VALUES = Set.of("ok", "down");
     private static final Set<String> FIELDS = Set.of("service", "apiVersion", "status", "serverTime", "services");
 
-    private final JsonMapper mapper = JsonMapper.builder().build();
+    private final JsonMapper mapper = JsonMapper.builder()
+            .enable(tools.jackson.core.StreamReadFeature.STRICT_DUPLICATE_DETECTION)
+            .build();
     private final Set<Integer> supportedApiVersions;
 
     public HealthClassifier(Set<Integer> supportedApiVersions) {

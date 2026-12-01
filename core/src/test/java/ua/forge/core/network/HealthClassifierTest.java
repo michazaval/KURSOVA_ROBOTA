@@ -84,6 +84,12 @@ class HealthClassifierTest {
     }
 
     @Test
+    void duplicateKeysAreRejected() { // round-5 P2-4
+        String dup = body("ok", "ok", "ok", "2026-12-01T20:00:00Z", 1, "forge-server").replace("{\"service\"", "{\"service\":\"evil\",\"service\"");
+        assertEquals(NetworkMode.OFFLINE, ok(dup).mode());
+    }
+
+    @Test
     void unsupportedApiVersionIsIncompatible() {
         HealthClassification c = ok(body("ok", "ok", "ok", "2026-12-01T20:00:00Z", 2, "forge-server"));
         assertEquals(OfflineReason.INCOMPATIBLE, c.reason());
