@@ -4,6 +4,8 @@ import ua.forge.core.catalog.CatalogRepository;
 import ua.forge.core.compatibility.CompatibilityEngine;
 import ua.forge.core.compatibility.CompatibilityReport;
 import ua.forge.core.compatibility.CompatibilityStatus;
+import ua.forge.core.compatibility.CoolerRule;
+import ua.forge.core.compatibility.DisplayOutputRule;
 import ua.forge.core.compatibility.PowerRule;
 import ua.forge.core.compatibility.ResolvedBuild;
 import ua.forge.core.compatibility.RuleResult;
@@ -226,12 +228,29 @@ public final class CompatibleFirstStrategy implements RecommendationStrategy {
             return ok;
         }
 
+        /**
+         * True for a "not finished yet" verdict that a later step resolves: no cooler chosen yet (the cooler step
+         * follows) or no graphics card yet (the GPU step follows). For GAMING and WORKSTATION such a verdict must not
+         * rank candidates, otherwise a CPU with a boxed cooler beats every other CPU regardless of the purpose.
+         * BALANCED keeps these verdicts: preferring integrated graphics and a bundled cooler is what "balanced" means.
+         */
+        private boolean pendingLaterChoice(String ruleId, PCBuild whatIf, Component candidate) {
+            if (request.purpose() == Purpose.BALANCED) {
+                return false;
+            }
+            return ruleId.equals(CoolerRule.ID) && candidate.category() != ComponentCategory.COOLER
+                    && whatIf.entriesOf(ComponentCategory.COOLER).isEmpty()
+                    || ruleId.equals(DisplayOutputRule.ID) && candidate.category() != ComponentCategory.GPU
+                    && whatIf.entriesOf(ComponentCategory.GPU).isEmpty();
+        }
+
         int worstStatusInvolving(PCBuild build, Component candidate) {
             PCBuild whatIf = build.copy();
             whatIf.add(candidate, 1, Instant.EPOCH);
-            int worst = 0;
+            // "Nothing to check" and PASS rank the same, so ignoring a pending verdict does not itself promote a part.
+            int worst = CompatibilityStatus.PASS.severity();
             for (RuleResult r : engine.check(ResolvedBuild.resolve(whatIf, catalog)).results()) {
-                if (r.affectedIds().contains(candidate.getId())) {
+                if (r.affectedIds().contains(candidate.getId()) && !pendingLaterChoice(r.ruleId(), whatIf, candidate)) {
                     worst = Math.max(worst, r.status().severity());
                 }
             }
