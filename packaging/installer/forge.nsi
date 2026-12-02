@@ -32,21 +32,32 @@ BrandingText "FORGE ${VERSION}"
 !insertmacro MUI_UNPAGE_INSTFILES
 !insertmacro MUI_LANGUAGE "Ukrainian"
 
+Function .onInit
+  ReadRegStr $0 HKCU "Software\FORGE" "InstallDir"
+  ${If} $0 != ""
+    MessageBox MB_OK|MB_ICONSTOP "Спочатку закрийте FORGE та видаліть попередню версію." /SD IDOK
+    SetErrorLevel 1
+    Abort
+  ${EndIf}
+FunctionEnd
+
 Function .onVerifyInstDir
   StrCpy $0 $INSTDIR 6 -6
   ${If} $0 != "\FORGE"
     Abort
   ${EndIf}
+  IfFileExists "$INSTDIR\." 0 +2
+  Abort
+FunctionEnd
 
-  ReadRegStr $0 HKCU "Software\FORGE" "InstallDir"
-  ${If} $0 != ""
-    ${If} $0 != $INSTDIR
-      Abort
-    ${EndIf}
-  ${Else}
-    IfFileExists "$INSTDIR\." 0 +2
-    Abort
-  ${EndIf}
+Function RollbackNewInstall
+  SetOutPath "$TEMP"
+  !include "${UNINSTALL_FILES}"
+  Delete "$INSTDIR\Uninstall.exe"
+  RMDir "$INSTDIR"
+  MessageBox MB_OK|MB_ICONSTOP "Не вдалося записати файли FORGE." /SD IDOK
+  SetErrorLevel 1
+  Abort
 FunctionEnd
 
 Function un.onInit
@@ -56,14 +67,36 @@ Function un.onInit
     MessageBox MB_OK|MB_ICONSTOP "Невірна тека встановлення: $INSTDIR"
     Abort
   ${EndIf}
+
+  nsExec::ExecToStack /TIMEOUT=5000 '"$SYSDIR\tasklist.exe" /FI "IMAGENAME eq FORGE.exe" /FO CSV /NH'
+  Pop $0
+  Pop $1
+  StrCpy $1 $1 11
+  ${If} $0 != "0"
+  ${OrIf} $1 == '"FORGE.exe"'
+    MessageBox MB_OK|MB_ICONSTOP "Закрийте FORGE перед видаленням і спробуйте ще раз." /SD IDOK
+    SetErrorLevel 1
+    Abort
+  ${EndIf}
 FunctionEnd
 
 Section "FORGE"
   ; The directory page can be skipped or the installer can be run silently.
   Call .onVerifyInstDir
+  ClearErrors
+  SetOverwrite try
   SetOutPath "$INSTDIR"
+  ${If} ${Errors}
+    Call RollbackNewInstall
+  ${EndIf}
   File /r "${STAGE}/*"
+  ${If} ${Errors}
+    Call RollbackNewInstall
+  ${EndIf}
   WriteUninstaller "$INSTDIR\Uninstall.exe"
+  ${If} ${Errors}
+    Call RollbackNewInstall
+  ${EndIf}
   CreateShortcut "$DESKTOP\FORGE.lnk" "$INSTDIR\FORGE.exe"
   CreateDirectory "$SMPROGRAMS\FORGE"
   CreateShortcut "$SMPROGRAMS\FORGE\FORGE.lnk" "$INSTDIR\FORGE.exe"
