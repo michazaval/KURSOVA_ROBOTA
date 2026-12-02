@@ -116,7 +116,7 @@ public final class GuideService {
         if (query.length() > 100) {
             throw new ValidationException("query is too long");
         }
-        List<String> tokens = List.of(searchForm(query.strip()).split("\\s+"));
+        List<String> tokens = List.of(searchForm(query).replaceAll("(?U)\\s+", " ").strip().split(" "));
         return orderedGlossary.stream().filter(e -> {
             String haystack = searchForm(e.term() + " " + String.join(" ", e.aliases()) + " " + e.shortText());
             return tokens.stream().allMatch(haystack::contains);

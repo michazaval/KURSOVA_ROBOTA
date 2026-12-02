@@ -94,6 +94,14 @@ class GuideServiceTest {
     }
 
     @Test
+    void glossarySearchTreatsNonBreakingSpacesAsTokenSeparators() throws IOException {
+        GuideService service = shipped();
+        assertEquals(List.of("vram"), service.glossary("vram\u00a0відеопам’ять").stream()
+                .map(GlossaryEntry::id).toList());
+        assertEquals(service.glossary(null), service.glossary("\u00a0"));
+    }
+
+    @Test
     void searchFoldsApostropheVariants() throws IOException { // review P2-1
         GuideService s = shipped();
         for (String apostrophe : List.of("'", "\u2019", "\u02BC", "\u2018")) {
