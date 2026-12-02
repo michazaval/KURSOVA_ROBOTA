@@ -77,9 +77,16 @@ describe('Electron Security & Local Loopback IPC Guards (P1-3)', () => {
     ).toBe(true);
   });
 
-  it('strictly allowlists offline local API routes (blocks /api/v1/network*, catalog mutations, traversal)', () => {
+  it('strictly allowlists offline local API routes (allows FR02 catalog CRUD/import/export; blocks /api/v1/network*, traversal, unlisted methods)', () => {
     expect(isAllowedLocalApiPath('/api/v1/health', 'GET')).toBe(true);
     expect(isAllowedLocalApiPath('/api/v1/catalog/components?category=CPU&limit=500', 'GET')).toBe(true);
+    expect(isAllowedLocalApiPath('/api/v1/catalog/components', 'POST')).toBe(true);
+    expect(isAllowedLocalApiPath('/api/v1/catalog/components/cpu-ryzen-7-7800x3d', 'GET')).toBe(true);
+    expect(isAllowedLocalApiPath('/api/v1/catalog/components/cpu-ryzen-7-7800x3d', 'PUT')).toBe(true);
+    expect(isAllowedLocalApiPath('/api/v1/catalog/components/cpu-ryzen-7-7800x3d', 'DELETE')).toBe(true);
+    expect(isAllowedLocalApiPath('/api/v1/catalog/import?mode=ADD_ONLY', 'POST')).toBe(true);
+    expect(isAllowedLocalApiPath('/api/v1/catalog/import?mode=UPSERT', 'POST')).toBe(true);
+    expect(isAllowedLocalApiPath('/api/v1/catalog/export', 'GET')).toBe(true);
     expect(isAllowedLocalApiPath('/api/v1/recommendations', 'POST')).toBe(true);
     expect(isAllowedLocalApiPath('/api/v1/prices', 'GET')).toBe(true);
     expect(isAllowedLocalApiPath('/api/v1/prices/import', 'POST')).toBe(true);
@@ -90,7 +97,12 @@ describe('Electron Security & Local Loopback IPC Guards (P1-3)', () => {
     expect(isAllowedLocalApiPath('/api/v1/network', 'GET')).toBe(false);
     expect(isAllowedLocalApiPath('/api/v1/network/check', 'POST')).toBe(false);
     expect(isAllowedLocalApiPath('/api/v1/catalog/components', 'DELETE')).toBe(false);
-    expect(isAllowedLocalApiPath('/api/v1/catalog/import', 'POST')).toBe(false);
+    expect(isAllowedLocalApiPath('/api/v1/catalog/components', 'PUT')).toBe(false);
+    expect(isAllowedLocalApiPath('/api/v1/catalog/components/.', 'GET')).toBe(false);
+    expect(isAllowedLocalApiPath('/api/v1/catalog/components/id;x=1', 'GET')).toBe(false);
+    expect(isAllowedLocalApiPath('/api/v1/catalog/components/a/b', 'GET')).toBe(false);
+    expect(isAllowedLocalApiPath('/api/v1/catalog/import', 'DELETE')).toBe(false);
+    expect(isAllowedLocalApiPath('/api/v1/catalog/export', 'POST')).toBe(false);
     expect(isAllowedLocalApiPath('/api/v1/../admin', 'GET')).toBe(false);
     expect(isAllowedLocalApiPath('/api/v1/%2e%2e/admin', 'GET')).toBe(false);
     expect(isAllowedLocalApiPath('/api/v1/health#frag', 'GET')).toBe(false);
