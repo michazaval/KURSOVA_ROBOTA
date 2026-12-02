@@ -116,11 +116,16 @@ public final class GuideService {
         if (query.length() > 100) {
             throw new ValidationException("query is too long");
         }
-        List<String> tokens = List.of(query.strip().toLowerCase(Locale.ROOT).split("\\s+"));
+        List<String> tokens = List.of(searchForm(query.strip()).split("\\s+"));
         return orderedGlossary.stream().filter(e -> {
-            String haystack = (e.term() + " " + String.join(" ", e.aliases()) + " " + e.shortText()).toLowerCase(Locale.ROOT);
+            String haystack = searchForm(e.term() + " " + String.join(" ", e.aliases()) + " " + e.shortText());
             return tokens.stream().allMatch(haystack::contains);
         }).toList();
+    }
+
+    /** Lower case with every apostrophe variant (', U+2019, U+02BC, U+2018, `) folded to U+0027. */
+    static String searchForm(String text) {
+        return text.toLowerCase(Locale.ROOT).replace('\u2019', '\'').replace('\u02BC', '\'').replace('\u2018', '\'').replace('`', '\'');
     }
 
     /** A step with a category is done when the build contains a part of that category; general steps are null. */

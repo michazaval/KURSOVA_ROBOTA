@@ -150,5 +150,5 @@ The release makes no outgoing network calls. `ua.forge.core.network` (frozen `Se
 and `<dataDir>/builds/<id>.json`. Writes are temp-file + fsync + atomic rename.
 
 ## Not in this slice
-Server module, live offers and the assistant (bonuses B1/B2), guides, Windows packaging. Price fields are intentionally absent
+Server module, live offers and the assistant (bonuses B1/B2), Windows packaging. Price fields are intentionally absent
 from Component: offers are a separate model (ARCHITECTURE.md).

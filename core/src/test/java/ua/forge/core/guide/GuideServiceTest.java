@@ -94,6 +94,15 @@ class GuideServiceTest {
     }
 
     @Test
+    void searchFoldsApostropheVariants() throws IOException { // review P2-1
+        GuideService s = shipped();
+        for (String apostrophe : List.of("'", "\u2019", "\u02BC", "\u2018")) {
+            assertTrue(s.glossary("пам" + apostrophe + "ять").stream().anyMatch(e -> e.id().equals("vram")),
+                    "apostrophe U+" + Integer.toHexString(apostrophe.charAt(0)));
+        }
+    }
+
+    @Test
     void progressFollowsTheBuildAndLeavesGeneralStepsUndetermined() throws IOException {
         GuideService s = shipped();
         Guide beginner = s.guide("beginner-first-build").orElseThrow();
@@ -136,6 +145,9 @@ class GuideServiceTest {
         rejects("invalid related id t9", guides(okStep), glossary(term("t1", "Один", "[\"t9\"]")));
         rejects("invalid related id t1", guides(okStep), glossary(term("t1", "Один", "[\"t1\"]")));
         rejects("longer than 800", guides(okStep), glossary(term("t1", "Один", "[]").replace("\"d\"", "\"" + "д".repeat(801) + "\"")));
-        rejects("control characters", guides(okStep.replace("\"W\"", "\"line\\u0007bell\"")), g);
+        rejects("control", guides(okStep.replace("\"W\"", "\"line\\u0007bell\"")), g);
+        rejects("invisible formatting", guides(okStep.replace("\"W\"", "\"zero\\u200Bwidth\"")), g);
+        rejects("invisible formatting", guides(okStep.replace("\"W\"", "\"bidi\\u202Eoverride\"")), g);
+        rejects("control", guides(okStep.replace("\"W\"", "\"c1\\u0085control\"")), g);
     }
 }

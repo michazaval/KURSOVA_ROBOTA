@@ -12,12 +12,14 @@ final class Text {
 
     static String required(String value, String field, int max) {
         String text = Checks.text(value, field, max);
-        for (int i = 0; i < text.length(); i++) {
-            char c = text.charAt(i);
-            if (c == '<' || c == '>' || (c < 0x20 && c != '\n')) {
-                throw new ValidationException(field + " contains markup or control characters");
+        text.codePoints().forEach(cp -> {
+            int type = Character.getType(cp);
+            boolean control = type == Character.CONTROL && cp != '\n';
+            // FORMAT covers zero-width characters and bidi overrides; they can hide or reorder text.
+            if (cp == '<' || cp == '>' || control || type == Character.FORMAT) {
+                throw new ValidationException(field + " contains markup, control or invisible formatting characters");
             }
-        }
+        });
         return text;
     }
 
