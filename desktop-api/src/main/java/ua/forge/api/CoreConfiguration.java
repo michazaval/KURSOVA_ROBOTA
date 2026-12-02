@@ -12,6 +12,7 @@ import ua.forge.core.price.LocalPriceStore;
 import ua.forge.core.recommendation.CompatibleFirstStrategy;
 import ua.forge.core.recommendation.RecommendationStrategy;
 import ua.forge.core.search.SearchService;
+import ua.forge.core.upgrade.UpgradeAdvisor;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -71,6 +72,11 @@ public class CoreConfiguration {
     @Bean
     RecommendationStrategy recommendationStrategy(JsonCatalogRepository catalog, CompatibilityEngine engine, Clock clock) {
         return new CompatibleFirstStrategy(catalog, engine, clock);
+    }
+
+    @Bean
+    UpgradeAdvisor upgradeAdvisor(JsonCatalogRepository catalog, CompatibilityEngine engine, Clock clock) {
+        return new UpgradeAdvisor(catalog, engine, clock);
     }
 
     @Bean

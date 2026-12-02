@@ -13,6 +13,8 @@ import ua.forge.core.domain.ValidationException;
 
 import ua.forge.core.price.BudgetEvaluation;
 
+import ua.forge.core.upgrade.UpgradeResult;
+
 import java.math.BigDecimal;
 import java.util.List;
 
@@ -98,6 +100,12 @@ public class BuildController {
     @GetMapping("/{id}/budget")
     public BudgetEvaluation budget(@PathVariable String id, @RequestParam BigDecimal budgetUah) {
         return service.budget(id, budgetUah);
+    }
+
+    /** FR14: up to three single-part upgrades with known prices, each revalidated; the build is not changed. */
+    @PostMapping("/{id}/upgrades")
+    public UpgradeResult upgrades(@PathVariable String id, @RequestBody(required = false) UpgradeRequest request) {
+        return service.upgrades(id, request == null ? null : request.extraBudgetUah());
     }
 
     @GetMapping("/{id}/compatibility")
