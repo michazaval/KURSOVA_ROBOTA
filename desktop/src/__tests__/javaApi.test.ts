@@ -16,6 +16,15 @@ describe('javaApi bridge', () => {
     }
   });
 
+  it('preserves escaped query values while rejecting invalid request syntax', () => {
+    expect(isAllowedApiPath('/api/v1/glossary?q=BIOS%20%2F%20UEFI')).toBe(true);
+    expect(isAllowedApiPath('/api/v1/catalog/components?q=m%2e2%20%2f%20NVMe')).toBe(true);
+    for (const input of ['/api/v1/catalog/components?q=a%00b', '/api/v1/catalog/components?q=a%0Ab',
+      '/api/v1/catalog/components?q=a%0Db', '/api/v1/catalog/components?q=x#frag']) {
+      expect(isAllowedApiPath(input)).toBe(false);
+    }
+  });
+
   it('prefers the bundled JRE and jar next to the executable', () => {
     const spec = resolveLaunch({
       appDir: 'C:\\FORGE',
@@ -46,6 +55,9 @@ describe('javaApi bridge', () => {
       expect(res.status).toBe(200);
       expect(body.token).toMatch(/^[0-9a-f]{64}$/);
       expect(body.url).toBe('/api/v1/health');
+      const queryPath = '/api/v1/catalog/components?q=M%2E2%20%2F%20NVMe';
+      const queryResponse = await api.request({ method: 'GET', path: queryPath });
+      expect(JSON.parse(queryResponse.body).url).toBe(queryPath);
       await expect(api.request({ method: 'GET', path: 'http://evil.test/' })).rejects.toThrow();
       await expect(api.request({ method: 'TRACE', path: '/api/v1/health' })).rejects.toThrow();
     } finally {

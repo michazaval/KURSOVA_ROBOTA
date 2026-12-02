@@ -1,3 +1,5 @@
+import { isAllowedApiPath } from './javaApi.js';
+
 export const ALLOWED_EXTERNAL_PROTOCOLS = new Set(['https:']);
 
 export function isSafeExternalUrl(rawUrl: string): boolean {
@@ -87,21 +89,7 @@ export function parseSafePort(raw: string | undefined, fallback: number): number
  * Explicitly blocks `/api/v1/network*` (remote polling) and catalog mutations.
  */
 export function isAllowedLocalApiPath(apiPath: string, method = 'GET'): boolean {
-  if (!apiPath.startsWith('/api/v1/')) return false;
-  const lower = apiPath.toLowerCase();
-  if (
-    lower.includes('..') ||
-    lower.includes('%2e') ||
-    lower.includes('%2f') ||
-    lower.includes('%5c') ||
-    lower.includes('\\') ||
-    lower.includes('#') ||
-    lower.includes('://') ||
-    lower.includes('\r') ||
-    lower.includes('\n')
-  ) {
-    return false;
-  }
+  if (!isAllowedApiPath(apiPath)) return false;
   const pathname = apiPath.split('?')[0];
   const m = method.toUpperCase();
 
