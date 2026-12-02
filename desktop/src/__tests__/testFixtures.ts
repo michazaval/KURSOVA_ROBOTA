@@ -1,0 +1,704 @@
+import { parseJavaComponentToDto } from '../data/apiClient';
+import { mergeLocalPriceRecords, parsePriceCsv, selectBestLocalPrice } from '../data/localPrices';
+import type { ComponentDto, LocalPriceRecord } from '../types/domain';
+
+/**
+ * Test-only fixtures aligned 1-to-1 with Claude PR #6 (`data/samples/catalog.sample.json` &
+ * `docs/api/openapi.json`). NEVER imported by runtime production code (PRD v1.2 / Issue #2).
+ */
+
+export const RAW_JAVA_CATALOG_ITEMS: Array<Record<string, unknown>> = [
+  {
+    id: 'cpu-ryzen-7-7800x3d',
+    category: 'CPU',
+    name: 'AMD Ryzen 7 7800X3D',
+    manufacturer: 'AMD',
+    verification: 'VERIFIED',
+    sourceUrl: 'https://www.amd.com/en/products/processors/desktops/ryzen/7000-series/amd-ryzen-7-7800x3d.html',
+    socket: 'AM5',
+    cores: 8,
+    threads: 16,
+    boostClockGhz: 5.0,
+    tdpW: 120,
+    memoryTypes: ['DDR5'],
+    integratedGraphics: true,
+  },
+  {
+    id: 'cpu-ryzen-9-7950x',
+    category: 'CPU',
+    name: 'AMD Ryzen 9 7950X',
+    manufacturer: 'AMD',
+    verification: 'VERIFIED',
+    sourceUrl: 'https://www.amd.com/en/products/processors/desktops/ryzen/7000-series/amd-ryzen-9-7950x.html',
+    socket: 'AM5',
+    cores: 16,
+    threads: 32,
+    boostClockGhz: 5.7,
+    tdpW: 170,
+    memoryTypes: ['DDR5'],
+    integratedGraphics: true,
+  },
+  {
+    id: 'cpu-ryzen-5-5600',
+    category: 'CPU',
+    name: 'AMD Ryzen 5 5600',
+    manufacturer: 'AMD',
+    verification: 'VERIFIED',
+    sourceUrl: 'https://www.amd.com/en/products/processors/desktops/ryzen/5000-series/amd-ryzen-5-5600.html',
+    socket: 'AM4',
+    cores: 6,
+    threads: 12,
+    boostClockGhz: 4.4,
+    tdpW: 65,
+    memoryTypes: ['DDR4'],
+    integratedGraphics: false,
+  },
+  {
+    id: 'cpu-intel-i7-14700k',
+    category: 'CPU',
+    name: 'Intel Core i7-14700K',
+    manufacturer: 'Intel',
+    verification: 'VERIFIED',
+    sourceUrl: 'https://www.intel.com/content/www/us/en/products/sku/236783.html',
+    socket: 'LGA1700',
+    cores: 20,
+    threads: 28,
+    boostClockGhz: 5.6,
+    tdpW: 253,
+    memoryTypes: ['DDR4', 'DDR5'],
+    integratedGraphics: true,
+  },
+  {
+    id: 'mb-asus-b650e-f',
+    category: 'MOTHERBOARD',
+    name: 'ASUS ROG STRIX B650E-F GAMING WIFI',
+    manufacturer: 'ASUS',
+    verification: 'VERIFIED',
+    sourceUrl: 'https://rog.asus.com/motherboards/rog-strix/rog-strix-b650e-f-gaming-wifi-model/',
+    socket: 'AM5',
+    chipset: 'B650E',
+    formFactor: 'ATX',
+    memoryType: 'DDR5',
+    memorySlots: 4,
+    maxMemoryGb: 192,
+    m2Slots: 3,
+    sataPorts: 4,
+    supportedCpuIds: ['cpu-ryzen-7-7800x3d', 'cpu-ryzen-9-7950x'],
+  },
+  {
+    id: 'mb-msi-z790-tomahawk',
+    category: 'MOTHERBOARD',
+    name: 'MSI MAG Z790 TOMAHAWK WIFI',
+    manufacturer: 'MSI',
+    verification: 'VERIFIED',
+    sourceUrl: 'https://www.msi.com/Motherboard/MAG-Z790-TOMAHAWK-WIFI',
+    socket: 'LGA1700',
+    chipset: 'Z790',
+    formFactor: 'ATX',
+    memoryType: 'DDR5',
+    memorySlots: 4,
+    maxMemoryGb: 192,
+    m2Slots: 4,
+    sataPorts: 7,
+    supportedCpuIds: ['cpu-intel-i7-14700k'],
+  },
+  {
+    id: 'ram-gskill-32-ddr5',
+    category: 'MEMORY',
+    name: 'G.Skill Trident Z5 Neo 32GB (2x16GB) DDR5-6000',
+    manufacturer: 'G.Skill',
+    verification: 'VERIFIED',
+    sourceUrl: 'https://www.gskill.com/product/165/393/1661410171/F5-6000J3038F16GX2-TZ5N',
+    memoryType: 'DDR5',
+    modules: 2,
+    capacityPerModuleGb: 16,
+    speedMts: 6000,
+  },
+  {
+    id: 'ram-corsair-64-ddr5',
+    category: 'MEMORY',
+    name: 'Corsair Dominator Titanium 64GB (2x32GB) DDR5-6000',
+    manufacturer: 'Corsair',
+    verification: 'VERIFIED',
+    sourceUrl: 'https://www.corsair.com/us/en/p/memory/cmp64gx5m2b6000z30',
+    memoryType: 'DDR5',
+    modules: 2,
+    capacityPerModuleGb: 32,
+    speedMts: 6000,
+  },
+  {
+    id: 'ram-kingston-32-ddr4',
+    category: 'MEMORY',
+    name: 'Kingston Fury Beast 32GB (2x16GB) DDR4-3600',
+    manufacturer: 'Kingston',
+    verification: 'VERIFIED',
+    sourceUrl: 'https://www.kingston.com/en/memory/gaming/kingston-fury-beast-ddr4-memory',
+    memoryType: 'DDR4',
+    modules: 2,
+    capacityPerModuleGb: 16,
+    speedMts: 3600,
+  },
+  {
+    id: 'gpu-rtx-4070-super',
+    category: 'GPU',
+    name: 'NVIDIA GeForce RTX 4070 SUPER FE',
+    manufacturer: 'NVIDIA',
+    verification: 'VERIFIED',
+    sourceUrl: 'https://www.nvidia.com/en-us/geforce/graphics-cards/40-series/rtx-4070-family/',
+    gpuChip: 'AD104',
+    vramGb: 12,
+    lengthMm: 244,
+    boardPowerW: 220,
+    powerConnectors: { PCIE_12V_2X6: 1 },
+  },
+  {
+    id: 'gpu-rtx-4090-strix',
+    category: 'GPU',
+    name: 'ASUS ROG Strix GeForce RTX 4090 OC',
+    manufacturer: 'ASUS',
+    verification: 'VERIFIED',
+    sourceUrl: 'https://rog.asus.com/graphics-cards/rog-strix/rog-strix-rtx4090-o24g-gaming-model/',
+    gpuChip: 'AD102',
+    vramGb: 24,
+    lengthMm: 358,
+    boardPowerW: 450,
+    powerConnectors: { PCIE_12V_2X6: 1 },
+  },
+  {
+    id: 'ssd-samsung-990-pro-2tb',
+    category: 'STORAGE',
+    name: 'Samsung 990 PRO 2TB NVMe M.2',
+    manufacturer: 'Samsung',
+    verification: 'VERIFIED',
+    sourceUrl: 'https://www.samsung.com/us/computing/memory-storage/solid-state-drives/990-pro-2tb/',
+    storageInterface: 'NVME_M2',
+    capacityGb: 2000,
+  },
+  {
+    id: 'hdd-wd-blue-4tb',
+    category: 'STORAGE',
+    name: 'WD Blue 4TB SATA 3.5"',
+    manufacturer: 'Western Digital',
+    verification: 'VERIFIED',
+    sourceUrl: 'https://www.westerndigital.com/products/internal-drives/wd-blue-desktop-sata-hdd',
+    storageInterface: 'SATA_35',
+    capacityGb: 4000,
+  },
+  {
+    id: 'psu-seasonic-650',
+    category: 'PSU',
+    name: 'Seasonic Focus GX-650',
+    manufacturer: 'Seasonic',
+    verification: 'VERIFIED',
+    sourceUrl: 'https://seasonic.com/focus-gx',
+    wattage: 650,
+    efficiency: '80+ Gold',
+    formFactor: 'ATX',
+    connectors: { ATX_24PIN: 1, EPS_8PIN: 2, PCIE_8PIN: 2 },
+  },
+  {
+    id: 'psu-seasonic-1000-atx31',
+    category: 'PSU',
+    name: 'Seasonic Vertex GX-1000 ATX 3.1',
+    manufacturer: 'Seasonic',
+    verification: 'VERIFIED',
+    sourceUrl: 'https://seasonic.com/vertex-gx',
+    wattage: 1000,
+    efficiency: '80+ Gold',
+    formFactor: 'ATX',
+    connectors: { ATX_24PIN: 1, EPS_8PIN: 2, PCIE_8PIN: 3, PCIE_12V_2X6: 1 },
+  },
+  {
+    id: 'case-fractal-north',
+    category: 'CASE',
+    name: 'Fractal Design North Charcoal',
+    manufacturer: 'Fractal Design',
+    verification: 'VERIFIED',
+    sourceUrl: 'https://www.fractal-design.com/products/cases/north/north/',
+    motherboardFormFactors: ['ATX', 'MICRO_ATX', 'MINI_ITX'],
+    psuFormFactors: ['ATX'],
+    maxGpuLengthMm: 340,
+    maxCoolerHeightMm: 170,
+    radiatorSizesMm: [240, 280],
+  },
+  {
+    id: 'case-lianli-o11-evo',
+    category: 'CASE',
+    name: 'Lian Li O11 Dynamic EVO RGB',
+    manufacturer: 'Lian Li',
+    verification: 'VERIFIED',
+    sourceUrl: 'https://lian-li.com/product/o11d-evo-rgb/',
+    motherboardFormFactors: ['E_ATX', 'ATX', 'MICRO_ATX', 'MINI_ITX'],
+    psuFormFactors: ['ATX'],
+    maxGpuLengthMm: 420,
+    maxCoolerHeightMm: 167,
+    radiatorSizesMm: [240, 280, 360],
+  },
+  {
+    id: 'cooler-noctua-d15',
+    category: 'COOLER',
+    name: 'Noctua NH-D15 chromax.black',
+    manufacturer: 'Noctua',
+    verification: 'VERIFIED',
+    sourceUrl: 'https://noctua.at/en/nh-d15-chromax-black',
+    coolerType: 'AIR',
+    sockets: ['AM5', 'AM4', 'LGA1700'],
+    heightMm: 165,
+  },
+  {
+    id: 'cooler-arctic-lf3-360',
+    category: 'COOLER',
+    name: 'ARCTIC Liquid Freezer III 360',
+    manufacturer: 'ARCTIC',
+    verification: 'VERIFIED',
+    sourceUrl: 'https://www.arctic.de/en/Liquid-Freezer-III-360/',
+    coolerType: 'AIO',
+    sockets: ['AM5', 'AM4', 'LGA1700'],
+    radiatorSizeMm: 360,
+  },
+];
+
+export const TEST_CATALOG: ComponentDto[] = RAW_JAVA_CATALOG_ITEMS.map((raw) => {
+  const dto = parseJavaComponentToDto(raw);
+  if (!dto) throw new Error(`Invalid test fixture: ${String(raw.id)}`);
+  return dto;
+});
+
+interface MockBuildRecord {
+  id: string;
+  name: string;
+  revision: number;
+  entries: Array<{ componentId: string; category: string; quantity: number }>;
+  manualPrices: Record<string, { priceUah: number; enteredAt: string }>;
+}
+
+/**
+ * In-memory simulator of Claude PR #6 Java `desktop-api` over `window.forgeBridge.localApiRequest`.
+ */
+export function createMockJavaBridge(options?: {
+  available?: boolean;
+  catalogItems?: Array<Record<string, unknown>>;
+}) {
+  let available = options?.available ?? true;
+  const items = options?.catalogItems ?? RAW_JAVA_CATALOG_ITEMS;
+  const byId = new Map<string, Record<string, unknown>>(items.map((i) => [String(i.id), i]));
+  const validIds = new Set(byId.keys());
+  const builds = new Map<string, MockBuildRecord>();
+  let storedPrices: LocalPriceRecord[] = [];
+
+  const evaluateBuild = (rec: MockBuildRecord) => {
+    const resolved = rec.entries
+      .map((e) => byId.get(e.componentId))
+      .filter((x): x is Record<string, unknown> => Boolean(x));
+    const findCat = (cat: string) => resolved.find((c) => c.category === cat);
+    const cpu = findCat('CPU');
+    const mb = findCat('MOTHERBOARD');
+    const mem = findCat('MEMORY');
+    const gpu = findCat('GPU');
+    const psu = findCat('PSU');
+    const pcCase = findCat('CASE');
+
+    const results: Array<Record<string, unknown>> = [];
+    if (cpu && mb) {
+      const ok = cpu.socket === mb.socket;
+      results.push({
+        ruleId: 'socket',
+        status: ok ? 'PASS' : 'CONFLICT',
+        message: ok
+          ? `Сокети CPU (${String(cpu.socket)}) та плати узгоджені`
+          : `Несумісні сокети: CPU ${String(cpu.socket)} vs плата ${String(mb.socket)}`,
+        affectedIds: [String(cpu.id), String(mb.id)],
+        evidence: { cpuSocket: String(cpu.socket), mbSocket: String(mb.socket) },
+      });
+    }
+    if (mem && mb) {
+      const ok = mem.memoryType === mb.memoryType;
+      results.push({
+        ruleId: 'memory',
+        status: ok ? 'PASS' : 'CONFLICT',
+        message: ok
+          ? `Тип пам’яті ${String(mem.memoryType)} підтримується`
+          : `Плата підтримує ${String(mb.memoryType)}, а не ${String(mem.memoryType)}`,
+        affectedIds: [String(mem.id), String(mb.id)],
+        evidence: {},
+      });
+    }
+    if (gpu && pcCase) {
+      const gpuLen = Number(gpu.lengthMm ?? 0);
+      const maxLen = Number(pcCase.maxGpuLengthMm ?? 999);
+      const ok = gpuLen <= maxLen;
+      results.push({
+        ruleId: 'gpu-clearance',
+        status: ok ? 'PASS' : 'CONFLICT',
+        message: ok
+          ? `Відеокарта ${gpuLen} мм вміщується у корпус (до ${maxLen} мм)`
+          : `Відеокарта ${gpuLen} мм довша за ліміт корпусу ${maxLen} мм`,
+        affectedIds: [String(gpu.id), String(pcCase.id)],
+        evidence: {},
+      });
+    }
+
+    const hasUnknownDraw =
+      (cpu && cpu.tdpW === undefined) || (gpu && gpu.boardPowerW === undefined);
+    const drawW = hasUnknownDraw
+      ? null
+      : (cpu ? Number(cpu.tdpW ?? 0) : 0) + (gpu ? Number(gpu.boardPowerW ?? 0) : 0) + 60;
+    const psuW = psu ? Number(psu.wattage ?? 0) : 0;
+    if (psu) {
+      const ok = drawW !== null && psuW >= drawW;
+      results.push({
+        ruleId: 'power',
+        status: drawW === null ? 'UNKNOWN' : ok ? 'PASS' : 'CONFLICT',
+        message:
+          drawW === null
+            ? 'Потужність невідома'
+            : ok
+              ? `Потужності БЖ ${psuW} Вт достатньо`
+              : `БЖ ${psuW} Вт замало для ~${drawW} Вт`,
+        affectedIds: [String(psu.id)],
+        evidence: drawW !== null ? { estimatedDrawW: String(drawW), psuWattageW: String(psuW) } : {},
+      });
+    }
+
+    const presentCats = new Set(resolved.map((c) => String(c.category)));
+    const allCats = ['CPU', 'MOTHERBOARD', 'MEMORY', 'GPU', 'STORAGE', 'PSU', 'CASE', 'COOLER'];
+    const missingCategories = allCats.filter((c) => !presentCats.has(c));
+    const hasConflict = results.some((r) => r.status === 'CONFLICT');
+    const hasUnknown = results.some((r) => r.status === 'UNKNOWN');
+    const overall = hasConflict ? 'CONFLICT' : hasUnknown ? 'UNKNOWN' : 'PASS';
+    const complete = missingCategories.length === 0;
+    const unverifiedComponentIds = resolved
+      .filter((c) => c.verification !== 'VERIFIED')
+      .map((c) => String(c.id));
+
+    return {
+      overall,
+      complete,
+      missingCategories,
+      verifiedCompatible: overall === 'PASS' && complete && unverifiedComponentIds.length === 0,
+      unverifiedComponentIds,
+      estimatedPowerDrawW: drawW,
+      results,
+    };
+  };
+
+  const makeView = (rec: MockBuildRecord) => ({
+    build: {
+      schemaVersion: 1,
+      id: rec.id,
+      name: rec.name,
+      revision: rec.revision,
+      entries: rec.entries,
+      manualPrices: rec.manualPrices,
+    },
+    compatibility: evaluateBuild(rec),
+  });
+
+  const apiRequest = async (req: {
+    method: string;
+    path: string;
+    body?: string;
+    contentType?: string;
+  }) => {
+    if (!available) {
+      return { status: 503, body: '{"code":"java-unavailable"}', contentType: 'application/json' };
+    }
+
+    const method = req.method.toUpperCase();
+    const [pathname, queryStr] = req.path.split('?');
+    const params = new URLSearchParams(queryStr ?? '');
+    const parsedBody =
+      req.body && (req.contentType ?? 'application/json').includes('json')
+        ? (JSON.parse(req.body) as Record<string, unknown>)
+        : {};
+
+    if (method === 'GET' && pathname === '/api/v1/health') {
+      return {
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          service: 'forge-desktop-api',
+          status: 'UP',
+          apiVersion: '1',
+          catalogSize: items.length,
+          buildLoadProblems: [],
+        }),
+      };
+    }
+
+    if (method === 'GET' && pathname === '/api/v1/prices') {
+      const best: Record<string, unknown> = {};
+      const seen = new Set(storedPrices.map((p) => p.componentId));
+      for (const cid of seen) {
+        const b = selectBestLocalPrice(storedPrices, cid);
+        if (b) {
+          best[cid] = {
+            unitPriceUah: b.priceUah,
+            source: 'LOCAL',
+            asOf: `${b.observedAt}T00:00:00Z`,
+            availability: null,
+            merchant: b.seller,
+            productUrl: b.url,
+            possiblyOutdated: false,
+          };
+        }
+      }
+      return {
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          rows: storedPrices.length,
+          pricedComponents: Object.keys(best).length,
+          best,
+        }),
+      };
+    }
+
+    if (method === 'POST' && pathname === '/api/v1/prices/import') {
+      const parsed = parsePriceCsv(req.body ?? '', validIds, { requireUrl: false });
+      if (!parsed.ok) {
+        return {
+          status: 400,
+          contentType: 'application/problem+json',
+          body: JSON.stringify({ status: 400, code: 'invalid-document', detail: parsed.errorUk }),
+        };
+      }
+      storedPrices = mergeLocalPriceRecords(storedPrices, parsed.records);
+      return {
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ imported: parsed.records.length, totalRows: storedPrices.length }),
+      };
+    }
+
+    if (method === 'GET' && pathname === '/api/v1/catalog/components') {
+      const cat = params.get('category');
+      const compatBuildId = params.get('compatibleWith');
+      let out = cat ? items.filter((i) => i.category === cat) : items;
+
+      if (compatBuildId && builds.has(compatBuildId)) {
+        const base = builds.get(compatBuildId)!;
+        out = out.filter((cand) => {
+          const candCat = String(cand.category);
+          const candidateEntries = [
+            ...base.entries.filter((e) => e.category !== candCat),
+            { componentId: String(cand.id), category: candCat, quantity: 1 },
+          ];
+          const report = evaluateBuild({ ...base, entries: candidateEntries });
+          return report.overall !== 'CONFLICT';
+        });
+      }
+
+      return {
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ items: out, total: out.length }),
+      };
+    }
+
+    if (method === 'POST' && pathname === '/api/v1/recommendations') {
+      const body = parsedBody as { purpose?: string; budgetUah?: number };
+      const purpose = body.purpose ?? 'BALANCED';
+      const isHeavy = purpose === 'WORKSTATION' || purpose === 'GAMING';
+      const entries = [
+        { componentId: isHeavy ? 'cpu-ryzen-9-7950x' : 'cpu-ryzen-7-7800x3d', category: 'CPU', quantity: 1 },
+        { componentId: 'mb-asus-b650e-f', category: 'MOTHERBOARD', quantity: 1 },
+        { componentId: isHeavy ? 'ram-corsair-64-ddr5' : 'ram-gskill-32-ddr5', category: 'MEMORY', quantity: 1 },
+        { componentId: isHeavy ? 'gpu-rtx-4090-strix' : 'gpu-rtx-4070-super', category: 'GPU', quantity: 1 },
+        { componentId: 'ssd-samsung-990-pro-2tb', category: 'STORAGE', quantity: 1 },
+        { componentId: 'psu-seasonic-1000-atx31', category: 'PSU', quantity: 1 },
+        { componentId: isHeavy ? 'case-lianli-o11-evo' : 'case-fractal-north', category: 'CASE', quantity: 1 },
+        { componentId: isHeavy ? 'cooler-arctic-lf3-360' : 'cooler-noctua-d15', category: 'COOLER', quantity: 1 },
+      ];
+      return {
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          recommendation: {
+            purpose,
+            entries,
+            candidates: { CPU: ['cpu-ryzen-7-7800x3d', 'cpu-ryzen-9-7950x'] },
+            compatibility: evaluateBuild({ id: 'rec', name: 'Rec', revision: 0, entries, manualPrices: {} }),
+            budget: null,
+            budgetVerified: false,
+            unpricedCandidateIds: entries.map((e) => e.componentId),
+            notes: ['Підібрано детермінованою стратегією Java Core (бюджет не перевірено — немає цін).'],
+          },
+          savedBuildId: null,
+        }),
+      };
+    }
+
+    if (method === 'POST' && pathname === '/api/v1/builds') {
+      const body = parsedBody as { name?: string };
+      if (!body.name || body.name.trim().length === 0) {
+        return { status: 400, body: '{"code":"validation"}', contentType: 'application/json' };
+      }
+      const id = `b-mock-${builds.size + 1}`;
+      const rec: MockBuildRecord = {
+        id,
+        name: body.name,
+        revision: 0,
+        entries: [],
+        manualPrices: {},
+      };
+      builds.set(id, rec);
+      return {
+        status: 201,
+        contentType: 'application/json',
+        body: JSON.stringify(makeView(rec)),
+      };
+    }
+
+    const buildMatch = pathname.match(/^\/api\/v1\/builds\/([^/]+)$/);
+    if (buildMatch) {
+      const id = decodeURIComponent(buildMatch[1]);
+      const rec = builds.get(id);
+      if (!rec) {
+        return { status: 404, body: '{}', contentType: 'application/json' };
+      }
+      if (method === 'GET') {
+        return {
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify(makeView(rec)),
+        };
+      }
+      if (method === 'PATCH') {
+        const body = parsedBody as { name?: string; expectedRevision?: number };
+        if (typeof body.name !== 'string' || body.name.trim().length === 0) {
+          return { status: 400, body: '{"code":"validation"}', contentType: 'application/json' };
+        }
+        if (body.expectedRevision !== undefined && body.expectedRevision !== rec.revision) {
+          return { status: 409, body: '{}', contentType: 'application/json' };
+        }
+        rec.name = body.name;
+        rec.revision += 1;
+        return {
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify(makeView(rec)),
+        };
+      }
+    }
+
+    const itemsMatch = pathname.match(/^\/api\/v1\/builds\/([^/]+)\/items$/);
+    if (itemsMatch && method === 'POST') {
+      const id = decodeURIComponent(itemsMatch[1]);
+      const rec = builds.get(id);
+      if (!rec) return { status: 404, body: '{}', contentType: 'application/json' };
+      const body = parsedBody as {
+        componentId: string;
+        quantity: number;
+        expectedRevision?: number;
+      };
+      if (body.expectedRevision !== undefined && body.expectedRevision !== rec.revision) {
+        return { status: 409, body: '{}', contentType: 'application/json' };
+      }
+      const comp = byId.get(body.componentId);
+      if (!comp) return { status: 400, body: '{}', contentType: 'application/json' };
+      const cat = String(comp.category);
+      const isSingleSlot = ['CPU', 'MOTHERBOARD', 'PSU', 'CASE', 'COOLER'].includes(cat);
+      if (isSingleSlot) {
+        rec.entries = rec.entries.filter((e) => e.category !== cat);
+      }
+      rec.entries.push({
+        componentId: body.componentId,
+        category: cat,
+        quantity: body.quantity ?? 1,
+      });
+      rec.revision += 1;
+      return {
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify(makeView(rec)),
+      };
+    }
+
+    const itemMatch = pathname.match(/^\/api\/v1\/builds\/([^/]+)\/items\/([^/]+)$/);
+    if (itemMatch) {
+      const id = decodeURIComponent(itemMatch[1]);
+      const cid = decodeURIComponent(itemMatch[2]);
+      const rec = builds.get(id);
+      if (!rec) return { status: 404, body: '{}', contentType: 'application/json' };
+      if (method === 'DELETE') {
+        rec.entries = rec.entries.filter((e) => e.componentId !== cid);
+        rec.revision += 1;
+        return {
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify(makeView(rec)),
+        };
+      }
+      if (method === 'PUT') {
+        const body = parsedBody as { quantity: number; expectedRevision?: number };
+        if (body.expectedRevision !== undefined && body.expectedRevision !== rec.revision) {
+          return { status: 409, body: '{}', contentType: 'application/json' };
+        }
+        const entry = rec.entries.find((e) => e.componentId === cid);
+        if (!entry) return { status: 404, body: '{}', contentType: 'application/json' };
+        entry.quantity = body.quantity;
+        rec.revision += 1;
+        return {
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify(makeView(rec)),
+        };
+      }
+    }
+
+    const manualMatch = pathname.match(/^\/api\/v1\/builds\/([^/]+)\/manual-prices\/([^/]+)$/);
+    if (manualMatch && (method === 'PUT' || method === 'DELETE')) {
+      const id = decodeURIComponent(manualMatch[1]);
+      const cid = decodeURIComponent(manualMatch[2]);
+      const rec = builds.get(id);
+      if (!rec) return { status: 404, body: '{}', contentType: 'application/json' };
+      if (method === 'DELETE') {
+        if (!(cid in rec.manualPrices)) {
+          return { status: 404, body: '{}', contentType: 'application/json' };
+        }
+        delete rec.manualPrices[cid];
+      } else {
+        const body = parsedBody as { priceUah?: number; expectedRevision?: number };
+        if (body.expectedRevision !== undefined && body.expectedRevision !== rec.revision) {
+          return { status: 409, body: '{}', contentType: 'application/json' };
+        }
+        rec.manualPrices[cid] = {
+          priceUah: Number(body.priceUah),
+          enteredAt: new Date().toISOString(),
+        };
+      }
+      rec.revision += 1;
+      return {
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify(makeView(rec)),
+      };
+    }
+
+    const compatMatch = pathname.match(/^\/api\/v1\/builds\/([^/]+)\/compatibility$/);
+    if (compatMatch && method === 'GET') {
+      const id = decodeURIComponent(compatMatch[1]);
+      const rec = builds.get(id);
+      if (!rec) return { status: 404, body: '{}', contentType: 'application/json' };
+      return {
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify(evaluateBuild(rec)),
+      };
+    }
+
+    return { status: 404, body: '{}', contentType: 'application/json' };
+  };
+
+  return {
+    setAvailable: (v: boolean) => {
+      available = v;
+    },
+    bridge: {
+      apiRequest,
+      openExternalUrl: async () => ({ ok: true }),
+      platform: 'linux',
+    },
+  };
+}
