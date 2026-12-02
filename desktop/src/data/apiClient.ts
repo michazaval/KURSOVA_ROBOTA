@@ -167,7 +167,9 @@ function deriveModel3D(category: ComponentCategory, specs: ComponentSpecs): Mode
       if ((specs.maxGpuLengthMm ?? 350) <= 320) return 'case-compact-atx';
       return 'case-mesh-atx';
     case 'COOLER':
-      return specs.coolerType === 'AIO_360' ? 'cooler-aio-360' : 'cooler-air-dual';
+      return specs.coolerType === 'AIO' || specs.coolerType === 'AIO_360'
+        ? 'cooler-aio-360'
+        : 'cooler-air-dual';
   }
 }
 
@@ -219,21 +221,25 @@ export function parseJavaComponentToDto(raw: unknown): ComponentDto | null {
 
   switch (cat) {
     case 'CPU': {
-      if (obj.socket === 'AM5' || obj.socket === 'LGA1700') specs.socket = obj.socket;
+      specs.socket = asNonEmptyString(obj.socket);
       specs.cores = asFiniteNumber(obj.cores);
       specs.tdpW = asFiniteNumber(obj.tdpW);
       specs.maxPowerW = asFiniteNumber(obj.maxPowerW);
       break;
     }
     case 'MOTHERBOARD': {
-      if (obj.socket === 'AM5' || obj.socket === 'LGA1700') specs.socket = obj.socket;
+      specs.socket = asNonEmptyString(obj.socket);
       const ff = asNonEmptyString(obj.formFactor);
-      if (ff === 'ATX') specs.formFactor = 'ATX';
-      else if (ff === 'MICRO_ATX') specs.formFactor = 'MICRO_ATX';
+      if (ff === 'ATX' || ff === 'MICRO_ATX' || ff === 'MINI_ITX' || ff === 'E_ATX') {
+        specs.formFactor = ff;
+      }
       if (obj.memoryType === 'DDR5' || obj.memoryType === 'DDR4') {
         specs.memoryType = obj.memoryType;
       }
       specs.m2Slots = asFiniteNumber(obj.m2Slots);
+      if (Array.isArray(obj.supportedCpuIds)) {
+        specs.supportedCpuIds = obj.supportedCpuIds.filter((x): x is string => typeof x === 'string');
+      }
       break;
     }
     case 'MEMORY': {
@@ -278,15 +284,18 @@ export function parseJavaComponentToDto(raw: unknown): ComponentDto | null {
       }
       if (Array.isArray(obj.motherboardFormFactors) && obj.motherboardFormFactors.length > 0) {
         const ffs = obj.motherboardFormFactors;
-        if (ffs.includes('ATX')) specs.formFactor = 'ATX';
+        if (ffs.includes('E_ATX')) specs.formFactor = 'E_ATX';
+        else if (ffs.includes('ATX')) specs.formFactor = 'ATX';
         else if (ffs.includes('MICRO_ATX')) specs.formFactor = 'MICRO_ATX';
+        else if (ffs.includes('MINI_ITX')) specs.formFactor = 'MINI_ITX';
       }
       break;
     }
     case 'COOLER': {
-      if (obj.coolerType === 'AIO') specs.coolerType = 'AIO_360';
+      if (obj.coolerType === 'AIO') specs.coolerType = 'AIO';
       else if (obj.coolerType === 'AIR') specs.coolerType = 'AIR';
       specs.coolerHeightMm = asFiniteNumber(obj.heightMm);
+      specs.radiatorSizeMm = asFiniteNumber(obj.radiatorSizeMm);
       break;
     }
   }
@@ -357,6 +366,7 @@ export function parseClaudeCompatibilityReport(
     if (id) idToSlot.set(id, cat);
   }
 
+  let javaPowerDrawW: number | null = null;
   const issues: DiagnosticIssueDto[] = [];
   for (const rawRule of obj.results) {
     if (!rawRule || typeof rawRule !== 'object' || Array.isArray(rawRule)) return null;
@@ -369,6 +379,14 @@ export function parseClaudeCompatibilityReport(
       !Array.isArray(r.affectedIds)
     ) {
       return null;
+    }
+    if (r.ruleId === 'power' && r.evidence && typeof r.evidence === 'object' && !Array.isArray(r.evidence)) {
+      const ev = r.evidence as Record<string, unknown>;
+      const rawDraw = ev.estimatedDrawW ?? ev['estimatedDrawW(known)'];
+      const parsedDraw = typeof rawDraw === 'number' ? rawDraw : Number(rawDraw);
+      if (Number.isFinite(parsedDraw) && parsedDraw > 0) {
+        javaPowerDrawW = Math.round(parsedDraw);
+      }
     }
     const affectedIds = r.affectedIds.filter((x): x is string => typeof x === 'string');
     const affectedSlots = Array.from(
@@ -393,6 +411,9 @@ export function parseClaudeCompatibilityReport(
   const overallStatus = obj.overall as RuleSeverity;
   const strictlyVerifiedCompatible =
     overallStatus === 'PASS' && obj.complete && unverifiedComponentIds.length === 0;
+  const estimatedPowerW = javaPowerDrawW ?? previewMeta.estimatedPowerW;
+  const recommendedPsuW =
+    javaPowerDrawW !== null ? Math.ceil((javaPowerDrawW * 1.25) / 50) * 50 : previewMeta.recommendedPsuW;
 
   return {
     overallStatus,
@@ -400,8 +421,8 @@ export function parseClaudeCompatibilityReport(
     missingCategories,
     verifiedCompatible: strictlyVerifiedCompatible,
     unverifiedComponentIds,
-    estimatedPowerW: previewMeta.estimatedPowerW,
-    recommendedPsuW: previewMeta.recommendedPsuW,
+    estimatedPowerW,
+    recommendedPsuW,
     totalPriceUah: previewMeta.totalPriceUah,
     missingPriceCount: previewMeta.missingPriceCount,
     issues,
@@ -462,7 +483,7 @@ export async function probeLocalJavaCore(): Promise<boolean> {
       if (!res.ok) return false;
       const data = JSON.parse(res.bodyText) as { status?: unknown; apiVersion?: unknown };
       const validVersion = data.apiVersion === '1' || data.apiVersion === 1;
-      return typeof data.status === 'string' && data.status.length > 0 && validVersion;
+      return data.status === 'UP' && validVersion;
     } catch {
       return false;
     }
@@ -553,119 +574,220 @@ export async function loadCatalog(
 
 const javaSyncedBuildMap = new Map<string, string>();
 
+export interface ParsedBuildView {
+  build: {
+    id: string;
+    revision: number;
+    entries: Array<{ componentId: string; quantity: number }>;
+  };
+  compatibility: unknown;
+}
+
 /**
- * Syncs the active frontend build into Claude PR #6 `desktop-api` (`POST /api/v1/builds` + `/items`
- * with `expectedRevision`) when needed, then fetches authoritative `GET /api/v1/builds/{id}/compatibility`.
- * Falls back gracefully to labeled `DEMO_FIXTURE_PREVIEW` when offline or when items are not in Java catalog.
+ * Strictly parses Claude PR #6 `BuildView` (`{ build: PCBuild, compatibility: CompatibilityReport }`)
+ * returned by `POST /api/v1/builds`, `GET /api/v1/builds/{id}`, and `/items` mutations.
+ */
+export function parseBuildView(raw: unknown): ParsedBuildView | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const root = raw as Record<string, unknown>;
+  if (!root.build || typeof root.build !== 'object' || Array.isArray(root.build)) return null;
+  const b = root.build as Record<string, unknown>;
+  if (typeof b.id !== 'string' || b.id.trim().length === 0) return null;
+  if (typeof b.revision !== 'number' || !Number.isInteger(b.revision) || b.revision < 0) return null;
+  const entries: Array<{ componentId: string; quantity: number }> = [];
+  if (Array.isArray(b.entries)) {
+    for (const item of b.entries) {
+      if (!item || typeof item !== 'object' || Array.isArray(item)) return null;
+      const e = item as Record<string, unknown>;
+      if (typeof e.componentId !== 'string' || typeof e.quantity !== 'number') return null;
+      entries.push({ componentId: e.componentId, quantity: e.quantity });
+    }
+  }
+  return {
+    build: { id: b.id, revision: b.revision, entries },
+    compatibility: root.compatibility,
+  };
+}
+
+export interface SyncCompatibilityResult {
+  validation: BuildValidationDto;
+  remoteBuildId: string | null;
+}
+
+/**
+ * Syncs the active frontend build into Claude PR #6 `desktop-api` parsing authentic `BuildView`
+ * wrappers on every call (`POST /api/v1/builds`, `GET /api/v1/builds/{id}`, `/items` with `expectedRevision`).
+ * Aborts and falls back immediately on any failed mutation (`400`/`404`/`409`) so compatibility
+ * is never fetched against a desynchronized server build.
  */
 export async function fetchBuildCompatibilityWithFallback(
   build: PCBuildDto,
   catalog: ComponentDto[],
   localJavaAvailable: boolean,
   externalSignal?: AbortSignal,
-): Promise<BuildValidationDto> {
+): Promise<SyncCompatibilityResult> {
+  const fallback = (): SyncCompatibilityResult => ({
+    validation: evaluateDemoFixturePreview(build.slots, catalog),
+    remoteBuildId: null,
+  });
+
   const proxy = typeof window !== 'undefined' ? window.forgeBridge?.localApiRequest : undefined;
-  if (localJavaAvailable && !externalSignal?.aborted && proxy) {
-    try {
-      let remoteId = javaSyncedBuildMap.get(build.id) ?? build.id;
-      let existingRes = await proxy({
-        method: 'GET',
-        path: `/api/v1/builds/${encodeURIComponent(remoteId)}`,
-      });
-      if (externalSignal?.aborted) return evaluateDemoFixturePreview(build.slots, catalog);
-
-      let serverRevision = 0;
-      let serverEntries: Array<{ componentId: string; quantity: number }> = [];
-
-      if (existingRes.status === 404) {
-        const created = await proxy({
-          method: 'POST',
-          path: '/api/v1/builds',
-          body: { name: build.name },
-        });
-        if (!created.ok || externalSignal?.aborted) {
-          return evaluateDemoFixturePreview(build.slots, catalog);
-        }
-        const parsedCreated = JSON.parse(created.bodyText) as { id?: string; revision?: number };
-        if (typeof parsedCreated.id !== 'string') {
-          return evaluateDemoFixturePreview(build.slots, catalog);
-        }
-        remoteId = parsedCreated.id;
-        serverRevision = typeof parsedCreated.revision === 'number' ? parsedCreated.revision : 0;
-        javaSyncedBuildMap.set(build.id, remoteId);
-      } else if (existingRes.ok) {
-        const parsedExisting = JSON.parse(existingRes.bodyText) as {
-          revision?: number;
-          entries?: Array<{ componentId?: string; quantity?: number }>;
-        };
-        serverRevision = typeof parsedExisting.revision === 'number' ? parsedExisting.revision : 0;
-        if (Array.isArray(parsedExisting.entries)) {
-          serverEntries = parsedExisting.entries.filter(
-            (e): e is { componentId: string; quantity: number } =>
-              typeof e?.componentId === 'string' && typeof e?.quantity === 'number',
-          );
-        }
-      } else {
-        return evaluateDemoFixturePreview(build.slots, catalog);
-      }
-
-      // Reconcile local entries into Java build using expectedRevision
-      const desiredMap = new Map(build.entries.map((e) => [e.componentId, e.quantity]));
-      const serverMap = new Map(serverEntries.map((e) => [e.componentId, e.quantity]));
-
-      for (const [compId] of serverMap) {
-        if (!desiredMap.has(compId)) {
-          const del = await proxy({
-            method: 'DELETE',
-            path: `/api/v1/builds/${encodeURIComponent(remoteId)}/items/${encodeURIComponent(compId)}?expectedRevision=${serverRevision}`,
-          });
-          if (del.ok) {
-            const body = JSON.parse(del.bodyText) as { revision?: number };
-            if (typeof body.revision === 'number') serverRevision = body.revision;
-          }
-        }
-      }
-
-      for (const [compId, qty] of desiredMap) {
-        if (externalSignal?.aborted) return evaluateDemoFixturePreview(build.slots, catalog);
-        const prevQty = serverMap.get(compId);
-        if (prevQty === undefined) {
-          const add = await proxy({
-            method: 'POST',
-            path: `/api/v1/builds/${encodeURIComponent(remoteId)}/items`,
-            body: { componentId: compId, quantity: qty, expectedRevision: serverRevision },
-          });
-          if (add.ok) {
-            const body = JSON.parse(add.bodyText) as { revision?: number };
-            if (typeof body.revision === 'number') serverRevision = body.revision;
-          }
-        } else if (prevQty !== qty) {
-          const put = await proxy({
-            method: 'PUT',
-            path: `/api/v1/builds/${encodeURIComponent(remoteId)}/items/${encodeURIComponent(compId)}`,
-            body: { quantity: qty, expectedRevision: serverRevision },
-          });
-          if (put.ok) {
-            const body = JSON.parse(put.bodyText) as { revision?: number };
-            if (typeof body.revision === 'number') serverRevision = body.revision;
-          }
-        }
-      }
-
-      const compatRes = await proxy({
-        method: 'GET',
-        path: `/api/v1/builds/${encodeURIComponent(remoteId)}/compatibility`,
-      });
-      if (compatRes.ok && !externalSignal?.aborted) {
-        const raw: unknown = JSON.parse(compatRes.bodyText);
-        const mapped = parseClaudeCompatibilityReport(raw, build.slots, catalog);
-        if (mapped) return mapped;
-      }
-    } catch {
-      // Non-blocking fallback (FR12a)
-    }
+  if (!localJavaAvailable || externalSignal?.aborted || !proxy) {
+    return fallback();
   }
-  return evaluateDemoFixturePreview(build.slots, catalog);
+
+  try {
+    let remoteId = javaSyncedBuildMap.get(build.id) ?? build.id;
+    const existingRes = await proxy({
+      method: 'GET',
+      path: `/api/v1/builds/${encodeURIComponent(remoteId)}`,
+    });
+    if (externalSignal?.aborted) return fallback();
+
+    let serverRevision = 0;
+    let serverEntries: Array<{ componentId: string; quantity: number }> = [];
+    let latestCompatibility: unknown = null;
+
+    if (existingRes.status === 404) {
+      javaSyncedBuildMap.delete(build.id);
+      const created = await proxy({
+        method: 'POST',
+        path: '/api/v1/builds',
+        body: { name: build.name },
+      });
+      if (!created.ok || externalSignal?.aborted) return fallback();
+      const createdView = parseBuildView(JSON.parse(created.bodyText));
+      if (!createdView) return fallback();
+      remoteId = createdView.build.id;
+      serverRevision = createdView.build.revision;
+      serverEntries = createdView.build.entries;
+      latestCompatibility = createdView.compatibility;
+      javaSyncedBuildMap.set(build.id, remoteId);
+    } else if (existingRes.ok) {
+      const existingView = parseBuildView(JSON.parse(existingRes.bodyText));
+      if (!existingView) return fallback();
+      remoteId = existingView.build.id;
+      serverRevision = existingView.build.revision;
+      serverEntries = existingView.build.entries;
+      latestCompatibility = existingView.compatibility;
+    } else {
+      if (existingRes.status === 409) javaSyncedBuildMap.delete(build.id);
+      return fallback();
+    }
+
+    const desiredMap = new Map(build.entries.map((e) => [e.componentId, e.quantity]));
+    const serverMap = new Map(serverEntries.map((e) => [e.componentId, e.quantity]));
+    let mutated = false;
+
+    for (const [compId] of serverMap) {
+      if (!desiredMap.has(compId)) {
+        if (externalSignal?.aborted) return fallback();
+        const del = await proxy({
+          method: 'DELETE',
+          path: `/api/v1/builds/${encodeURIComponent(remoteId)}/items/${encodeURIComponent(compId)}?expectedRevision=${serverRevision}`,
+        });
+        if (!del.ok) {
+          if (del.status === 404 || del.status === 409) javaSyncedBuildMap.delete(build.id);
+          return fallback();
+        }
+        const delView = parseBuildView(JSON.parse(del.bodyText));
+        if (!delView) return fallback();
+        serverRevision = delView.build.revision;
+        latestCompatibility = delView.compatibility;
+        mutated = true;
+      }
+    }
+
+    for (const [compId, qty] of desiredMap) {
+      if (externalSignal?.aborted) return fallback();
+      const prevQty = serverMap.get(compId);
+      if (prevQty === undefined) {
+        const add = await proxy({
+          method: 'POST',
+          path: `/api/v1/builds/${encodeURIComponent(remoteId)}/items`,
+          body: { componentId: compId, quantity: qty, expectedRevision: serverRevision },
+        });
+        if (!add.ok) {
+          if (add.status === 404 || add.status === 409) javaSyncedBuildMap.delete(build.id);
+          return fallback();
+        }
+        const addView = parseBuildView(JSON.parse(add.bodyText));
+        if (!addView) return fallback();
+        serverRevision = addView.build.revision;
+        latestCompatibility = addView.compatibility;
+        mutated = true;
+      } else if (prevQty !== qty) {
+        const put = await proxy({
+          method: 'PUT',
+          path: `/api/v1/builds/${encodeURIComponent(remoteId)}/items/${encodeURIComponent(compId)}`,
+          body: { quantity: qty, expectedRevision: serverRevision },
+        });
+        if (!put.ok) {
+          if (put.status === 404 || put.status === 409) javaSyncedBuildMap.delete(build.id);
+          return fallback();
+        }
+        const putView = parseBuildView(JSON.parse(put.bodyText));
+        if (!putView) return fallback();
+        serverRevision = putView.build.revision;
+        latestCompatibility = putView.compatibility;
+        mutated = true;
+      }
+    }
+
+    if (mutated && latestCompatibility) {
+      const mapped = parseClaudeCompatibilityReport(latestCompatibility, build.slots, catalog);
+      if (mapped) return { validation: mapped, remoteBuildId: remoteId };
+    }
+
+    const compatRes = await proxy({
+      method: 'GET',
+      path: `/api/v1/builds/${encodeURIComponent(remoteId)}/compatibility`,
+    });
+    if (compatRes.ok && !externalSignal?.aborted) {
+      const raw: unknown = JSON.parse(compatRes.bodyText);
+      const mapped = parseClaudeCompatibilityReport(raw, build.slots, catalog);
+      if (mapped) return { validation: mapped, remoteBuildId: remoteId };
+    }
+  } catch {
+    // Non-blocking fallback (FR12a)
+  }
+  return fallback();
+}
+
+/**
+ * Queries Claude PR #6 `GET /api/v1/catalog/components?...&compatibleWith=<remoteBuildId>`
+ * via `buildCatalogSearchQuery()` so Java `SearchService.WhatIf` drives candidate compatibility.
+ */
+export async function fetchJavaCompatibleIds(
+  filters: CatalogFilters,
+  remoteBuildId: string,
+  externalSignal?: AbortSignal,
+): Promise<Set<string> | null> {
+  const proxy = typeof window !== 'undefined' ? window.forgeBridge?.localApiRequest : undefined;
+  if (!proxy || externalSignal?.aborted) return null;
+  try {
+    const qs = buildCatalogSearchQuery({ ...filters, compatibleOnly: true }, remoteBuildId);
+    const res = await proxy({
+      method: 'GET',
+      path: `/api/v1/catalog/components?${qs}&limit=500`,
+    });
+    if (!res.ok || externalSignal?.aborted) return null;
+    const raw: unknown = JSON.parse(res.bodyText);
+    const items =
+      raw && typeof raw === 'object' && Array.isArray((raw as { items?: unknown }).items)
+        ? (raw as { items: unknown[] }).items
+        : null;
+    if (!items) return null;
+    const ids = new Set<string>();
+    for (const item of items) {
+      if (item && typeof item === 'object' && typeof (item as { id?: unknown }).id === 'string') {
+        ids.add((item as { id: string }).id);
+      }
+    }
+    return ids;
+  } catch {
+    return null;
+  }
 }
 
 export async function requestCopilotReply(

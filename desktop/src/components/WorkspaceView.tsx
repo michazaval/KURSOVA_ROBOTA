@@ -59,6 +59,7 @@ export const WorkspaceView: React.FC = () => {
     updateFilters,
     resetFilters,
     filteredCatalog,
+    javaCompatibleIds,
     selectComponent,
     renameBuild,
     commitBuildName,
@@ -81,14 +82,19 @@ export const WorkspaceView: React.FC = () => {
     [compareIds, catalog],
   );
 
-  // Memoize per-candidate exact severity (PASS / WARNING / UNKNOWN / CONFLICT) so UNKNOWN never displays as PASS
+  // Authoritative Java What-If compatibility (`compatibleWith=<buildId>`) when connected;
+  // labeled offline preview fallback when Java Core is unavailable.
   const candidateSeverities = useMemo(() => {
     const map = new Map<string, ReturnType<typeof evaluateCandidateSeverityInPreview>>();
     for (const item of filteredCatalog) {
-      map.set(item.id, evaluateCandidateSeverityInPreview(item, build.slots, catalog));
+      if (javaCompatibleIds !== null) {
+        map.set(item.id, javaCompatibleIds.has(item.id) ? 'PASS' : 'CONFLICT');
+      } else {
+        map.set(item.id, evaluateCandidateSeverityInPreview(item, build.slots, catalog));
+      }
     }
     return map;
-  }, [filteredCatalog, build.slots, catalog]);
+  }, [filteredCatalog, build.slots, catalog, javaCompatibleIds]);
 
   const handleOpenOfferUrl = async (url: string) => {
     const res = await openSafeExternalUrl(url);

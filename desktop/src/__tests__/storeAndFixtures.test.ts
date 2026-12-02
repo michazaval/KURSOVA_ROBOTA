@@ -147,6 +147,25 @@ describe('Build JSON schemaVersion 1 Roundtrip & Corruption Safety (FR04 + PR #6
         DEMO_CATALOG,
       ).ok,
     ).toBe(false);
+    // Exact Java BuildEntry.maxQuantity() bounds (MEMORY <= 8, GPU <= 4)
+    expect(
+      parseBuildJson(
+        JSON.stringify({
+          schemaVersion: 1,
+          entries: [{ componentId: 'ram-ddr5-32-6000', category: 'MEMORY', quantity: 9 }],
+        }),
+        DEMO_CATALOG,
+      ).ok,
+    ).toBe(false);
+    expect(
+      parseBuildJson(
+        JSON.stringify({
+          schemaVersion: 1,
+          entries: [{ componentId: 'gpu-4070s-dual', category: 'GPU', quantity: 5 }],
+        }),
+        DEMO_CATALOG,
+      ).ok,
+    ).toBe(false);
     expect(
       parseBuildJson(
         JSON.stringify({

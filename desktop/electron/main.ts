@@ -14,7 +14,9 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const isSmokeTest = process.argv.includes('--forge-smoke-test');
 
 // Per-launch loopback auth token for Claude's Java desktop-api (PR #6 CONTRACT.md: >= 32 chars)
-const localApiToken = process.env.FORGE_API_TOKEN ?? crypto.randomBytes(24).toString('hex');
+const envToken = process.env.FORGE_API_TOKEN?.trim();
+const localApiToken =
+  envToken && envToken.length >= 32 ? envToken : crypto.randomBytes(24).toString('hex');
 const localApiPort = parseSafePort(process.env.FORGE_API_PORT, 18742);
 const ALLOWED_METHODS = new Set(['GET', 'POST', 'PUT', 'PATCH', 'DELETE']);
 const MAX_LOCAL_RESPONSE_BYTES = 16 * 1024 * 1024;

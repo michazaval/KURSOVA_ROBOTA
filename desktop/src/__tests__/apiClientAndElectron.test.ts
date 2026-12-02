@@ -2,11 +2,13 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   buildCatalogSearchQuery,
   fetchBuildCompatibilityWithFallback,
+  fetchJavaCompatibleIds,
   HEALTH_TIMEOUT_MS,
   INITIAL_RETRY_MS,
   loadCatalog,
   MAX_RETRY_MS,
   normalizeApiBaseUrl,
+  parseBuildView,
   parseClaudeCompatibilityReport,
   parseJavaComponentToDto,
   probeServiceHealth,
@@ -385,12 +387,24 @@ describe('Claude PR #6 API Contract Query Builder, Flat Component Adapter, Compa
       },
       {
         category: 'COOLER',
-        id: 'demo-aio-360',
-        name: '[DEMO] 360 mm AIO liquid cooler',
+        id: 'demo-aio-240',
+        name: '[DEMO] 240 mm AIO liquid cooler',
         manufacturer: 'Demo',
         verification: 'UNVERIFIED',
         coolerType: 'AIO',
-        radiatorSizeMm: 360,
+        radiatorSizeMm: 240,
+      },
+      {
+        category: 'MOTHERBOARD',
+        id: 'demo-mb-am4-itx',
+        name: '[DEMO] AM4 Mini-ITX board',
+        manufacturer: 'Demo',
+        verification: 'UNVERIFIED',
+        socket: 'AM4',
+        formFactor: 'MINI_ITX',
+        memoryType: 'DDR4',
+        m2Slots: 2,
+        supportedCpuIds: ['demo-cpu-am4-6c'],
       },
     ];
 
@@ -407,7 +421,7 @@ describe('Claude PR #6 API Contract Query Builder, Flat Component Adapter, Compa
 
     const loaded = await loadCatalog(true);
     expect(loaded).not.toBe(DEMO_CATALOG);
-    expect(loaded).toHaveLength(5);
+    expect(loaded).toHaveLength(6);
     expect(loaded[0].dataSource).toBe('JAVA_API');
     expect(loaded[0].offer.freshness).toBe('UNAVAILABLE');
     expect(loaded[0].offer.priceUah).toBeNull();
@@ -415,12 +429,15 @@ describe('Claude PR #6 API Contract Query Builder, Flat Component Adapter, Compa
     expect(loaded[2].specs.tdpW).toBe(320);
     expect(loaded[3].specs.wattageW).toBe(850);
     expect(loaded[3].specs.atx31).toBe(true);
-    expect(loaded[4].specs.coolerType).toBe('AIO_360');
+    expect(loaded[4].specs.coolerType).toBe('AIO');
+    expect(loaded[4].specs.radiatorSizeMm).toBe(240);
+    expect(loaded[5].specs.socket).toBe('AM4');
+    expect(loaded[5].specs.formFactor).toBe('MINI_ITX');
+    expect(loaded[5].specs.supportedCpuIds).toEqual(['demo-cpu-am4-6c']);
     expect(parseJavaComponentToDto({ id: 'broken' })).toBeNull();
   });
 
-  it('parses Claude PR #6 CompatibilityReport and strictly enforces verifiedCompatible=false when unverified or incomplete', () => {
-    // Even if upstream Java serializes verifiedCompatible: true alongside unverifiedComponentIds, client enforces false
+  it('parses Claude PR #6 CompatibilityReport, reads PowerRule evidence.estimatedDrawW, and enforces verifiedCompatible=false when unverified or incomplete', () => {
     const unverifiedPass = parseClaudeCompatibilityReport(
       {
         overall: 'PASS',
@@ -430,10 +447,11 @@ describe('Claude PR #6 API Contract Query Builder, Flat Component Adapter, Compa
         unverifiedComponentIds: ['cpu-r7-7800x3d'],
         results: [
           {
-            ruleId: 'CPU_MOBO_SOCKET',
+            ruleId: 'power',
             status: 'PASS',
-            message: 'Сокет AM5 сумісний',
-            affectedIds: ['cpu-r7-7800x3d', 'mb-x670e-proart'],
+            message: 'Оціночне навантаження 52%',
+            affectedIds: ['psu-rm850x'],
+            evidence: { estimatedDrawW: 442 },
           },
         ],
       },
@@ -444,6 +462,8 @@ describe('Claude PR #6 API Contract Query Builder, Flat Component Adapter, Compa
     expect(unverifiedPass?.authority).toBe('JAVA_API');
     expect(unverifiedPass?.overallStatus).toBe('PASS');
     expect(unverifiedPass?.verifiedCompatible).toBe(false);
+    expect(unverifiedPass?.estimatedPowerW).toBe(442);
+    expect(unverifiedPass?.recommendedPsuW).toBe(600);
 
     const incompletePass = parseClaudeCompatibilityReport(
       {
@@ -468,73 +488,78 @@ describe('Claude PR #6 API Contract Query Builder, Flat Component Adapter, Compa
     ).toBeNull();
   });
 
-  it('accepts exact Claude PR #6 HealthResponse (string apiVersion "1"), syncs builds on 404, and falls back safely on malformed payloads', async () => {
-    // 1. Malformed catalog payload falls back cleanly
+  it('syncs builds via authentic PR #6 BuildView wrappers, aborts on 409 stale-build, and queries compatibleWith=<remoteBuildId>', async () => {
+    expect(parseBuildView({ id: 'flat-invalid', revision: 0 })).toBeNull();
+
+    const makeCompat = (overall = 'PASS') => ({
+      overall,
+      complete: true,
+      missingCategories: [],
+      verifiedCompatible: true,
+      unverifiedComponentIds: [],
+      results: [],
+    });
+
+    const calls: Array<{ method: string; path: string; body?: unknown }> = [];
     window.forgeBridge = {
-      localApiRequest: vi.fn().mockResolvedValue({
-        ok: true,
-        status: 200,
-        bodyText: JSON.stringify({ items: [{ id: 'bad', name: 'bad', category: 'INVALID' }] }),
-        contentType: 'application/json',
+      localApiRequest: vi.fn().mockImplementation(async (req) => {
+        calls.push({ method: req.method, path: req.path, body: req.body });
+        if (req.method === 'GET' && req.path === '/api/v1/health') {
+          return {
+            ok: true,
+            status: 200,
+            bodyText: JSON.stringify({
+              status: 'UP',
+              apiVersion: '1',
+              catalogSize: 17,
+              buildLoadProblems: [],
+            }),
+            contentType: 'application/json',
+          };
+        }
+        if (req.method === 'GET' && req.path.startsWith('/api/v1/builds/') && !req.path.endsWith('/compatibility')) {
+          return { ok: false, status: 404, bodyText: '{"code":"not-found"}', contentType: 'application/json' };
+        }
+        if (req.method === 'POST' && req.path === '/api/v1/builds') {
+          return {
+            ok: true,
+            status: 201,
+            bodyText: JSON.stringify({
+              build: { id: 'srv-build-1', name: 'Test', revision: 0, entries: [] },
+              compatibility: makeCompat('NOT_APPLICABLE'),
+            }),
+            contentType: 'application/json',
+          };
+        }
+        if (req.method === 'POST' && req.path === '/api/v1/builds/srv-build-1/items') {
+          return {
+            ok: true,
+            status: 200,
+            bodyText: JSON.stringify({
+              build: {
+                id: 'srv-build-1',
+                name: 'Test',
+                revision: 1,
+                entries: [{ componentId: 'cpu-r7-7800x3d', category: 'CPU', quantity: 1 }],
+              },
+              compatibility: makeCompat('PASS'),
+            }),
+            contentType: 'application/json',
+          };
+        }
+        if (req.method === 'GET' && req.path.startsWith('/api/v1/catalog/components?')) {
+          return {
+            ok: true,
+            status: 200,
+            bodyText: JSON.stringify({ items: [{ id: 'gpu-4080s-proart' }], total: 1 }),
+            contentType: 'application/json',
+          };
+        }
+        return { ok: false, status: 500, bodyText: '', contentType: null };
       }),
       openExternalUrl: async () => ({ ok: true }),
       platform: 'linux',
     };
-    expect(await loadCatalog(true)).toBe(DEMO_CATALOG);
-
-    // 2. Real PR #6 build sync on 404 -> POST /api/v1/builds -> POST /items -> GET /compatibility
-    const calls: Array<{ method: string; path: string }> = [];
-    window.forgeBridge.localApiRequest = vi.fn().mockImplementation(async (req) => {
-      calls.push({ method: req.method, path: req.path });
-      if (req.method === 'GET' && req.path === '/api/v1/health') {
-        return {
-          ok: true,
-          status: 200,
-          bodyText: JSON.stringify({
-            status: 'UP',
-            apiVersion: '1',
-            catalogSize: 17,
-            buildLoadProblems: [],
-          }),
-          contentType: 'application/json',
-        };
-      }
-      if (req.method === 'GET' && req.path.startsWith('/api/v1/builds/') && !req.path.endsWith('/compatibility')) {
-        return { ok: false, status: 404, bodyText: '{"code":"not-found"}', contentType: 'application/json' };
-      }
-      if (req.method === 'POST' && req.path === '/api/v1/builds') {
-        return {
-          ok: true,
-          status: 201,
-          bodyText: JSON.stringify({ id: 'srv-build-1', revision: 0, entries: [] }),
-          contentType: 'application/json',
-        };
-      }
-      if (req.method === 'POST' && req.path === '/api/v1/builds/srv-build-1/items') {
-        return {
-          ok: true,
-          status: 200,
-          bodyText: JSON.stringify({ id: 'srv-build-1', revision: 1 }),
-          contentType: 'application/json',
-        };
-      }
-      if (req.method === 'GET' && req.path === '/api/v1/builds/srv-build-1/compatibility') {
-        return {
-          ok: true,
-          status: 200,
-          bodyText: JSON.stringify({
-            overall: 'PASS',
-            complete: true,
-            missingCategories: [],
-            verifiedCompatible: true,
-            unverifiedComponentIds: [],
-            results: [],
-          }),
-          contentType: 'application/json',
-        };
-      }
-      return { ok: false, status: 500, bodyText: '', contentType: null };
-    });
 
     vi.stubGlobal(
       'fetch',
@@ -544,14 +569,55 @@ describe('Claude PR #6 API Contract Query Builder, Flat Component Adapter, Compa
     expect(combined.localJavaAvailable).toBe(true);
     expect(combined.networkMode).toBe('OFFLINE');
 
-    const syncedReport = await fetchBuildCompatibilityWithFallback(
+    const synced = await fetchBuildCompatibilityWithFallback(
       { ...DEFAULT_DEMO_BUILD, id: 'sync-test-build', entries: [DEFAULT_DEMO_BUILD.entries[0]] },
       DEMO_CATALOG,
       true,
     );
-    expect(syncedReport.authority).toBe('JAVA_API');
-    expect(syncedReport.verifiedCompatible).toBe(true);
+    expect(synced.validation.authority).toBe('JAVA_API');
+    expect(synced.validation.verifiedCompatible).toBe(true);
+    expect(synced.remoteBuildId).toBe('srv-build-1');
     expect(calls.some((c) => c.method === 'POST' && c.path === '/api/v1/builds')).toBe(true);
     expect(calls.some((c) => c.method === 'POST' && c.path === '/api/v1/builds/srv-build-1/items')).toBe(true);
+
+    // Verify Java What-If compatibleWith query
+    const compatIds = await fetchJavaCompatibleIds(
+      { ...DEFAULT_FILTERS, category: 'GPU' },
+      'srv-build-1',
+    );
+    expect(compatIds?.has('gpu-4080s-proart')).toBe(true);
+    expect(
+      calls.some((c) => c.path.includes('compatibleWith=srv-build-1')),
+    ).toBe(true);
+
+    // Failed item mutation (409 stale-build) MUST abort and fall back without fetching /compatibility
+    const abortCalls: string[] = [];
+    window.forgeBridge.localApiRequest = vi.fn().mockImplementation(async (req) => {
+      abortCalls.push(`${req.method} ${req.path}`);
+      if (req.method === 'GET' && req.path.startsWith('/api/v1/builds/')) {
+        return {
+          ok: true,
+          status: 200,
+          bodyText: JSON.stringify({
+            build: { id: 'srv-build-conflict', revision: 2, entries: [] },
+            compatibility: makeCompat('NOT_APPLICABLE'),
+          }),
+          contentType: 'application/json',
+        };
+      }
+      if (req.method === 'POST' && req.path.endsWith('/items')) {
+        return { ok: false, status: 409, bodyText: '{"code":"stale-build"}', contentType: 'application/json' };
+      }
+      return { ok: true, status: 200, bodyText: JSON.stringify(makeCompat('PASS')), contentType: 'application/json' };
+    });
+
+    const aborted = await fetchBuildCompatibilityWithFallback(
+      { ...DEFAULT_DEMO_BUILD, id: 'conflict-build', entries: [DEFAULT_DEMO_BUILD.entries[0]] },
+      DEMO_CATALOG,
+      true,
+    );
+    expect(aborted.validation.authority).toBe('DEMO_FIXTURE_PREVIEW');
+    expect(aborted.remoteBuildId).toBeNull();
+    expect(abortCalls.some((c) => c.endsWith('/compatibility'))).toBe(false);
   });
 });

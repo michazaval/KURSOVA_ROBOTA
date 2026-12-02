@@ -74,7 +74,7 @@ export const CopilotDrawer: React.FC = () => {
       return;
     }
 
-    if (conflict.ruleId === 'PREVIEW_CPU_MOBO_SOCKET') {
+    if (conflict.ruleId === 'PREVIEW_CPU_MOBO_SOCKET' || conflict.ruleId === 'socket') {
       const cpu = getComponentById(catalog, build.slots.CPU);
       const targetSocket = cpu?.specs.socket ?? 'AM5';
       const replacement = catalog.find(
@@ -100,7 +100,11 @@ export const CopilotDrawer: React.FC = () => {
       return;
     }
 
-    if (conflict.ruleId === 'PREVIEW_GPU_CLEARANCE' || conflict.ruleId === 'PREVIEW_RADIATOR_CLEARANCE') {
+    if (
+      conflict.ruleId === 'PREVIEW_GPU_CLEARANCE' ||
+      conflict.ruleId === 'PREVIEW_RADIATOR_CLEARANCE' ||
+      conflict.ruleId === 'gpu-clearance'
+    ) {
       setPreviewProposal({
         id: `prop-${Date.now()}`,
         baseRevision: build.revision,
@@ -119,7 +123,7 @@ export const CopilotDrawer: React.FC = () => {
       return;
     }
 
-    if (conflict.ruleId === 'PREVIEW_COOLER_CLEARANCE') {
+    if (conflict.ruleId === 'PREVIEW_COOLER_CLEARANCE' || conflict.ruleId === 'cooler') {
       setPreviewProposal({
         id: `prop-${Date.now()}`,
         baseRevision: build.revision,
@@ -137,7 +141,7 @@ export const CopilotDrawer: React.FC = () => {
       return;
     }
 
-    if (conflict.ruleId === 'PREVIEW_MEMORY_TYPE') {
+    if (conflict.ruleId === 'PREVIEW_MEMORY_TYPE' || conflict.ruleId === 'memory') {
       setPreviewProposal({
         id: `prop-${Date.now()}`,
         baseRevision: build.revision,
@@ -155,7 +159,7 @@ export const CopilotDrawer: React.FC = () => {
       return;
     }
 
-    if (conflict.ruleId === 'PREVIEW_PSU_POWER') {
+    if (conflict.ruleId === 'PREVIEW_PSU_POWER' || conflict.ruleId === 'power') {
       setPreviewProposal({
         id: `prop-${Date.now()}`,
         baseRevision: build.revision,

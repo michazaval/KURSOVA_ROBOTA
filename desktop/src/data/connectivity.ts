@@ -108,8 +108,9 @@ export function validateRemoteHealthResponse(
   }
 
   const serverTimeStr = obj.serverTime;
+  const isoPrefix = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}/;
   const serverTimeMs =
-    typeof serverTimeStr === 'string' && serverTimeStr.includes('T')
+    typeof serverTimeStr === 'string' && isoPrefix.test(serverTimeStr)
       ? Date.parse(serverTimeStr)
       : Number.NaN;
   if (Number.isNaN(serverTimeMs)) {

@@ -118,7 +118,7 @@ export interface ManualPriceEntry {
 }
 
 export interface ComponentSpecs {
-  socket?: 'AM5' | 'LGA1700';
+  socket?: string;
   memoryType?: 'DDR5' | 'DDR4';
   memorySticks?: number;
   capacityGb?: number;
@@ -134,14 +134,16 @@ export interface ComponentSpecs {
   maxCoolerHeightMm?: number;
   maxRadiatorMm?: number;
   coolerHeightMm?: number;
-  coolerType?: 'AIR' | 'AIO_360';
+  radiatorSizeMm?: number;
+  coolerType?: 'AIR' | 'AIO' | 'AIO_360';
   wattageW?: number;
   efficiency?: string;
   atx31?: boolean;
-  formFactor?: 'ATX' | 'MICRO_ATX';
+  formFactor?: 'ATX' | 'MICRO_ATX' | 'MINI_ITX' | 'E_ATX';
   m2Slots?: number;
   readSpeedMb?: number;
   biosVerifiedFor?: string[];
+  supportedCpuIds?: string[];
   cpuGeneration?: string;
 }
 

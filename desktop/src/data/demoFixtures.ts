@@ -766,15 +766,6 @@ export function getComponentById(
   return catalog.find((item) => item.id === id) ?? null;
 }
 
-export function computeSlotsTotalUah(slots: BuildSlots, catalog: ComponentDto[]): number {
-  let total = 0;
-  for (const cat of CATEGORY_ORDER) {
-    const comp = getComponentById(catalog, slots[cat]);
-    if (comp?.offer.priceUah) total += comp.offer.priceUah;
-  }
-  return total;
-}
-
 export interface BeginnerPreset {
   id: string;
   titleUk: string;
@@ -970,11 +961,14 @@ export function evaluateDemoFixturePreview(
         source: 'DEMO_FIXTURE_PREVIEW',
       });
 
-      if (
-        !cpu.specs.cpuGeneration ||
-        !mobo.specs.biosVerifiedFor ||
-        !mobo.specs.biosVerifiedFor.includes(cpu.specs.cpuGeneration)
-      ) {
+      const biosVerified = mobo.specs.supportedCpuIds
+        ? mobo.specs.supportedCpuIds.includes(cpu.id)
+        : Boolean(
+            cpu.specs.cpuGeneration &&
+              mobo.specs.biosVerifiedFor &&
+              mobo.specs.biosVerifiedFor.includes(cpu.specs.cpuGeneration),
+          );
+      if (!biosVerified) {
         issues.push({
           ruleId: 'PREVIEW_BIOS_VERSION',
           severity: 'UNKNOWN',
@@ -1100,25 +1094,27 @@ export function evaluateDemoFixturePreview(
           source: 'DEMO_FIXTURE_PREVIEW',
         });
       }
-    } else if (cooler.specs.coolerType === 'AIO_360') {
+    } else if (cooler.specs.coolerType === 'AIO_360' || cooler.specs.coolerType === 'AIO') {
+      const requiredRad =
+        cooler.specs.radiatorSizeMm ?? (cooler.specs.coolerType === 'AIO_360' ? 360 : undefined);
       const maxRad = pcCase.specs.maxRadiatorMm;
-      if (!maxRad) {
+      if (!requiredRad || !maxRad) {
         issues.push({
           ruleId: 'PREVIEW_RADIATOR_CLEARANCE',
           severity: 'UNKNOWN',
           affectedSlots: ['COOLER', 'CASE'],
-          titleUk: 'Непідтверджена підтримка 360 мм радіатора корпусом',
-          explanationUk: `У каталозі не вказано максимальний розмір радіатора СВО для ${pcCase.name}.`,
+          titleUk: 'Непідтверджена підтримка радіатора СВО корпусом',
+          explanationUk: `У каталозі не вказано розмір радіатора СВО або ліміт корпусу ${pcCase.name}.`,
           source: 'DEMO_FIXTURE_PREVIEW',
         });
-      } else if (maxRad < 360) {
+      } else if (maxRad < requiredRad) {
         issues.push({
           ruleId: 'PREVIEW_RADIATOR_CLEARANCE',
           severity: 'CONFLICT',
           affectedSlots: ['COOLER', 'CASE'],
-          titleUk: `СВО 360 мм не підтримується корпусом (макс. ${maxRad} мм)`,
-          explanationUk: `${pcCase.name} підтримує радіатори до ${maxRad} мм, тоді як ${cooler.name} потребує 360 мм.`,
-          recommendationUk: 'Оберіть корпус із підтримкою 360 мм або повітряне охолодження до 165 мм.',
+          titleUk: `СВО ${requiredRad} мм не підтримується корпусом (макс. ${maxRad} мм)`,
+          explanationUk: `${pcCase.name} підтримує радіатори до ${maxRad} мм, тоді як ${cooler.name} потребує ${requiredRad} мм.`,
+          recommendationUk: `Оберіть корпус із підтримкою ${requiredRad} мм або сумісний кулер.`,
           source: 'DEMO_FIXTURE_PREVIEW',
         });
       } else {
@@ -1126,7 +1122,7 @@ export function evaluateDemoFixturePreview(
           ruleId: 'PREVIEW_RADIATOR_CLEARANCE',
           severity: 'PASS',
           affectedSlots: ['COOLER', 'CASE'],
-          titleUk: `Радіатор 360 мм підтримується корпусом`,
+          titleUk: `Радіатор ${requiredRad} мм підтримується корпусом`,
           explanationUk: `${pcCase.name} підтримує радіатори до ${maxRad} мм.`,
           source: 'DEMO_FIXTURE_PREVIEW',
         });
@@ -1260,7 +1256,17 @@ function normalizeCategory(raw: unknown): ComponentCategory | null {
   return null;
 }
 
-const MULTI_UNIT_CATEGORIES = new Set<ComponentCategory>(['MEMORY', 'STORAGE', 'GPU']);
+// Exact Java BuildEntry.maxQuantity() limits (PR #6 core/domain/BuildEntry.java)
+const CATEGORY_MAX_QTY: Record<ComponentCategory, number> = {
+  CPU: 1,
+  MOTHERBOARD: 1,
+  PSU: 1,
+  CASE: 1,
+  COOLER: 1,
+  GPU: 4,
+  MEMORY: 8,
+  STORAGE: 16,
+};
 const VALID_BUILD_ID_RE = /^[a-z0-9][a-z0-9-]{1,63}$/;
 
 function parseManualPrices(
@@ -1364,10 +1370,11 @@ export function parseBuildJson(
           errorUk: `Дублікат компонента "${compId}" у масиві "entries".`,
         };
       }
-      if (!MULTI_UNIT_CATEGORIES.has(cat) && qty > 1) {
+      const maxQty = CATEGORY_MAX_QTY[cat];
+      if (qty > maxQty) {
         return {
           ok: false,
-          errorUk: `Категорія ${cat} допускає кількість не більше 1 (отримано ${qty}).`,
+          errorUk: `Категорія ${cat} допускає кількість не більше ${maxQty} (отримано ${qty}).`,
         };
       }
       const comp = catalog.find((c) => c.id === compId);

@@ -33,9 +33,10 @@ import {
   serializeBuildJson,
   slotsToEntries,
 } from '../data/demoFixtures';
-import { evaluateOfflineBudget } from '../data/budget';
+import { evaluateOfflineBudget, resolveEffectiveComponentPrice } from '../data/budget';
 import {
   fetchBuildCompatibilityWithFallback,
+  fetchJavaCompatibleIds,
   loadCatalog,
   startNonBlockingHealthMonitor,
 } from '../data/apiClient';
@@ -71,6 +72,7 @@ export interface ForgeStateContextValue {
   updateFilters: (patch: Partial<CatalogFilters>) => void;
   resetFilters: () => void;
   filteredCatalog: ComponentDto[];
+  javaCompatibleIds: Set<string> | null;
 
   compareIds: string[];
   toggleCompare: (componentId: string) => void;
@@ -171,8 +173,16 @@ export function filterAndSortCatalog(
   catalog: ComponentDto[],
   filters: CatalogFilters,
   currentSlots: BuildSlots,
+  options?: {
+    javaCompatibleIds?: Set<string> | null;
+    manualPrices?: PCBuildDto['manualPrices'];
+    networkMode?: ServiceHealthDto['networkMode'];
+  },
 ): ComponentDto[] {
   const q = filters.query.trim().toLowerCase();
+  const manualPrices = options?.manualPrices ?? {};
+  const networkMode = options?.networkMode ?? 'OFFLINE';
+  const javaCompat = options?.javaCompatibleIds ?? null;
 
   const matches = catalog.filter((item) => {
     if (item.category !== filters.category) return false;
@@ -267,12 +277,11 @@ export function filterAndSortCatalog(
     ) {
       return false;
     }
-    if (
-      filters.coolerTypeFilter !== 'ALL' &&
-      item.category === 'COOLER' &&
-      item.specs.coolerType !== filters.coolerTypeFilter
-    ) {
-      return false;
+    if (filters.coolerTypeFilter !== 'ALL' && item.category === 'COOLER') {
+      const wantAio = filters.coolerTypeFilter === 'AIO_360';
+      const isAio = item.specs.coolerType === 'AIO_360' || item.specs.coolerType === 'AIO';
+      if (wantAio && !isAio) return false;
+      if (!wantAio && item.specs.coolerType !== filters.coolerTypeFilter) return false;
     }
     if (
       filters.maxCoolerHeightMm !== null &&
@@ -282,21 +291,28 @@ export function filterAndSortCatalog(
       return false;
     }
     if (filters.compatibleOnly) {
-      const severity = evaluateCandidateSeverityInPreview(item, currentSlots, catalog);
-      if (severity === 'CONFLICT') return false;
+      if (javaCompat !== null) {
+        if (!javaCompat.has(item.id)) return false;
+      } else {
+        const severity = evaluateCandidateSeverityInPreview(item, currentSlots, catalog);
+        if (severity === 'CONFLICT') return false;
+      }
     }
     return true;
   });
 
   return [...matches].sort((a, b) => {
     switch (filters.sortBy) {
-      case 'price_asc':
-        return (
-          (a.offer.priceUah ?? Number.MAX_SAFE_INTEGER) -
-          (b.offer.priceUah ?? Number.MAX_SAFE_INTEGER)
-        );
-      case 'price_desc':
-        return (b.offer.priceUah ?? -1) - (a.offer.priceUah ?? -1);
+      case 'price_asc': {
+        const pa = resolveEffectiveComponentPrice(a, manualPrices, networkMode).unitPriceUah;
+        const pb = resolveEffectiveComponentPrice(b, manualPrices, networkMode).unitPriceUah;
+        return (pa ?? Number.MAX_SAFE_INTEGER) - (pb ?? Number.MAX_SAFE_INTEGER);
+      }
+      case 'price_desc': {
+        const pa = resolveEffectiveComponentPrice(a, manualPrices, networkMode).unitPriceUah;
+        const pb = resolveEffectiveComponentPrice(b, manualPrices, networkMode).unitPriceUah;
+        return (pb ?? -1) - (pa ?? -1);
+      }
       case 'power_desc':
         return (b.specs.tdpW ?? b.specs.wattageW ?? 0) - (a.specs.tdpW ?? a.specs.wattageW ?? 0);
       case 'name_asc':
@@ -330,6 +346,8 @@ export const ForgeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   const [health, setHealth] = useState<ServiceHealthDto>(INITIAL_HEALTH);
   const [remoteValidation, setRemoteValidation] = useState<BuildValidationDto | null>(null);
+  const [syncedRemoteBuildId, setSyncedRemoteBuildId] = useState<string | null>(null);
+  const [javaCompatibleIds, setJavaCompatibleIds] = useState<Set<string> | null>(null);
   const [copilotOpen, setCopilotOpen] = useState<boolean>(false);
   const [guideOpen, setGuideOpen] = useState<boolean>(false);
   const [toast, setToast] = useState<string | null>(null);
@@ -379,16 +397,33 @@ export const ForgeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   useEffect(() => {
     if (!health.localJavaAvailable) {
       setRemoteValidation(null);
+      setSyncedRemoteBuildId(null);
+      setJavaCompatibleIds(null);
       return;
     }
     const controller = new AbortController();
     void fetchBuildCompatibilityWithFallback(build, catalog, true, controller.signal).then((res) => {
       if (!controller.signal.aborted) {
-        setRemoteValidation(res);
+        setRemoteValidation(res.validation);
+        setSyncedRemoteBuildId(res.remoteBuildId);
       }
     });
     return () => controller.abort();
   }, [build, catalog, health.localJavaAvailable]);
+
+  useEffect(() => {
+    if (!health.localJavaAvailable || !syncedRemoteBuildId) {
+      setJavaCompatibleIds(null);
+      return;
+    }
+    const controller = new AbortController();
+    void fetchJavaCompatibleIds(filters, syncedRemoteBuildId, controller.signal).then((ids) => {
+      if (!controller.signal.aborted) {
+        setJavaCompatibleIds(ids);
+      }
+    });
+    return () => controller.abort();
+  }, [health.localJavaAvailable, syncedRemoteBuildId, filters]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -431,7 +466,10 @@ export const ForgeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         const existingIdx = prev.entries.findIndex((e) => e.category === category);
         const nextEntries = [...prev.entries];
         if (componentId === null) {
-          if (existingIdx !== -1) nextEntries.splice(existingIdx, 1);
+          // Remove all entries of this category so secondary entries are never left orphaned (P2-7)
+          for (let i = nextEntries.length - 1; i >= 0; i -= 1) {
+            if (nextEntries[i].category === category) nextEntries.splice(i, 1);
+          }
         } else if (existingIdx !== -1) {
           const cur = nextEntries[existingIdx];
           nextEntries[existingIdx] = {
@@ -608,8 +646,13 @@ export const ForgeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   );
 
   const filteredCatalog = useMemo(
-    () => filterAndSortCatalog(catalog, filters, build.slots),
-    [catalog, filters, build.slots],
+    () =>
+      filterAndSortCatalog(catalog, filters, build.slots, {
+        javaCompatibleIds,
+        manualPrices: build.manualPrices,
+        networkMode: health.networkMode,
+      }),
+    [catalog, filters, build.slots, javaCompatibleIds, build.manualPrices, health.networkMode],
   );
 
   const exportBuildJson = useCallback(() => serializeBuildJson(build), [build]);
@@ -654,6 +697,7 @@ export const ForgeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       updateFilters,
       resetFilters,
       filteredCatalog,
+      javaCompatibleIds,
       compareIds,
       toggleCompare,
       clearCompare,
@@ -699,6 +743,7 @@ export const ForgeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       updateFilters,
       resetFilters,
       filteredCatalog,
+      javaCompatibleIds,
       compareIds,
       toggleCompare,
       clearCompare,

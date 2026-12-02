@@ -227,7 +227,14 @@ export const TopBar: React.FC = () => {
             <span className="font-mono text-[9px] text-[var(--status-warning)]">· оновіть</span>
           )}
           {health.networkMode === 'ONLINE' && health.remoteStatus === 'degraded' && (
-            <span className="font-mono text-[9px] text-[var(--status-warning)]">· частково</span>
+            <span className="font-mono text-[9px] text-[var(--status-warning)]">
+              ·{' '}
+              {health.marketService === 'down' && health.copilotService === 'down'
+                ? 'ринок/Copilot ↓'
+                : health.marketService === 'down'
+                  ? 'ринок ↓'
+                  : 'Copilot ↓'}
+            </span>
           )}
         </div>
       </div>
