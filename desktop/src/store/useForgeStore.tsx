@@ -83,6 +83,7 @@ export interface ForgeStateContextValue {
   retryJavaConnection: () => void;
 
   catalog: ComponentDto[];
+  reloadCatalog: () => Promise<{ ok: true } | { ok: false; errorUk: string }>;
   build: PCBuildDto;
   validation: BuildValidationDto | null;
   validationErrorUk: string | null;
@@ -411,6 +412,17 @@ export const ForgeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   const retryJavaConnection = useCallback(() => {
     setConnectionAttempt((n) => n + 1);
+  }, []);
+
+  const reloadCatalog = useCallback(async (): Promise<
+    { ok: true } | { ok: false; errorUk: string }
+  > => {
+    const res = await loadJavaCatalog();
+    if (!res.ok) return { ok: false, errorUk: res.errorUk };
+    setCatalog(res.items);
+    const validIds = new Set(res.items.map((c) => c.id));
+    setCompareIds((prev) => prev.filter((id) => validIds.has(id)));
+    return { ok: true };
   }, []);
 
   useEffect(() => {
@@ -920,6 +932,7 @@ export const ForgeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       javaApiErrorUk,
       retryJavaConnection,
       catalog,
+      reloadCatalog,
       build,
       validation,
       validationErrorUk,
@@ -972,6 +985,7 @@ export const ForgeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       javaApiErrorUk,
       retryJavaConnection,
       catalog,
+      reloadCatalog,
       build,
       validation,
       validationErrorUk,
