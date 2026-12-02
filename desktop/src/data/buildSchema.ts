@@ -64,7 +64,9 @@ export function entriesToSlots(entries: BuildEntryDto[]): BuildSlots {
   return slots;
 }
 
-export function createEmptyBuild(name = 'Нова збірка FORGE'): PCBuildDto {
+export const DEFAULT_BUILD_NAME = 'Нова збірка FORGE';
+
+export function createEmptyBuild(name = DEFAULT_BUILD_NAME): PCBuildDto {
   const nowIso = new Date().toISOString();
   return {
     schemaVersion: 1,
@@ -185,7 +187,7 @@ export function serializeBuildJson(build: PCBuildDto): string {
     schemaVersion: 1,
     build: {
       id: build.id,
-      name: build.name.trim().slice(0, 120) || 'Нова збірка FORGE',
+      name: build.name.trim().slice(0, 120) || DEFAULT_BUILD_NAME,
       revision: build.revision,
       createdAt: build.createdAt,
       updatedAt: build.updatedAt,

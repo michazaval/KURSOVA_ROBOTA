@@ -30,6 +30,7 @@ import type {
 } from '../types/ui';
 import {
   createEmptyBuild,
+  DEFAULT_BUILD_NAME,
   entriesToSlots,
   parseBuildJson,
   serializeBuildJson,
@@ -536,9 +537,13 @@ export const ForgeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     [build.id, committedBuildName, buildEntriesSignature, manualPricesSignature],
   );
 
+  // The untouched startup draft is local until the user adds parts or commits a name.
+  const hasBuildToSync = build.entries.length > 0 || build.revision > 0
+    || committedBuildName !== DEFAULT_BUILD_NAME;
+
   // 2. Sync active build with local Java Core and receive authoritative CompatibilityReport
   useEffect(() => {
-    if (javaApiState !== 'ready' || catalog.length === 0) {
+    if (javaApiState !== 'ready' || catalog.length === 0 || !hasBuildToSync) {
       setValidation(null);
       setValidationErrorUk(null);
       setRemoteSyncState(null);
@@ -571,7 +576,7 @@ export const ForgeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       },
     );
     return () => controller.abort();
-  }, [syncBuildSnapshot, catalog, javaApiState]);
+  }, [syncBuildSnapshot, catalog, javaApiState, hasBuildToSync]);
 
   // 3. Query Java SearchService What-If (`compatibleWith=<remoteBuildId>`) for active category
   useEffect(() => {
@@ -731,7 +736,7 @@ export const ForgeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   const commitBuildName = useCallback(() => {
     const trimmed = buildRef.current.name.trim().slice(0, 120);
-    const nextName = trimmed.length > 0 ? trimmed : 'Нова збірка FORGE';
+    const nextName = trimmed.length > 0 ? trimmed : DEFAULT_BUILD_NAME;
     setCommittedBuildName(nextName);
     setBuild((prev) => {
       if (nextName === prev.name) return prev;

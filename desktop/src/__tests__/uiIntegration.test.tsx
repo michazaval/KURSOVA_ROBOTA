@@ -63,7 +63,7 @@ describe('FORGE Desktop UI Integration (PRD v1.2 Offline Release)', () => {
       expect(screen.getByTestId('mock-viewport-3d')).toBeTruthy();
     });
     expect(apiRequest.mock.calls.some(([req]) => req.method === 'POST'
-      && req.path.endsWith('/items'))).toBe(false);
+      && (req.path === '/api/v1/builds' || req.path.endsWith('/items')))).toBe(false);
   });
 
   it('enforces locked 01 Obsidian PRD v1.2 UI (no 02/03, no ULTRA 3D badge, no Copilot, no ONLINE/OFFLINE, no airflow)', async () => {
