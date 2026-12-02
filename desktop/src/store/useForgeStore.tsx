@@ -168,6 +168,10 @@ const DEFAULT_SCENE_CONTROLS: SceneControlsState = {
 
 const ForgeContext = createContext<ForgeStateContextValue | null>(null);
 
+function isUntouchedDraft(build: PCBuildDto, name = build.name): boolean {
+  return build.revision === 0 && build.entries.length === 0 && name === DEFAULT_BUILD_NAME;
+}
+
 function loadInitialBudget(): number | null {
   if (typeof window === 'undefined') return null;
   try {
@@ -483,9 +487,14 @@ export const ForgeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       setLocalPrices(javaPrices);
 
       const current = buildRef.current;
-      if (current.revision === 0 && current.entries.length === 0 && items.length > 0) {
+      if (isUntouchedDraft(current) && items.length > 0) {
         const recRes = await requestJavaRecommendation('BALANCED', null, controller.signal);
         if (controller.signal.aborted) return;
+        if (!isUntouchedDraft(buildRef.current)) {
+          setJavaApiState('ready');
+          setJavaApiErrorUk(null);
+          return;
+        }
         if (recRes.ok && recRes.data.entries.length > 0) {
           const starterEntries = recRes.data.entries;
           const starterSlots = entriesToSlots(starterEntries);
@@ -493,7 +502,7 @@ export const ForgeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           const starterName = 'Стартова збірка FORGE';
           setCommittedBuildName(starterName);
           setBuild((prev) => {
-            if (prev.revision !== 0 || prev.entries.length !== 0) return prev;
+            if (!isUntouchedDraft(prev)) return prev;
             return {
               ...prev,
               id: 'build-forge-starter-01',
@@ -538,8 +547,7 @@ export const ForgeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   );
 
   // The untouched startup draft is local until the user adds parts or commits a name.
-  const hasBuildToSync = build.entries.length > 0 || build.revision > 0
-    || committedBuildName !== DEFAULT_BUILD_NAME;
+  const hasBuildToSync = !isUntouchedDraft(build, committedBuildName);
 
   // 2. Sync active build with local Java Core and receive authoritative CompatibilityReport
   useEffect(() => {

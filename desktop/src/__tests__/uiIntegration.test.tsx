@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { createEmptyBuild, serializeBuildJson } from '../data/buildSchema';
 import { LOCAL_PRICE_HEADER } from '../data/localPrices';
 import { resetJavaSyncCacheForTests } from '../data/apiClient';
 import { createMockJavaBridge } from './testFixtures';
@@ -64,6 +65,18 @@ describe('FORGE Desktop UI Integration (PRD v1.2 Offline Release)', () => {
     });
     expect(apiRequest.mock.calls.some(([req]) => req.method === 'POST'
       && (req.path === '/api/v1/builds' || req.path.endsWith('/items')))).toBe(false);
+  });
+
+  it('preserves a named empty draft when Java recommendations recover after restart', async () => {
+    window.localStorage.setItem('forge.build.v1', serializeBuildJson(createEmptyBuild('Моя збірка')));
+    const mock = createMockJavaBridge({ available: true });
+    const apiRequest = vi.fn(mock.bridge.apiRequest);
+    window.forgeBridge = { ...mock.bridge, apiRequest };
+
+    render(<App />);
+    await screen.findByTestId('mock-viewport-3d');
+    expect(apiRequest.mock.calls.some(([req]) => req.path === '/api/v1/recommendations')).toBe(false);
+    expect(screen.getByDisplayValue('Моя збірка')).toBeTruthy();
   });
 
   it('enforces locked 01 Obsidian PRD v1.2 UI (no 02/03, no ULTRA 3D badge, no Copilot, no ONLINE/OFFLINE, no airflow)', async () => {
