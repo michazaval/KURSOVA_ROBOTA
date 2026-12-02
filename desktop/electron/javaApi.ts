@@ -47,11 +47,21 @@ export function parseStartupLine(line: string): { port?: number; failure?: strin
   return null;
 }
 
-/** Only relative API paths: no scheme/host, no traversal, nothing outside /api/v1/. */
+/**
+ * Only relative API paths: no scheme/host, no traversal (also percent-encoded), nothing outside /api/v1/.
+ * The string is also normalized the way `fetch` will, and the normalized path must still be inside /api/v1/.
+ */
 export function isAllowedApiPath(p: unknown): p is string {
   if (typeof p !== 'string' || !p.startsWith('/api/v1/') || p.length > 2048) return false;
   if (p.includes('..') || p.includes('\\') || p.includes('//') || /[\u0000-\u001f]/.test(p)) return false;
-  return true;
+  if (/%(2e|2f|5c|00|0a|0d)/i.test(p)) return false;
+  try {
+    const base = 'http://127.0.0.1';
+    const url = new URL(p, base);
+    return url.origin === base && url.pathname.startsWith('/api/v1/') && !url.pathname.includes('..');
+  } catch {
+    return false;
+  }
 }
 
 /** Where the packaged portable build keeps the runtime and the API jar, with dev fallbacks. */
@@ -60,14 +70,26 @@ export function resolveLaunch(opts: {
   dataDir: string;
   env: NodeJS.ProcessEnv;
   platform: NodeJS.Platform;
+  /** Packaged build: only the bundled JRE and jar are used, env overrides and PATH are ignored. */
+  packaged: boolean;
   exists?: (p: string) => boolean;
 }): LaunchSpec {
   const exists = opts.exists ?? fs.existsSync;
   const javaName = opts.platform === 'win32' ? 'java.exe' : 'java';
   const bundledJava = path.join(opts.appDir, 'jre', 'bin', javaName);
-  const java = opts.env.FORGE_JAVA ?? (exists(bundledJava) ? bundledJava : 'java');
   const bundledJar = path.join(opts.appDir, 'api', 'forge-desktop-api.jar');
-  const jar = opts.env.FORGE_API_JAR ?? bundledJar;
+  let java: string;
+  let jar: string;
+  if (opts.packaged) {
+    // A damaged unzip must fail clearly instead of running some other java found via PATH or the working directory.
+    if (!exists(bundledJava)) throw new Error(`Вбудована Java не знайдена: ${bundledJava}. Розпакуйте архів повністю.`);
+    if (!exists(bundledJar)) throw new Error(`Файл сервісу не знайдено: ${bundledJar}. Розпакуйте архів повністю.`);
+    java = bundledJava;
+    jar = bundledJar;
+  } else {
+    java = opts.env.FORGE_JAVA ?? (exists(bundledJava) ? bundledJava : 'java');
+    jar = opts.env.FORGE_API_JAR ?? bundledJar;
+  }
   return {
     command: java,
     args: ['-Xmx512m', '-jar', jar],
@@ -75,7 +97,12 @@ export function resolveLaunch(opts: {
   };
 }
 
-export function startJavaApi(spec: LaunchSpec, timeoutMs = START_TIMEOUT_MS): Promise<JavaApi> {
+/** @param onUnexpectedExit called once if the Java process ends after it was ready and before `stop()` */
+export function startJavaApi(
+  spec: LaunchSpec,
+  timeoutMs = START_TIMEOUT_MS,
+  onUnexpectedExit?: (code: number | null) => void,
+): Promise<JavaApi> {
   const token = randomBytes(32).toString('hex');
   return new Promise<JavaApi>((resolve, reject) => {
     const child: ChildProcess = spawn(spec.command, spec.args, {
@@ -114,7 +141,7 @@ export function startJavaApi(spec: LaunchSpec, timeoutMs = START_TIMEOUT_MS): Pr
           settled = true;
           clearTimeout(timer);
           child.removeAllListeners('exit');
-          resolve(createApi(child, parsed.port, token));
+          resolve(createApi(child, parsed.port, token, onUnexpectedExit));
         }
       }
       if (stdoutBuffer.length > 64 * 1024) stdoutBuffer = '';
@@ -122,10 +149,15 @@ export function startJavaApi(spec: LaunchSpec, timeoutMs = START_TIMEOUT_MS): Pr
   });
 }
 
-function createApi(child: ChildProcess, port: number, token: string): JavaApi {
+function createApi(child: ChildProcess, port: number, token: string, onUnexpectedExit?: (code: number | null) => void): JavaApi {
+  let stopping = false;
+  child.once('exit', (code) => {
+    if (!stopping) onUnexpectedExit?.(code);
+  });
   return {
     port,
     stop: () => {
+      stopping = true;
       if (!child.killed) child.kill();
     },
     request: async (req) => {

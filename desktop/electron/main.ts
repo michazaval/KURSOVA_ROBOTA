@@ -18,12 +18,19 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const isSmokeTest = process.argv.includes('--forge-smoke-test');
 // With --forge-smoke-java the smoke test also starts the Java API and checks the bridge end to end.
 const smokeWithJava = process.argv.includes('--forge-smoke-java');
+let javaApiReady: Promise<JavaApi> | undefined;
 let javaApi: JavaApi | undefined;
 
+function rendererLocation() {
+  return {
+    devServerUrl: process.env.FORGE_RENDERER_URL,
+    allowedFileUrl: pathToFileURL(path.join(__dirname, '../../dist/index.html')).href,
+  };
+}
+
 function createMainWindow(): BrowserWindow {
-  const devServerUrl = process.env.FORGE_RENDERER_URL;
+  const { devServerUrl, allowedFileUrl } = rendererLocation();
   const distIndexPath = path.join(__dirname, '../../dist/index.html');
-  const allowedFileUrl = pathToFileURL(distIndexPath).href;
 
   const win = new BrowserWindow({
     width: 1480,
@@ -105,17 +112,29 @@ app.whenReady().then(async () => {
   });
 
   // The Java API (bundled JRE + jar in the portable build) holds all business logic and data.
+  // The window opens immediately; API calls wait for the service, a failed start shows an error and quits.
   if (!isSmokeTest || smokeWithJava) {
     try {
       const dataDir = process.env.FORGE_DATA_DIR ?? path.join(app.getPath('userData'), 'data');
-      javaApi = await startJavaApi(
-        resolveLaunch({
-          appDir: path.dirname(app.getPath('exe')),
-          dataDir,
-          env: process.env,
-          platform: process.platform,
-        }),
-      );
+      const launch = resolveLaunch({
+        appDir: path.dirname(app.getPath('exe')),
+        dataDir,
+        env: process.env,
+        platform: process.platform,
+        packaged: app.isPackaged,
+      });
+      javaApiReady = startJavaApi(launch, undefined, (code) => {
+        dialog.showErrorBox('FORGE: Java-сервіс несподівано зупинився', `Код виходу: ${code}. Перезапустіть програму.`);
+        app.quit();
+      });
+      javaApiReady
+        .then((api) => {
+          javaApi = api;
+        })
+        .catch((err: unknown) => {
+          dialog.showErrorBox('FORGE: не вдалося запустити Java-сервіс', err instanceof Error ? err.message : String(err));
+          app.quit();
+        });
     } catch (err) {
       dialog.showErrorBox('FORGE: не вдалося запустити Java-сервіс', err instanceof Error ? err.message : String(err));
       app.quit();
@@ -123,12 +142,18 @@ app.whenReady().then(async () => {
     }
   }
 
-  ipcMain.handle('forge:api-request', async (_event, req: ApiRequest) => {
-    if (!javaApi || !req || typeof req !== 'object' || !isAllowedApiPath(req.path)) {
+  ipcMain.handle('forge:api-request', async (event, req: ApiRequest) => {
+    const { devServerUrl, allowedFileUrl } = rendererLocation();
+    const senderUrl = event.senderFrame?.url ?? '';
+    if (!isAllowedNavigationUrl(senderUrl, allowedFileUrl, devServerUrl)) {
+      return { status: 403, contentType: null, body: '{"code":"bridge-forbidden-sender"}' };
+    }
+    if (!javaApiReady || !req || typeof req !== 'object' || !isAllowedApiPath(req.path)) {
       return { status: 400, contentType: null, body: '{"code":"bridge-rejected"}' };
     }
     try {
-      return await javaApi.request({
+      const api = javaApi ?? (await javaApiReady);
+      return await api.request({
         method: String(req.method).toUpperCase(),
         path: req.path,
         body: typeof req.body === 'string' ? req.body : undefined,

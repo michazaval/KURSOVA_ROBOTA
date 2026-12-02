@@ -11,7 +11,13 @@ describe('javaApi bridge', () => {
   it('allows only relative /api/v1/ paths', () => {
     expect(isAllowedApiPath('/api/v1/health')).toBe(true);
     expect(isAllowedApiPath('/api/v1/catalog/components?category=GPU&range=lengthMm::300')).toBe(true);
-    for (const bad of ['http://evil.test/api/v1/x', '/api/v2/x', '/api/v1/../x', '//evil.test/api/v1/x', '/api/v1/a\\b', '/api/v1/a\nb', '', 42, null]) {
+    for (const bad of [
+      '/api/v1/%2e%2e/%2e%2e/v3/api-docs',
+      '/api/v1/%2E%2E/x',
+      '/api/v1/.%2e/x',
+      '/api/v1/a%2fb',
+      '/api/v1/a%5Cb',
+      '/api/v1/a%00b','http://evil.test/api/v1/x', '/api/v2/x', '/api/v1/../x', '//evil.test/api/v1/x', '/api/v1/a\\b', '/api/v1/a\nb', '', 42, null]) {
       expect(isAllowedApiPath(bad as unknown)).toBe(false);
     }
   });
@@ -22,13 +28,42 @@ describe('javaApi bridge', () => {
       dataDir: 'C:\\data',
       env: {},
       platform: 'win32',
+      packaged: true,
       exists: () => true,
     });
     expect(spec.command).toMatch(/jre.bin.java\.exe$/);
     expect(spec.args.at(-1)).toMatch(/api.forge-desktop-api\.jar$/);
     expect(spec.env).toMatchObject({ FORGE_DATA_DIR: 'C:\\data', FORGE_API_PORT: '0' });
-    expect(resolveLaunch({ appDir: '/x', dataDir: '/d', env: {}, platform: 'linux', exists: () => false }).command).toBe('java');
-    expect(resolveLaunch({ appDir: '/x', dataDir: '/d', env: { FORGE_JAVA: '/opt/j/java' }, platform: 'linux' }).command).toBe('/opt/j/java');
+    expect(resolveLaunch({ appDir: '/x', dataDir: '/d', env: {}, platform: 'linux', packaged: false, exists: () => false }).command).toBe('java');
+    expect(resolveLaunch({ appDir: '/x', dataDir: '/d', env: { FORGE_JAVA: '/opt/j/java' }, platform: 'linux', packaged: false }).command).toBe('/opt/j/java');
+  });
+
+  it('a packaged build ignores env overrides and never falls back to PATH', () => {
+    const base = { appDir: '/app', dataDir: '/d', platform: 'linux' as const, packaged: true };
+    const spec = resolveLaunch({ ...base, env: { FORGE_JAVA: '/evil/java', FORGE_API_JAR: '/evil.jar' }, exists: () => true });
+    expect(spec.command).toBe('/app/jre/bin/java');
+    expect(spec.args.at(-1)).toBe('/app/api/forge-desktop-api.jar');
+    expect(() => resolveLaunch({ ...base, env: {}, exists: (p) => !p.includes('jre') })).toThrow(/Вбудована Java/);
+    expect(() => resolveLaunch({ ...base, env: {}, exists: (p) => !p.endsWith('.jar') })).toThrow(/Файл сервісу/);
+  });
+
+  it('reports a Java process that dies after it was ready, but not after stop()', async () => {
+    const script = `const s = require('node:http').createServer((q, r) => r.end('{}')).listen(0, '127.0.0.1', () => {
+      console.log('FORGE_API_READY port=' + s.address().port); setTimeout(() => process.exit(7), 300); });`;
+    const exits: Array<number | null> = [];
+    const api = await startJavaApi({ command: process.execPath, args: ['-e', script] }, 10_000, (code) => exits.push(code));
+    await new Promise((r) => setTimeout(r, 900));
+    expect(exits).toEqual([7]);
+    const stopped: Array<number | null> = [];
+    const api2 = await startJavaApi(
+      { command: process.execPath, args: ['-e', `require('node:http').createServer().listen(0,'127.0.0.1',function(){console.log('FORGE_API_READY port='+this.address().port)})`] },
+      10_000,
+      (code) => stopped.push(code),
+    );
+    api2.stop();
+    await new Promise((r) => setTimeout(r, 400));
+    expect(stopped).toEqual([]);
+    expect(api.port).toBeGreaterThan(0);
   });
 
   it('starts a process, adds the token and proxies requests', async () => {
