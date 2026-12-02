@@ -234,6 +234,41 @@ class LocalPriceTest {
     }
 
     @Test
+    void mergedImportsNeverExceedWhatTheStoreCanReopen(@TempDir Path dir) throws IOException { // Codex external review, P1
+        Path file = dir.resolve("prices-user.csv");
+        LocalPriceStore store = LocalPriceStore.open(Optional.empty(), file, CLOCK);
+        StringBuilder rows = new StringBuilder();
+        for (int i = 0; i < PriceCsv.MAX_ROWS; i++) {
+            rows.append("t-cpu-am5;100;seller-").append(i).append(";;2026-11-30\n");
+        }
+        assertEquals(PriceCsv.MAX_ROWS, store.importCsv(csv(rows.toString().split("\n")), IDS::contains));
+        byte[] before = Files.readAllBytes(file);
+
+        DataFormatException e = assertThrows(DataFormatException.class,
+                () -> store.importCsv(csv("t-cpu-am5;100;one-more-seller;;2026-11-30"), IDS::contains));
+        assertTrue(e.getMessage().contains("exceed"), e.getMessage());
+        assertArrayEquals(before, Files.readAllBytes(file), "over-limit import leaves the file untouched");
+        assertEquals(PriceCsv.MAX_ROWS, store.rowCount());
+        // an update of an existing seller does not grow the row count and is still accepted
+        assertEquals(1, store.importCsv(csv("t-cpu-am5;90;seller-0;;2026-12-01"), IDS::contains));
+        LocalPriceStore reopened = LocalPriceStore.open(Optional.empty(), file, CLOCK);
+        assertEquals(PriceCsv.MAX_ROWS, reopened.rowCount());
+        assertTrue(reopened.recoveryNote().isEmpty());
+    }
+
+    @Test
+    void headerOnlySeedMeansZeroPriceRecords(@TempDir Path dir) { // Codex external review, P2
+        byte[] headerOnly = (PriceCsv.HEADER + "\n").getBytes(StandardCharsets.UTF_8);
+        LocalPriceStore store = LocalPriceStore.open(Optional.of(headerOnly), dir.resolve("u.csv"), CLOCK);
+        assertEquals(0, store.rowCount());
+        assertEquals(BudgetStatus.UNKNOWN, eval(store, build(), "40000").status());
+        // user imports of an empty file are still rejected
+        assertThrows(DataFormatException.class, () -> store.importCsv(headerOnly, IDS::contains));
+        // a completely empty seed (not even a header) is a packaging defect
+        assertThrows(DataFormatException.class, () -> LocalPriceStore.open(Optional.of(new byte[0]), dir.resolve("u2.csv"), CLOCK));
+    }
+
+    @Test
     void importedPricesSurviveRestart(@TempDir Path dir) {
         Path file = dir.resolve("prices-user.csv");
         LocalPriceStore first = LocalPriceStore.open(Optional.empty(), file);

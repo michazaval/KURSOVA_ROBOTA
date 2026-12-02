@@ -50,12 +50,12 @@ public final class LocalPriceStore implements PriceBook {
      * A damaged shipped file is a packaging defect and still fails fast.
      */
     public static LocalPriceStore open(Optional<byte[]> shippedCsv, Path userFile, java.time.Clock clock) {
-        Map<String, LocalPrice> shipped = shippedCsv.map(b -> index(PriceCsv.parse(b, null, true))).orElseGet(Map::of);
+        Map<String, LocalPrice> shipped = shippedCsv.map(b -> index(PriceCsv.parseStored(b, true))).orElseGet(Map::of);
         Map<String, LocalPrice> user = Map.of();
         String note = null;
         if (Files.exists(userFile)) {
             try {
-                user = index(PriceCsv.parse(read(userFile), null, false));
+                user = index(PriceCsv.parseStored(read(userFile), false));
             } catch (DataFormatException primary) {
                 Path backup = AtomicFiles.backupOf(userFile);
                 Path quarantine = userFile.resolveSibling(userFile.getFileName() + ".corrupt-" + clock.millis());
@@ -67,7 +67,7 @@ public final class LocalPriceStore implements PriceBook {
                 String source = "no user prices";
                 if (Files.exists(backup)) {
                     try {
-                        user = index(PriceCsv.parse(read(backup), null, false));
+                        user = index(PriceCsv.parseStored(read(backup), false));
                         source = "the last backup";
                     } catch (DataFormatException ignored) {
                         // backup is damaged as well: continue without user prices
@@ -131,8 +131,16 @@ public final class LocalPriceStore implements PriceBook {
         for (LocalPrice row : rows) {
             next.merge(key(row), row, (old, incoming) -> incoming.observedAt().isBefore(old.observedAt()) ? old : incoming);
         }
+        // The persisted file must stay loadable by this very store: enforce the file limits on the MERGED result.
+        if (next.size() > PriceCsv.MAX_ROWS) {
+            throw new DataFormatException("stored user prices would exceed " + PriceCsv.MAX_ROWS + " rows");
+        }
+        byte[] serialized = PriceCsv.write(new ArrayList<>(next.values()));
+        if (serialized.length > PriceCsv.MAX_BYTES) {
+            throw new DataFormatException("stored user prices would exceed " + PriceCsv.MAX_BYTES + " bytes");
+        }
         if (userFile != null) {
-            AtomicFiles.write(userFile, PriceCsv.write(new ArrayList<>(next.values())), true);
+            AtomicFiles.write(userFile, serialized, true);
         }
         this.user = Map.copyOf(next);
         return rows.size();

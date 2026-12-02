@@ -42,8 +42,21 @@ public final class PriceCsv {
      *              that runs behind must never turn valid stored data into errors.
      */
     public static List<LocalPrice> parse(byte[] bytes, Predicate<String> knownId, boolean urlRequired, LocalDate today) {
+        return parse(bytes, knownId, urlRequired, today, false);
+    }
+
+    /**
+     * Loads an already accepted file (shipped or persisted): no clock check, and a header-only file is valid and
+     * means "zero price records" (PRD FR09 fresh install). Imports of new user input still reject an empty file.
+     */
+    public static List<LocalPrice> parseStored(byte[] bytes, boolean urlRequired) {
+        return parse(bytes, null, urlRequired, null, true);
+    }
+
+    private static List<LocalPrice> parse(byte[] bytes, Predicate<String> knownId, boolean urlRequired, LocalDate today,
+                                          boolean allowEmpty) {
         if (bytes == null || bytes.length == 0) {
-            throw new DataFormatException("price file is empty");
+            throw new DataFormatException("price file is empty"); // not even a header
         }
         if (bytes.length > MAX_BYTES) {
             throw new DataFormatException("price file exceeds " + MAX_BYTES + " bytes");
@@ -73,7 +86,7 @@ public final class PriceCsv {
             }
             rows.add(row(i + 1, line, knownId, urlRequired, today));
         }
-        if (rows.isEmpty()) {
+        if (rows.isEmpty() && !allowEmpty) {
             throw new DataFormatException("price file has no rows");
         }
         return rows;
