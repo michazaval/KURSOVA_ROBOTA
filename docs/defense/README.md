@@ -13,4 +13,4 @@
   2. `02-studio-exploded.png` — режим *Розбір (Exploded View)* (226 draws / 92 336 tris / 60 FPS);
   3. `03-workspace-catalog.png` — режим «Робоча область» (8/8, фільтри, каталог, бюджет `Java FR09`, діагностика `PASS`);
   4. `04-diagnostics-conflict.png` — реальний `CONFLICT` сокета `LGA1700` vs `AM5` з червоним підсвічуванням CPU та материнської плати в 3D;
-  5. `05-upgrades-fr14.png` — панель пропозицій апгрейду FR14 (`UpgradeSuggestionsPanel`, PR #59 / #54 у режимі «Попередній макет» до злиття #52).
+  5. `05-upgrades-fr14.png` — панель пропозицій апгрейду FR14 (`UpgradePanel`, PR #59 / #54 у режимі «Попередній макет» до злиття PR #57 / #52).

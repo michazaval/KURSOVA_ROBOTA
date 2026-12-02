@@ -285,7 +285,7 @@
     }
 
     @media print {
-      body { overflow: visible; background: #08080a; }
+      html, body { overflow: visible; height: auto; background: #08080a; }
       .controls, .progress-bar { display: none !important; }
       .deck { display: block; height: auto; width: auto; }
       .slide {
@@ -341,7 +341,7 @@
         </div>
       </div>
       <div class="footer-note">
-        <span>FORGE Desktop · Реліз v1.2 (офлайн)</span>
+        <span>FORGE Desktop · Офлайн-версія (PRD v1.2)</span>
         <span>Навігація: ← / → · Space · F (повний екран) · Ctrl+P (PDF)</span>
       </div>
     </section>
@@ -447,7 +447,7 @@
           </div>
           <div class="card">
             <h3>Дистрибуція (Windows)</h3>
-            <p>Portable zip із <code>jlink</code> JRE та NSIS-інсталятор (<code>packaging/installer/forge.nsi</code>) із перевіркою маніфесту деінсталяції.</p>
+            <p>Portable zip із вбудованим Temurin 21 JRE та NSIS-інсталятор (<code>packaging/installer/forge.nsi</code>) із перевіркою маніфесту деінсталяції.</p>
           </div>
         </div>
       </div>
@@ -537,7 +537,7 @@
             <p style="font-family:var(--font-mono);font-size:11.5px;color:var(--text-primary);margin-bottom:8px;">gainPercent / 1 000 ₴ (лише відомі ціни)</p>
             <ul>
               <li><span class="mono">CompatibleFirstStrategy</span> формує повну сумісну збірку під ціль (GAMING / WORKSTATION / BALANCED) та бюджет.</li>
-              <li><span class="mono">UpgradeAdvisor</span> (задача #52, у PR) пропонує ≤3 однокомпонентні заміни з повторною перевіркою сумісності без перепродажу старої деталі.</li>
+              <li><span class="mono">UpgradeAdvisor</span> (PR #57, задача #52) пропонує ≤3 однокомпонентні заміни з повторною перевіркою сумісності без перепродажу старої деталі.</li>
             </ul>
           </div>
         </div>
@@ -560,7 +560,7 @@
             <h2>Режим «Студія»: пряма маніпуляція та розбір у 3D</h2>
             <ul>
               <li><strong>Суворо Ultra WebGL2:</strong> <code>HalfFloatType</code> 4× MSAA, <code>UnrealBloomPass</code>, <code>2048×2048 PCFSoftShadowMap</code> та процедурний 6-софтбоксовий PMREM HDRI (~0.4 МБ VRAM).</li>
-              <li><strong>Реальна геометрія компонентів:</strong> OLED-помпа СВО, ребра радіатора GPU, 12V-2x6 кабель з подвійними гребінками, VRM-дроселі, M.2 щитки, PCIe edge, верхній I/O кластер.</li>
+              <li><strong>Реальна геометрія компонентів:</strong> OLED-помпа СВО, ребра радіатора GPU, 12V-2x6 кабель з подвійними гребінками, VRM-дроселі, M.2 щиток, PCIe edge, верхній I/O кластер.</li>
               <li><strong>Інтерактивність:</strong> клік по вузлу в 3D відкриває інспектор, режим <em>Розбір (Exploded View)</em> плавно знімає скло та розносить 8 шарів збірки.</li>
               <li><strong>Чесне застереження (FR07):</strong> примітка «3D-геометрія орієнтовна» в інспекторі без зайвих технічних плашок поверх сцени.</li>
             </ul>
@@ -623,17 +623,17 @@
             <p>Кожне правило вказує задіяні вузли, кнопку фокусу в 3D та конкретне рішення.</p>
           </div>
           <div style="display:flex;flex-direction:column;gap:10px;">
-            <h3>Пропозиції апгрейду (FR14 · PR #59 / #54 + #52)</h3>
+            <h3>Пропозиції апгрейду (FR14 · PR #59 + PR #57)</h3>
             <div class="shot-frame">
               <img src="assets/05-upgrades-fr14.png" alt="Панель пропозицій апгрейду FR14 у StudioView" style="max-height:330px;" />
-              <div class="shot-caption">FR14 у режимі «Попередній макет» (до злиття #52): сумісна заміна, джерело ціни, приріст VRAM</div>
+              <div class="shot-caption">FR14 у режимі «Попередній макет» (до злиття PR #57): сумісна заміна, джерело ціни, приріст VRAM</div>
             </div>
             <p>Застосування оновлює збірку через Java API з повною ревалідацією; «Скасувати» не змінює збірку.</p>
           </div>
         </div>
       </div>
       <div class="footer-note">
-        <span>UI-контракт PR #59 (#54) узгоджено 1-в-1 із Java UpgradeResult / UpgradeProposal (#52); на скриншоті — «Попередній макет»</span>
+        <span>UI-контракт PR #59 (задача #54) узгоджено 1-в-1 із Java UpgradeResult / UpgradeProposal (PR #57, #52); на скриншоті — «Попередній макет»</span>
         <span>Невідомі ціни ніколи не приймаються за 0 ₴</span>
       </div>
     </section>
@@ -818,7 +818,7 @@
         </div>
       </div>
       <div class="footer-note">
-        <span>Цифри з michazaval/KURSOVA_ROBOTA: база develop (54cc09b) + відкриті PR #44 (feature/obsidian-polish) і PR #59 (FR14)</span>
+        <span>Цифри з michazaval/KURSOVA_ROBOTA: база develop (54cc09b) + відкриті PR #44 (поліровка), PR #57 (#52) і PR #59 (#54)</span>
         <span>Заборона ослаблення тестів і формального схвалення</span>
       </div>
     </section>
@@ -833,7 +833,7 @@
         <h2>Прозорі межі офлайн-релізу та шлях розширення</h2>
         <div class="grid-2">
           <div class="card">
-            <h3 style="color:var(--warn);">Поточні обмеження релізу v1.2</h3>
+            <h3 style="color:var(--warn);">Поточні обмеження офлайн-версії (PRD v1.2)</h3>
             <ul>
               <li><strong>Орієнтовна 3D-геометрія (FR07):</strong> параметрична 3D-модель передає габарити та компоновку, але не замінює CAD-креслення виробників чи CFD-симуляцію потоків.</li>
               <li><strong>Локальні ціни без автооновлення:</strong> ціни надходять із локального CSV або вручну (прапорець <code>&gt;30 дн.</code>), без автоматичного парсингу магазинів.</li>
@@ -909,7 +909,7 @@
           show(0);
         } else if (e.key === 'End') {
           show(slides.length - 1);
-        } else if (e.key.toLowerCase() === 'f') {
+        } else if (e.key.toLowerCase() === 'f' && !e.ctrlKey && !e.metaKey && !e.altKey) {
           if (!document.fullscreenElement) document.documentElement.requestFullscreen?.();
           else document.exitFullscreen?.();
         }
