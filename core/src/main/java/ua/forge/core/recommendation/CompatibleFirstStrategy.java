@@ -66,13 +66,16 @@ public final class CompatibleFirstStrategy implements RecommendationStrategy {
         PriceResolver resolver = new PriceResolver(prices, clock);
         boolean budgetMode = request.budgetUah() != null;
         PCBuild start = PCBuild.create("recommendation", "Рекомендація", Instant.EPOCH);
-        // Pass 1 (budget mode only): priced candidates only. Pass 2 / the only pass otherwise: everything allowed.
-        Search s = new Search(request, resolver, budgetMode);
-        boolean complete = s.fill(0, start, BigDecimal.ZERO);
-        if (!complete && budgetMode) {
-            s = new Search(request, resolver, false);
-            complete = s.fill(0, start, BigDecimal.ZERO);
+        Search s = search(request, resolver, start, false);
+        if (s.best == null && request.purpose() != Purpose.BALANCED) {
+            // Ignoring "no cooler / no GPU yet" can push the only workable choice (e.g. the one CPU with a boxed cooler
+            // when no cooler fits the case) beyond the alternative cap: retry ranking with those verdicts kept.
+            Search fallback = search(request, resolver, start, true);
+            if (fallback.best != null) {
+                s = fallback;
+            }
         }
+        boolean complete = s.best != null;
         PCBuild proposal = complete ? s.best : s.deepest;
 
         List<String> notes = new ArrayList<>(s.notesFor(proposal, complete));
@@ -105,6 +108,17 @@ public final class CompatibleFirstStrategy implements RecommendationStrategy {
                 budget, budgetVerified, new ArrayList<>(s.unpricedKept), notes);
     }
 
+    /** Pass 1 (budget mode only): priced candidates only. Pass 2, or the only pass without a budget: everything allowed. */
+    private Search search(RecommendationRequest request, PriceResolver resolver, PCBuild start, boolean keepPendingVerdicts) {
+        boolean budgetMode = request.budgetUah() != null;
+        Search s = new Search(request, resolver, budgetMode, keepPendingVerdicts);
+        if (!s.fill(0, start, BigDecimal.ZERO) && budgetMode) {
+            s = new Search(request, resolver, false, keepPendingVerdicts);
+            s.fill(0, start, BigDecimal.ZERO);
+        }
+        return s;
+    }
+
     private static BudgetEvaluation withStatus(BudgetEvaluation b, BudgetStatus status) {
         return new BudgetEvaluation(b.budgetUah(), status, b.knownTotalUah(), b.unpricedLineCount(),
                 b.unpricedComponentIds(), b.pricesAvailable(), b.provenance(), b.lines());
@@ -120,13 +134,16 @@ public final class CompatibleFirstStrategy implements RecommendationStrategy {
         final Set<String> unpricedKept = new TreeSet<>();
         /** Budget mode, pass 1: candidates without a known price are not considered at all. */
         final boolean pricedOnly;
+        /** Rank by every verdict, including those a later step would resolve. */
+        final boolean keepPendingVerdicts;
         PCBuild best;
         PCBuild deepest;
         int deepestCount = -1;
         int steps;
         boolean limitReached;
 
-        Search(RecommendationRequest request, PriceResolver resolver, boolean pricedOnly) {
+        Search(RecommendationRequest request, PriceResolver resolver, boolean pricedOnly, boolean keepPendingVerdicts) {
+            this.keepPendingVerdicts = keepPendingVerdicts;
             this.request = request;
             this.resolver = resolver;
             this.pricedOnly = pricedOnly;
@@ -235,7 +252,7 @@ public final class CompatibleFirstStrategy implements RecommendationStrategy {
          * BALANCED keeps these verdicts: preferring integrated graphics and a bundled cooler is what "balanced" means.
          */
         private boolean pendingLaterChoice(String ruleId, PCBuild whatIf, Component candidate) {
-            if (request.purpose() == Purpose.BALANCED) {
+            if (keepPendingVerdicts || request.purpose() == Purpose.BALANCED) {
                 return false;
             }
             return ruleId.equals(CoolerRule.ID) && candidate.category() != ComponentCategory.COOLER
