@@ -7,8 +7,8 @@
 
 ## Слайд 1 — Титульний: FORGE
 - **Назва:** FORGE — інтерактивний офлайн-конфігуратор ПК з Ultra 3D та Java-ядром (PRD v1.2).
-- **Стек:** Java 21 (ООП-ядро) · Spring Boot (локальний loopback API) · Electron 45 + React 18 + TypeScript + Three.js Ultra.
-- **Ключовий візуал:** [`assets/01-studio-hero.png`](assets/01-studio-hero.png) (Electron 45.5.0, RTX 2070, 60 FPS VSync, 246 draw calls, Ultra 4× MSAA).
+- **Стек:** Java 21 (ООП-ядро) · Spring Boot (локальний loopback API) · Electron 45 + React 19 + TypeScript + Three.js Ultra.
+- **Ключовий візуал:** [`assets/01-studio-hero.png`](assets/01-studio-hero.png) (Electron 45.5.0 зі збірки PR #44/#59, RTX 2070, 8/8 компонентів, 60 FPS / 16.7 ms, 246 draws, 94 328 tris, Ultra 4× MSAA).
 - *Нотатка доповідача:* коротко представити ідею — чесний офлайн-інструмент інженерного рівня, де Java-ядро є єдиним джерелом істини, а 3D допомагає зрозуміти фізичне компонування.
 
 ---
@@ -25,7 +25,7 @@
 
 ## Слайд 3 — Архітектура системи (Java Core + Local API + Electron UI)
 - **Шар 1 — `desktop/` (Electron + React + Three.js):** `sandbox: true`, `contextIsolation: true`, `nodeIntegration: false`, CSP `connect-src 'self'`, вузький `window.forgeBridge` IPC.
-- **Шар 2 — `desktop-api/` (Spring Boot, 19 Java-класів):** прив’язка суто до `127.0.0.1` на вільному порту, 256-бітний `X-Forge-Token` на кожен запуск, `StdinWatchdog` (автоматично завершує JVM при закритті Electron), RFC 9457 `ProblemDetail`.
+- **Шар 2 — `desktop-api/` (Spring Boot, 18 Java-файлів):** прив’язка суто до `127.0.0.1` на вільному порту, 256-бітний `X-Forge-Token` на кожен запуск, `StdinWatchdog` (автоматично завершує JVM при закритті Electron), RFC 9457 `ProblemDetail`.
 - **Шар 3 — `core/` (Java 21, 93 Java-файли):** чистий ООП-домен без UI та мережі, версіонований JSON (`schemaVersion: 1`), `AtomicFiles` (`tmp → fsync → rename`).
 
 ---
@@ -42,12 +42,12 @@
 ## Слайд 5 — Ключові алгоритми
 - **Перевірка сумісності (FR05):** агрегування найгіршого статусу (`CONFLICT > UNKNOWN > WARNING > PASS > N/A`), What-If фільтр `compatibleWith` (виключає лише нові `CONFLICT`), докази та пояснення українською.
 - **Оцінка бюджету та цін (FR09 / FR10):** пріоритет `MANUAL > LOCAL (CSV) > UNKNOWN`; `BigDecimal` (до 2 знаків після коми); атомарний CSV-імпорт (`;`, ≤4 МБ, без майбутніх дат); маркування `>30 UTC днів` як «може бути неактуальною».
-- **Рекомендації та апгрейди (FR08 / FR14):** `CompatibleFirstStrategy` (GAMING / WORKSTATION / BALANCED) та `UpgradeAdvisor` (#52) — до 3 сумісних однокомпонентних замін за прозорим індексом `gainPercent / 1 000 ₴` лише за відомими цінами без припущення перепродажу старої деталі.
+- **Рекомендації та апгрейди (FR08 / FR14):** `CompatibleFirstStrategy` (GAMING / WORKSTATION / BALANCED) та `UpgradeAdvisor` (задача #52, у PR) — до 3 сумісних однокомпонентних замін за прозорим індексом `gainPercent / 1 000 ₴` лише за відомими цінами без припущення перепродажу старої деталі.
 
 ---
 
 ## Слайд 6 — Інтерфейс «Студія» та Ultra 3D (FR06 / FR07 / FR13)
-- **Візуал:** [`assets/02-studio-exploded.png`](assets/02-studio-exploded.png) (режим *Розбір / Exploded View*, 226 draw calls, 92 336 трикутників, 60 FPS).
+- **Візуал:** [`assets/02-studio-exploded.png`](assets/02-studio-exploded.png) (режим *Розбір / Exploded View* зі збірки PR #44/#59, 226 draw calls, 92 336 трикутників, 60 FPS).
 - **Рендеринг строго Ultra:** HalfFloat 4× MSAA, `UnrealBloomPass`, 2048×2048 `PCFSoftShadowMap`, процедурний PMREM Studio HDRI (~0.4 МБ VRAM).
 - **Деталізація FR13:** OLED-помпа СВО, ребра GPU, кабель 12V-2x6 із гребінками, PCIe edge, VRM-дроселі, M.2 щиток, верхній I/O кластер.
 - **Чесна примітка (FR07):** «3D-геометрія орієнтовна» в інспекторі.
@@ -63,8 +63,8 @@
 ---
 
 ## Слайд 8 — Жива діагностика конфліктів (FR05) та апгрейди (FR14)
-- **Візуал 1:** [`assets/04-diagnostics-conflict.png`](assets/04-diagnostics-conflict.png) — конфлікт сокетів `LGA1700` vs `AM5` із червоним підсвічуванням материнської плати у 3D та поясненням українською.
-- **Візуал 2:** [`assets/05-upgrades-fr14.png`](assets/05-upgrades-fr14.png) — панель пропозицій апгрейду FR14 (до 3 замін, приріст атрибутів, джерело ціни, «Застосувати» з ревалідацією, «Скасувати» без зміни збірки, «Повернути»).
+- **Візуал 1:** [`assets/04-diagnostics-conflict.png`](assets/04-diagnostics-conflict.png) — конфлікт сокетів `LGA1700` vs `AM5` із червоним підсвічуванням CPU та материнської плати у 3D та поясненням українською.
+- **Візуал 2:** [`assets/05-upgrades-fr14.png`](assets/05-upgrades-fr14.png) — панель пропозицій апгрейду FR14 (PR #59 / #54) у режимі «Попередній макет» до злиття Java API #52: до 3 сумісних замін, приріст атрибутів (`VRAM 12 → 24 ГБ`), джерело ціни, «Застосувати» з ревалідацією, «Скасувати» без зміни збірки, «Повернути»; DTO/парсер узгоджені 1-в-1 із `UpgradeResult`/`UpgradeProposal` (#52).
 
 ---
 
@@ -76,8 +76,8 @@
 ---
 
 ## Слайд 10 — Реальні заміри продуктивності (NFR01) та доступності (NFR05)
-- **Оптимізація Ultra без втрати якості (`InstancedMesh` + `batchStaticMeshes`):** draw calls знижено **964 → 559 → 246 (−74.5%)** у Hero та **609 → 216 (−64.5%)** у Exploded/Interior.
-- **RTX 2070 8GB (Electron 45.5.0 `dist/`):**
+- **Оптимізація Ultra без втрати якості (`InstancedMesh` на `develop` + `batchStaticMeshes` у PR #44 / #32):** draw calls знижено **964 → 559 (M1) → 246 (PR #44, −74.5%)** у Hero та **609 → 216 (−64.5%)** у Exploded/Interior.
+- **RTX 2070 8GB (Electron 45.5.0 `dist/`, гілка `feature/obsidian-polish` PR #44):**
   - 1920×1080 (144 Hz): **144 FPS**, avg `7.0 ms`, `p95 7.0 ms`, 246 draws, 0 помилок.
   - Continuous Orbit + Exploded (1440×900, 60 Hz VSync): **60.1 FPS**, avg `16.65 ms`, `p95 16.80 ms`, 190 draws, 0 помилок.
   - Workspace Split View (1920×1080, 60 Hz VSync): **60.3 FPS**, avg `16.58 ms`, `p95 16.80 ms`, 232 draws, 0 помилок.
@@ -87,9 +87,9 @@
 ---
 
 ## Слайд 11 — Тестування та контроль якості
-- **`core/` (Java 21):** 93 вихідних файли, **20 JUnit-класів** (`CompatibilityEngineTest`, `CompatibilityRulesTest`, `BudgetEvaluatorTest`, `LocalPriceTest`, `RecommendationTest`, `UmlConsistencyTest`, `StrictJsonRegressionTest` та ін.).
-- **`desktop-api/` (Spring Boot):** 19 вихідних файлів, **4 тест-класи** (`DesktopApiIntegrationTest`, `ApiGuardFilterTest`, `NoOutboundNetworkTest`, `StdinWatchdogTest`).
-- **`desktop/` (Electron + React + TS):** **8 Vitest-наборів (53 тести)** + `tsc --noEmit` + production build + zero-leaks scan + live Electron smoke test (`FORGE_ELECTRON_SMOKE_OK`).
+- **`core/` (Java 21):** 93 вихідних Java-файли, **20 JUnit-класів** (`22` файли тестів із хелперами: `CompatibilityEngineTest`, `CompatibilityRulesTest`, `BudgetEvaluatorTest`, `LocalPriceTest`, `RecommendationTest`, `UmlConsistencyTest`, `StrictJsonRegressionTest` та ін.).
+- **`desktop-api/` (Spring Boot):** 18 вихідних Java-файлів, **4 тест-класи** (`DesktopApiIntegrationTest`, `ApiGuardFilterTest`, `NoOutboundNetworkTest`, `StdinWatchdogTest`).
+- **`desktop/` (Electron + React 19 + TS):** **6 Vitest-наборів (47 тестів)** на базі `develop` → **7 / 50** у PR #44 (`+scene3dBatching`) → **8 / 53** у PR #59 (`+upgradeSuggestions`), плюс `tsc --noEmit`, production build, zero-leaks scan і live Electron smoke test (`FORGE_ELECTRON_SMOKE_OK`).
 - **`packaging/`:** Windows portable zip (`build-portable.sh`) та NSIS installer (`forge.nsi` + `test_uninstall_manifest.py`).
 - **Процес:** двоступеневе незалежне рев’ю (внутрішнє + зовнішнє Codex) із регресійними тестами на кожен знайдений дефект.
 
