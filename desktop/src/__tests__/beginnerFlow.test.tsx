@@ -1,0 +1,160 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { resetJavaSyncCacheForTests } from '../data/apiClient';
+import { createMockJavaBridge } from './testFixtures';
+
+vi.mock('../scene/ForgeViewport3D', () => ({
+  default: () => <div data-testid="mock-viewport-3d">3D Viewport</div>,
+}));
+
+import { App } from '../App';
+
+beforeEach(() => {
+  window.localStorage.clear();
+  window.localStorage.setItem('forge.reducedMotion.v1', 'true');
+  resetJavaSyncCacheForTests();
+  delete window.forgeBridge;
+});
+
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+  delete window.forgeBridge;
+});
+
+describe('FR08 / FR09 Guided Beginner Flow, Guides API & Searchable Glossary (#27)', () => {
+  it('completes a guided beginner build end-to-end: purpose + budget -> /recommendations -> step-by-step /guides + /progress -> glossary jump -> JSON save', async () => {
+    const mock = createMockJavaBridge({ available: true });
+    window.forgeBridge = mock.bridge;
+
+    const origCreate = URL.createObjectURL;
+    const origRevoke = URL.revokeObjectURL;
+    const createObjUrl = vi.fn().mockReturnValue('blob:mock-build');
+    const revokeObjUrl = vi.fn();
+    URL.createObjectURL = createObjUrl;
+    URL.revokeObjectURL = revokeObjUrl;
+    const clickSpy = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+
+    try {
+      render(<App />);
+
+      await waitFor(() => {
+        expect(screen.getByTestId('mock-viewport-3d')).toBeTruthy();
+      });
+
+      // Expert mode is default and BeginnerGuide is closed by default
+      expect(screen.queryByLabelText(/Офлайн-гід для новачків та глосарій/i)).toBeNull();
+
+      // Switch to Beginner mode via TopBar -> opens BeginnerGuide automatically
+      fireEvent.click(screen.getByRole('button', { name: /Перемкнути режим Новачок \/ Експерт/i }));
+
+      await waitFor(() => {
+        expect(screen.getByLabelText(/Офлайн-гід для новачків та глосарій/i)).toBeTruthy();
+        expect(screen.getByLabelText(/Цільовий бюджет для підбору/i)).toBeTruthy();
+      });
+
+      // Enter optional budget and request GAMING recommendation
+      const guide = screen.getByLabelText(/Офлайн-гід для новачків та глосарій/i);
+      fireEvent.change(within(guide).getByLabelText(/Цільовий бюджет для підбору/i), {
+        target: { value: '75000' },
+      });
+      const pickButtons = within(guide).getAllByRole('button', { name: /Підібрати в 3D/i });
+      fireEvent.click(pickButtons[2]); // GAMING
+
+      await waitFor(() => {
+        expect(within(guide).getByText(/Звіт Java Recommendation \(GAMING\)/i)).toBeTruthy();
+        expect(within(guide).getByText(/^бюджет не перевірено — немає цін$/i)).toBeTruthy();
+      });
+
+      // Proceed to step-by-step guide fetched from /api/v1/guides
+      fireEvent.click(within(guide).getByRole('button', { name: /Пройти кроки з поясненнями/i }));
+
+      await waitFor(() => {
+        expect(within(guide).getAllByText(/Перша збірка ПК: крок за кроком/i).length).toBeGreaterThan(0);
+        expect(within(guide).getByText(/8 \/ 8 категорій/i)).toBeTruthy();
+      });
+
+      // Advance to CPU step -> verify why, whatToCheck, live rule status, and candidate swapping
+      fireEvent.click(within(guide).getByRole('button', { name: /^Далі$/i }));
+      await waitFor(() => {
+        expect(within(guide).getByText(/Процесор визначає платформу/i)).toBeTruthy();
+        expect(within(guide).getByText(/Запамʼятайте сокет процесора/i)).toBeTruthy();
+        expect(within(guide).getByText(/Сокети CPU/i)).toBeTruthy();
+      });
+
+      // Select a different ranked CPU candidate inside the step
+      fireEvent.click(within(guide).getByRole('button', { name: /AMD Ryzen 7 7800X3D/i }));
+      await waitFor(() => {
+        expect(within(guide).getByRole('button', { name: /AMD Ryzen 7 7800X3D/i }).textContent).toContain('Обрано');
+      });
+
+      // Click linked glossary term chip ("Сокет") -> jumps to Glossary tab with term highlighted
+      fireEvent.click(within(guide).getByRole('button', { name: /^Сокет$/i }));
+      await waitFor(() => {
+        expect(within(guide).getByLabelText(/Пошук у глосарії термінів/i)).toBeTruthy();
+        expect(
+          within(guide).getAllByText(/Розʼєм на материнській платі, у який встановлюється процесор/i).length,
+        ).toBeGreaterThan(0);
+      });
+
+      // Search glossary via GET /api/v1/glossary?q=UEFI (matches alias)
+      fireEvent.change(within(guide).getByLabelText(/Пошук у глосарії термінів/i), {
+        target: { value: 'UEFI' },
+      });
+      await waitFor(() => {
+        expect(within(guide).getByText('BIOS / UEFI')).toBeTruthy();
+        expect(within(guide).queryByText('NVMe M.2')).toBeNull();
+      });
+
+      // Return to Steps tab -> jump to final Review step -> save complete build JSON
+      fireEvent.click(within(guide).getByRole('tab', { name: /Крок за кроком/i }));
+      const reviewTab = await within(guide).findByRole('tab', { name: /Перевірка/i });
+      fireEvent.click(reviewTab);
+
+      await waitFor(() => {
+        expect(within(guide).getByText(/Готовність збірки/i)).toBeTruthy();
+        expect(within(guide).getByText(/8\/8 слотів/i)).toBeTruthy();
+      });
+
+      fireEvent.click(within(guide).getByRole('button', { name: /Зберегти готову збірку \(JSON\)/i }));
+      expect(createObjUrl).toHaveBeenCalledTimes(1);
+      expect(clickSpy).toHaveBeenCalledTimes(1);
+    } finally {
+      URL.createObjectURL = origCreate;
+      URL.revokeObjectURL = origRevoke;
+    }
+  });
+
+  it('keeps Expert mode unchanged and surfaces honest error + retry when /guides or /glossary fails', async () => {
+    const mock = createMockJavaBridge({ available: true, guidesAvailable: false });
+    window.forgeBridge = mock.bridge;
+
+    render(<App />);
+
+    await waitFor(() => {
+      expect(screen.getByTestId('mock-viewport-3d')).toBeTruthy();
+    });
+
+    // Expert mode works normally without opening BeginnerGuide
+    expect(screen.getByRole('button', { name: /Перемкнути режим Новачок \/ Експерт/i }).textContent).toContain(
+      'Експерт',
+    );
+    expect(screen.queryByLabelText(/Офлайн-гід для новачків та глосарій/i)).toBeNull();
+
+    // Open guide explicitly -> Steps tab shows honest error instead of fake fallback
+    fireEvent.click(screen.getByRole('button', { name: /Відкрити офлайн-гід та глосарій/i }));
+    fireEvent.click(screen.getByRole('tab', { name: /Крок за кроком/i }));
+
+    await waitFor(() => {
+      expect(screen.getByText(/Покроковий гід недоступний/i)).toBeTruthy();
+    });
+
+    // Restore guides API and click Retry
+    mock.setGuidesAvailable(true);
+    fireEvent.click(screen.getByRole('button', { name: /Повторити завантаження/i }));
+
+    await waitFor(() => {
+      expect(screen.getAllByText(/Перша збірка ПК: крок за кроком/i).length).toBeGreaterThan(0);
+    });
+  });
+});

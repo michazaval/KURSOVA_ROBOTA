@@ -89,6 +89,8 @@ export interface ForgeStateContextValue {
   build: PCBuildDto;
   validation: BuildValidationDto | null;
   validationErrorUk: string | null;
+  remoteBuildId: string | null;
+  remoteSyncSeq: number;
   localPrices: LocalPriceRecord[];
   selectedComponentPrices: LocalPriceRecord[];
   csvImportErrorUk: string | null;
@@ -1020,6 +1022,9 @@ export const ForgeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     [catalog, showToast],
   );
 
+  const remoteBuildId = remoteSyncState?.remoteBuildId ?? null;
+  const remoteSyncSeq = remoteSyncState?.seq ?? 0;
+
   const value = useMemo<ForgeStateContextValue>(
     () => ({
       layout,
@@ -1038,6 +1043,8 @@ export const ForgeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       build,
       validation,
       validationErrorUk,
+      remoteBuildId,
+      remoteSyncSeq,
       localPrices,
       selectedComponentPrices,
       csvImportErrorUk,
@@ -1094,6 +1101,8 @@ export const ForgeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       build,
       validation,
       validationErrorUk,
+      remoteBuildId,
+      remoteSyncSeq,
       localPrices,
       selectedComponentPrices,
       csvImportErrorUk,
