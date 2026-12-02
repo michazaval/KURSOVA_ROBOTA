@@ -495,7 +495,14 @@
         "ATX"
       ],
       "maxGpuLengthMm": 341,
-      "maxCoolerHeightMm": 169
+      "maxCoolerHeightMm": 169,
+      "radiatorSizesMm": [
+        120,
+        140,
+        240,
+        280,
+        360
+      ]
     },
     {
       "category": "CASE",
@@ -539,7 +546,7 @@
       "name": "Fractal Design North Charcoal Black Mesh",
       "manufacturer": "Fractal Design",
       "verification": "VERIFIED",
-      "sourceUrl": "https://www.fractal-design.com/products/cases/north-series/north/north-charcoal-black/",
+      "sourceUrl": "https://assets.fractal-design.com/files/uxzbxy2o/production/23a01a08f4b1cecd7b3efda20f85d8dcee09d891.pdf#page=6",
       "motherboardFormFactors": [
         "ATX",
         "MICRO_ATX",
@@ -549,7 +556,7 @@
         "ATX"
       ],
       "maxGpuLengthMm": 355,
-      "maxCoolerHeightMm": 145
+      "maxCoolerHeightMm": 170
     },
     {
       "category": "CASE",
