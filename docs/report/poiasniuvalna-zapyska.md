@@ -1,0 +1,474 @@
+# Пояснювальна записка (чернетка)
+
+**Тема:** «Конфігуратор персонального комп’ютера з перевіркою сумісності комплектуючих»
+**Проєкт:** FORGE — PC Building Studio
+**Виконавець:** [заповнити: ПІБ, група] · **Керівник:** [заповнити] · **Рік:** 2026
+
+> Це чернетка. Фрагменти коду вирізано з файлів репозиторію на коміті `21a1eea` (шлях — у коментарі `source` перед блоком;
+> спільний відступ прибрано), усі числа тестів отримано запуском `mvn -B clean install` на гілці `develop`, коміт `21a1eea`, 03.12.2026.
+> Те, чого ще немає в `develop`, прямо позначено. Точну тему й вимоги до оформлення має підтвердити викладач
+> (docs/ACADEMIC.md).
+
+## Вступ і предметна область
+
+Під час самостійного складання персонального комп’ютера користувач мусить поєднати компоненти з багатьма взаємними обмеженнями:
+сокет процесора й плати, покоління та кількість модулів пам’яті, форм-фактор плати й корпусу, довжину відеокарти, висоту кулера
+чи розмір радіатора, потужність і роз’єми блока живлення, кількість слотів M.2 і портів SATA. Помилка означає зайві витрати або
+комп’ютер, який не запускається. Додаткова складність — неповні дані: якщо характеристика невідома, чесна система не повинна
+стверджувати, що все сумісне.
+
+**Мета роботи** — застосунок-конфігуратор, який:
+- зберігає каталог компонентів і збірки користувача у файлах;
+- шукає компоненти за кількома критеріями;
+- перевіряє сумісність і пояснює результат українською;
+- допомагає новачкові підібрати збірку під призначення й бюджет;
+- працює повністю офлайн.
+
+## Вимоги
+
+Вимоги зафіксовано в [PRD](../PRD.md) (версія 1.2). Основні функціональні вимоги курсової версії:
+
+| № | Вимога | Стан у `develop` на `21a1eea` |
+|---|---|---|
+| FR01 | Запуск на Windows без IDE | Скрипт portable-архіву є; на чистій Windows не перевірено |
+| FR02 | Каталог 8 категорій, CRUD/імпорт із перевіркою | CRUD та імпорт у ядрі й API; перевірений каталог реальних компонентів — у PR #37 (ще не злитий) |
+| FR03 | Пошук за текстом, фільтрами, діапазонами, «лише сумісні» | Реалізовано |
+| FR04 | Збірки: створення, редагування, копіювання, JSON | Реалізовано |
+| FR05 | ООП-ієрархія та поліморфні правила, «невідомо» | Реалізовано |
+| FR06–FR07 | Два інтерфейси та 3D | Гілка інтерфейсу (PR #10), ще не злита |
+| FR08 | Режими новачка й експерта, гайди | Гайди та глосарій у Java; екрани — в PR інтерфейсу |
+| FR09 | Підбір за бюджетом | Реалізовано; виправлення вибору процесора — PR #49 (на ревью) |
+| FR10 | Локальні ціни: файл, CSV, ручні | Реалізовано; файл реальних цін — у стеку PR (ще не злитий) |
+
+Нефункціональні вимоги: офлайн-робота, відсутність секретів у репозиторії, нульовий бюджет, перевірка зовнішніх даних,
+доступність інтерфейсу. Бонуси поза курсовою версією: живі ціни магазинів (B1) і сервер із ШІ-помічником (B2).
+
+## Проєктування (UML)
+
+Архітектура: модуль `core` (предметна область без залежності від інтерфейсу та мережі), модуль `desktop-api` (локальний
+Spring Boot API лише на `127.0.0.1`) і настільний інтерфейс (Electron + React, окрема гілка). Діаграми класів — у
+[docs/UML.md](../UML.md): ієрархія `Component`, правила сумісності (патерн «Стратегія»), репозиторії, ціни, пошук і
+рекомендації. Тест `UmlConsistencyTest` звіряє діаграми з кодом.
+
+Технології: Java 21, Maven, Spring Boot 4.2, Jackson 3, JUnit 5.
+
+## Реалізація на Java
+
+### Ієрархія компонентів: успадкування, абстракція, інкапсуляція
+
+`Component` — абстрактний запечатаний (sealed) клас; вісім підкласів відповідають вісьмом категоріям. Об’єкти незмінні, кожен
+конструктор перевіряє свої поля, а відсутнє значення (`null`) означає «невідомо».
+
+<!-- source: core/src/main/java/ua/forge/core/domain/Component.java -->
+```java
+public abstract sealed class Component
+        permits Processor, Motherboard, Memory, GraphicsCard, Storage, PowerSupply, ComputerCase, Cooler {
+
+    private final String id;
+    private final String name;
+    private final String manufacturer;
+    private final String mpn;
+    private final Verification verification;
+    private final String sourceUrl;
+
+    protected Component(String id, String name, String manufacturer, String mpn,
+                        Verification verification, String sourceUrl) {
+        this.id = Checks.id(id, "id");
+        this.name = Checks.text(name, "name", 160);
+        this.manufacturer = Checks.text(manufacturer, "manufacturer", 80);
+        this.mpn = Checks.optionalText(mpn, "mpn", 80);
+        this.verification = verification == null ? Verification.UNVERIFIED : verification;
+        this.sourceUrl = Checks.httpsUrl(sourceUrl, "sourceUrl");
+        if (this.verification == Verification.VERIFIED && this.sourceUrl == null) {
+            throw new ValidationException("VERIFIED component " + id + " requires sourceUrl");
+        }
+    }
+
+    /** Category is derived from the concrete type and therefore cannot disagree with it. */
+    @JsonIgnore
+    public abstract ComponentCategory category();
+
+    /**
+     * Estimated sustained electrical draw in watts used by the power rule; empty when unknown.
+     * Estimates are documented per subclass and are not measurements.
+     */
+    @JsonIgnore
+    public abstract OptionalInt estimatedPowerDrawW();
+
+    /** Category specific attributes for search, filtering and display; unknown values are omitted. */
+    @JsonIgnore
+    public final Map<String, Object> specs() {
+        Map<String, Object> specs = new LinkedHashMap<>();
+        specs.put("manufacturer", manufacturer);
+        putSpecs(specs);
+        specs.values().removeIf(Objects::isNull);
+        return specs;
+    }
+
+    protected abstract void putSpecs(Map<String, Object> specs);
+```
+
+Поліморфізм видно на оцінці споживання: кожен підклас рахує її по-своєму. Процесор бере ліміт потужності, якщо він відомий,
+інакше TDP, і не видає невідоме за нуль:
+
+<!-- source: core/src/main/java/ua/forge/core/domain/Processor.java -->
+```java
+/**
+ * Uses the vendor package power limit (PPT/PL2) when known, otherwise the rated TDP, which can be well below
+ * real sustained draw. {@link #powerEstimateBasis()} tells which one was used.
+ */
+@Override
+public OptionalInt estimatedPowerDrawW() {
+    if (maxPowerW != null) {
+        return OptionalInt.of(maxPowerW);
+    }
+    return tdpW == null ? OptionalInt.empty() : OptionalInt.of(tdpW);
+}
+```
+
+### Правила сумісності: інтерфейс і поліморфні реалізації
+
+<!-- source: core/src/main/java/ua/forge/core/compatibility/CompatibilityRule.java -->
+```java
+/**
+ * A hard or advisory compatibility check. Implementations are stateless and must return
+ * {@link CompatibilityStatus#UNKNOWN} (never PASS) when a fact they need is missing.
+ */
+public interface CompatibilityRule {
+    String id();
+
+    RuleResult evaluate(ResolvedBuild build);
+}
+```
+
+Реалізацій одинадцять: сокет, BIOS, пам’ять, форм-фактор плати, форм-фактор блока живлення, довжина відеокарти, кулер,
+накопичувачі, потужність, роз’єми живлення, вивід зображення. Приклад — правило сокета:
+
+<!-- source: core/src/main/java/ua/forge/core/compatibility/SocketRule.java -->
+```java
+public RuleResult evaluate(ResolvedBuild build) {
+    Optional<Processor> cpu = build.cpu();
+    Optional<Motherboard> board = build.motherboard();
+    if (cpu.isEmpty() || board.isEmpty()) {
+        return RuleResult.notApplicable(ID, "Потрібні процесор і материнська плата.");
+    }
+    String cpuSocket = cpu.get().getSocket();
+    String boardSocket = board.get().getSocket();
+    List<String> ids = List.of(cpu.get().getId(), board.get().getId());
+    if (cpuSocket == null || boardSocket == null) {
+        return result(ID, UNKNOWN, "Сокет процесора або плати невідомий — сумісність не підтверджено.", ids,
+                "cpu.socket", cpuSocket, "motherboard.socket", boardSocket);
+    }
+    if (!cpuSocket.equals(boardSocket)) {
+        return result(ID, CONFLICT, "Процесор із сокетом " + cpuSocket + " не встановлюється в плату із сокетом "
+                + boardSocket + ".", ids, "cpu.socket", cpuSocket, "motherboard.socket", boardSocket);
+    }
+    return result(ID, PASS, "Сокет " + cpuSocket + " збігається.", ids,
+            "cpu.socket", cpuSocket, "motherboard.socket", boardSocket);
+}
+```
+
+Рушій виконує всі правила однаково, не знаючи їхніх конкретних класів, і зводить результати до найгіршого статусу:
+
+<!-- source: core/src/main/java/ua/forge/core/compatibility/CompatibilityEngine.java -->
+```java
+public CompatibilityReport check(ResolvedBuild build) {
+    List<RuleResult> results = new ArrayList<>();
+    if (!build.missingIds().isEmpty()) {
+        results.add(new RuleResult(CATALOG_REFERENCE_RULE, UNKNOWN,
+                "Компоненти відсутні в каталозі: " + String.join(", ", build.missingIds()),
+                build.missingIds(), Map.of()));
+    }
+    for (CompatibilityRule rule : rules) {
+        results.add(rule.evaluate(build));
+    }
+    CompatibilityStatus overall = NOT_APPLICABLE;
+    for (RuleResult r : results) {
+        overall = CompatibilityStatus.worst(overall, r.status());
+    }
+    List<ComponentCategory> missing = REQUIRED.stream().filter(c -> !build.has(c)).toList();
+    List<String> unverified = build.items().stream().map(ResolvedBuild.Item::component)
+            .filter(c -> c.getVerification() != Verification.VERIFIED).map(Component::getId).toList();
+    Integer power = 0;
+    for (ResolvedBuild.Item<Component> item : build.items()) {
+        var draw = item.component().estimatedPowerDrawW();
+        if (draw.isEmpty()) {
+            power = null;
+            break;
+        }
+        power += draw.getAsInt() * item.quantity();
+    }
+    return new CompatibilityReport(overall, missing.isEmpty(), missing, results, unverified,
+            build.items().isEmpty() ? null : power);
+}
+```
+
+Порядок статусів: `CONFLICT` > `UNKNOWN` > `WARNING` > `PASS` > `NOT_APPLICABLE`. `UNKNOWN` стоїть вище за попередження,
+щоб брак даних ніколи не виглядав як перевірена сумісність.
+
+### PCBuild: композиція
+
+Збірка складається з посилань на компоненти каталогу з лімітами слотів; кожна зміна збільшує номер ревізії, тому застарілу
+зміну (наприклад, пропозицію, підготовлену раніше) можна відхилити.
+
+<!-- source: core/src/main/java/ua/forge/core/domain/PCBuild.java -->
+```java
+/**
+ * Adds units of a component. For single-slot categories (CPU, board, PSU, case, cooler) the
+ * existing component of that category is replaced; for others the quantity is accumulated.
+ */
+public void add(Component component, int quantity, Instant now) {
+    Objects.requireNonNull(component, "component");
+    if (quantity < 1) {
+        throw new ValidationException("quantity to add must be at least 1");
+    }
+    ComponentCategory category = component.category();
+    if (BuildEntry.isSingleSlot(category)) {
+        if (quantity != 1) {
+            throw new ValidationException(category + " allows exactly one unit");
+        }
+        entries.stream().filter(e -> e.category() == category).map(BuildEntry::componentId).toList()
+                .forEach(manualPrices::remove);
+        entries.removeIf(e -> e.category() == category);
+        entries.add(new BuildEntry(component.getId(), category, 1));
+    } else {
+        Optional<BuildEntry> existing = findEntry(component.getId());
+        int newQuantity = existing.map(BuildEntry::quantity).orElse(0) + quantity;
+        requireCategoryCapacity(category, newQuantity, component.getId());
+        BuildEntry updated = new BuildEntry(component.getId(), category, newQuantity);
+        existing.ifPresentOrElse(e -> entries.set(entries.indexOf(e), updated), () -> entries.add(updated));
+    }
+    touch(now);
+}
+```
+
+### Ціни: роль PriceProvider
+
+У PRD джерело цін називається `PriceProvider`; у коді цю роль виконує інтерфейс `PriceBook`. У курсовій версії є локальний
+файл цін і ручні ціни; живий адаптер магазинів (B1) реалізував би той самий інтерфейс.
+
+<!-- source: core/src/main/java/ua/forge/core/price/PriceBook.java -->
+```java
+/**
+ * Price lookup. Release: {@link #localPrices} only. {@link #liveOffers} and {@link #cachedOffers} are the bonus B1
+ * extension points (live adapter and its cached snapshot) and are empty in the offline release.
+ */
+public interface PriceBook {
+    List<LocalPrice> localPrices(String componentId);
+
+    default List<PriceOffer> liveOffers(String componentId) {
+        return List.of();
+    }
+
+    default List<PriceOffer> cachedOffers(String componentId) {
+        return List.of();
+    }
+
+    /** No price data at all: fresh install without a price file. */
+    PriceBook EMPTY = componentId -> List.of();
+}
+```
+
+Пріоритет джерела ціни: жива пропозиція (лише B1) > введена вручну > локальний файл > кеш (B1) > невідомо.
+
+<!-- source: core/src/main/java/ua/forge/core/price/PriceResolver.java -->
+```java
+public Optional<ResolvedPrice> resolve(String componentId, ManualPrice manual) {
+    Optional<PriceOffer> live = PriceOffer.best(book.liveOffers(componentId));
+    if (live.isPresent()) {
+        return Optional.of(ResolvedPrice.of(live.get(), PriceSource.LIVE));
+    }
+    if (manual != null) {
+        return Optional.of(ResolvedPrice.of(manual));
+    }
+    Optional<ResolvedPrice> local = book.localPrices(componentId).stream()
+            .min(Comparator.comparing(LocalPrice::priceUah).thenComparing(LocalPrice::seller))
+            .map(p -> ResolvedPrice.of(p, clock.instant()));
+    if (local.isPresent()) {
+        return local;
+    }
+    return PriceOffer.best(book.cachedOffers(componentId)).map(o -> ResolvedPrice.of(o, PriceSource.STALE));
+}
+```
+
+## Збереження даних: JSON і CSV
+
+- Каталог (`catalog.json`) і кожна збірка (`builds/<id>.json`) мають поле `schemaVersion`.
+- Розбір суворий: невідомі поля, дублікати ключів, дробові числа замість цілих і рядки замість чисел відхиляються.
+- Запис атомарний: тимчасовий файл у тій самій теці, `fsync`, перейменування; попередня версія лишається у `.bak`.
+- Пошкоджений каталог відновлюється з резервної копії, а оригінал зберігається окремо; пошкоджений файл однієї збірки не заважає
+  завантажити інші.
+- Імпорт каталогу та CSV цін — «усе або нічого».
+
+<!-- source: core/src/main/java/ua/forge/core/persistence/AtomicFiles.java -->
+```java
+public static void write(Path target, byte[] content, boolean keepBackup) {
+    Path dir = target.toAbsolutePath().getParent();
+    Path tmp = null;
+    try {
+        Files.createDirectories(dir);
+        tmp = Files.createTempFile(dir, "." + target.getFileName(), ".tmp");
+        try (FileChannel ch = FileChannel.open(tmp, StandardOpenOption.WRITE, StandardOpenOption.TRUNCATE_EXISTING)) {
+            ByteBuffer buffer = ByteBuffer.wrap(content);
+            while (buffer.hasRemaining()) {
+                ch.write(buffer);
+            }
+            ch.force(true);
+        }
+        if (keepBackup && Files.exists(target)) {
+            Path backup = backupOf(target);
+            Files.copy(target, backup, StandardCopyOption.REPLACE_EXISTING);
+            fsyncFile(backup);
+        }
+        try {
+            Files.move(tmp, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+        } catch (AtomicMoveNotSupportedException e) {
+            Files.move(tmp, target, StandardCopyOption.REPLACE_EXISTING);
+        }
+        tmp = null;
+        fsyncDirectory(dir);
+    } catch (IOException e) {
+        throw new StorageException("cannot write " + target, e);
+    } finally {
+        if (tmp != null) {
+            try {
+                Files.deleteIfExists(tmp);
+            } catch (IOException ignored) {
+                // best effort cleanup; the original file is untouched
+            }
+        }
+    }
+}
+```
+
+Формат файлу цін: `componentId;priceUah;seller;url;observedAt`, кодування UTF-8, роздільник `;`, десятковий знак `.` або `,`.
+Ціни старші за 30 днів позначаються як такі, що можуть бути неактуальними.
+
+## Алгоритми
+
+### Перевірка сумісності
+Кожне правило незалежне та без стану: бере з розв’язаної збірки (`ResolvedBuild`) потрібні компоненти, порівнює факти й
+повертає статус, пояснення, ідентифікатори задіяних деталей і самі порівняні значення. Правило потужності вважає конфліктом
+споживання понад номінал блока, а навантаження понад 80 % — попередженням.
+
+### Пошук
+Фільтри за текстом (усі слова), категорією, числовими діапазонами й точними значеннями, сортування за будь-якою
+характеристикою (невідомі — в кінці). Режим «лише сумісні» виконує перевірку «що буде, якщо додати» і порівнює її з базовою
+збіркою, щоб уже наявний конфлікт між іншими деталями не ховав придатні варіанти:
+
+<!-- source: core/src/main/java/ua/forge/core/search/SearchService.java -->
+```java
+boolean causesConflict(Component candidate) {
+    ComponentCategory category = candidate.category();
+    boolean singleSlot = BuildEntry.isSingleSlot(category);
+    PCBuild contextBase = singleSlot ? without(build, category) : build;
+    Set<String> before = contextBaseline.computeIfAbsent(category, c -> conflictingRules(contextBase));
+    PCBuild inContext = contextBase.copy();
+    try {
+        if (inContext.findEntry(candidate.getId()).isEmpty()) {
+            inContext.add(candidate, 1, Instant.EPOCH);
+        }
+    } catch (ValidationException slotLimitReached) {
+        return true;
+    }
+    if (introducesConflict(inContext, before)) {
+        return true;
+    }
+    if (singleSlot) {
+        return false;
+    }
+    PCBuild isolatedBase = without(build, category);
+    Set<String> isolatedBefore = isolatedBaseline.computeIfAbsent(category, c -> conflictingRules(isolatedBase));
+    PCBuild isolated = isolatedBase.copy();
+    isolated.add(candidate, 1, Instant.EPOCH);
+    return introducesConflict(isolated, isolatedBefore);
+}
+```
+
+### Підбір збірки за призначенням і бюджетом
+Детермінований пошук у глибину з обмеженнями (до 5 альтернатив на категорію, до 4000 кроків): категорії заповнюються в порядку
+складання; кандидати без конфліктів упорядковуються за статусом сумісності, потім за характеристиками призначення; якщо наступну
+категорію заповнити неможливо, пошук повертається назад. З бюджетом спершу розглядаються лише деталі з відомою ціною;
+деталі без ціни використовуються тільки тоді, коли повністю оціненої збірки немає. Результат бюджету: `FITS` (усі ціни відомі й
+сума в межах), `OVER` (відомі ціни вже перевищують), інакше `UNKNOWN`; невідома ціна ніколи не вважається нулем.
+
+<!-- source: core/src/main/java/ua/forge/core/recommendation/CompatibleFirstStrategy.java -->
+```java
+/**
+ * GPU: always for gaming/workstation; for balanced only when the chosen CPU does not have known integrated
+ * graphics. Cooler: skipped only when the chosen CPU is known to ship with a box cooler.
+ */
+private boolean needed(ComponentCategory category, Purpose purpose, PCBuild build) {
+    Optional<Processor> cpu = ResolvedBuild.resolve(build, catalog).cpu();
+    return switch (category) {
+        case GPU -> purpose != Purpose.BALANCED
+                || cpu.map(Processor::getIntegratedGraphics).orElse(null) != Boolean.TRUE;
+        case COOLER -> cpu.map(Processor::getBoxCoolerIncluded).orElse(null) != Boolean.TRUE;
+        default -> true;
+    };
+}
+```
+
+Відомі обмеження алгоритму: бюджет витрачається жадібно в порядку складання, тому результат — придатна, а не «найкраща в межах
+бюджету» збірка.
+
+## Інтерфейс користувача
+
+Інтерфейс (Electron + React: режими Studio та Workspace, 3D-сцена, гайд для новачка, ціни) розробляється в окремій гілці
+(PR #10) і на момент цієї чернетки ще не злитий у `develop`; його тести не входять до чисел цієї записки. Зв’язок з Java: головний процес Electron запускає вбудовану Java з одноразовим токеном і передає запити через IPC;
+інтерфейс не має прямого доступу до токена.
+
+[СКРІНШОТ 1: головний екран Workspace зі списком компонентів]
+[СКРІНШОТ 2: діагностика конфлікту сокета AM5 / LGA1700]
+[СКРІНШОТ 3: Studio з 3D-моделлю та виглядом «розібрано»]
+[СКРІНШОТ 4: гайд для новачка і рекомендація з бюджетом]
+
+Java-частина вже надає гайди (2 гайди: для новачка з 10 кроків і чекліст експерта з 6) та глосарій із 29 термінів, а також
+локальний API (29 шляхів у `docs/api/openapi.json`).
+
+## Тестування
+
+Команда `mvn -B clean install` (коміт `21a1eea`, JDK 21): **BUILD SUCCESS**; `core` — 175 тестів, з них 3 пропущено, 0 помилок;
+`desktop-api` — 24 тести, 0 помилок. Пропущені тести (`CuratedBudgetFlowTest`) потребують перевіреного каталогу й файлу цін,
+яких ще немає в `develop`.
+
+| Модуль / набір тестів | Тестів |
+|---|---:|
+| CompatibilityRulesTest (кожне правило: сумісно, конфлікт, невідомо) | 41 |
+| ReviewRegressionTest (дефекти, знайдені на ревью) | 14 |
+| CompatibilityEngineTest | 6 |
+| LocalPriceTest + BudgetEvaluatorTest (ціни, бюджет) | 17 + 9 |
+| RecommendationTest, RecommendationSearchTest, BudgetAwareRecommendationTest | 7 + 11 + 6 |
+| CuratedBudgetFlowTest (пропущені) | 3 |
+| SearchServiceTest, CompatibleOnlyRegressionTest | 9 + 7 |
+| DomainModelTest | 11 |
+| JsonPersistenceTest, StrictJsonRegressionTest, SampleDataTest | 8 + 5 + 2 |
+| HealthClassifierTest, GuideServiceTest, UmlConsistencyTest | 9 + 8 + 2 |
+| DesktopApiIntegrationTest (HTTP) | 18 |
+| ApiGuardFilterTest, NoOutboundNetworkTest, StdinWatchdogTest | 3 + 2 + 1 |
+
+Серед перевірених сценаріїв: конфлікт AM5/LGA1700, невідомий BIOS → `UNKNOWN`, пошкоджений JSON і відновлення з копії,
+відхилення некоректного CSV без зміни попередніх цін, випадки бюджету з PRD (а)–(g), відсутність вихідних мережевих викликів.
+
+Процес якості: зміни проходили незалежне ревью з відтворенням дефектів і повторною перевіркою; знайдені так помилки (наприклад,
+у фільтрі «лише сумісні») закріплено регресійними тестами. Версію surefire зафіксовано, бо старі версії на деяких
+дистрибутивних Maven мовчки запускають нуль тестів JUnit 5.
+
+## Висновки та обмеження
+
+У результаті реалізовано Java-ядро конфігуратора з ієрархією компонентів, поліморфними правилами сумісності, пошуком,
+збереженням у JSON/CSV, локальними цінами, підбором під бюджет, гайдами та локальним API.
+
+Обмеження на момент чернетки:
+- перевірений каталог реальних компонентів і файл цін ще не злиті в `develop`; там лише демонстраційний каталог із 17 записів,
+  позначених `[DEMO]`;
+- інтерфейс і 3D — в окремій гілці; скріншоти потрібно додати;
+- збірку для Windows (portable-архів і експериментальний інсталятор) не перевірено на чистій Windows; код не підписано;
+- рекомендація — евристика за характеристиками каталогу, а не вимірювання продуктивності.
+
+Наступний етап (архітектурно передбачений, але не реалізований у курсовій версії): живі ціни з дозволених джерел (B1) і сервер
+із ШІ-помічником через захищений тунель (B2); пропозиції апгрейду (FR14) — у PR #57 на ревью.
+
+## Додатки
+- [Вимоги (PRD)](../PRD.md), [Архітектура](../ARCHITECTURE.md), [UML](../UML.md)
+- [Збірка, тести, запуск](../BUILD.md), [Контракт API](../api/CONTRACT.md)
