@@ -29,10 +29,14 @@ class UninstallManifestTest(unittest.TestCase):
         (self.stage / "FORGE.exe").write_text("")
         self.run_generator(check=True)
         self.assertEqual(self.manifest.read_text().splitlines(), [
+            "!macro ForgeRemovePayloadFiles",
             r'  Delete "$INSTDIR\FORGE.exe"',
             r'  Delete "$INSTDIR\resources\app\My Asset.js"',
+            "!macroend",
+            "!macro ForgeRemoveEmptyPayloadDirectories",
             r'  RMDir "$INSTDIR\resources\app"',
             r'  RMDir "$INSTDIR\resources"',
+            "!macroend",
         ])
 
     def test_rejects_names_with_nsis_interpolation(self):

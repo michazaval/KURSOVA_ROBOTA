@@ -20,7 +20,16 @@ def main():
         else:
             raise SystemExit(f"Unsupported portable stage entry: {path}")
 
-    Path(sys.argv[2]).write_text("".join(files + list(reversed(directories))), encoding="utf-8")
+    manifest = [
+        "!macro ForgeRemovePayloadFiles\n",
+        *files,
+        "!macroend\n",
+        "!macro ForgeRemoveEmptyPayloadDirectories\n",
+        *reversed(directories),
+        "!macroend\n",
+    ]
+    Path(sys.argv[2]).write_text("".join(manifest), encoding="utf-8")
+
 
 
 if __name__ == "__main__":

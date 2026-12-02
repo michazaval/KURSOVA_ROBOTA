@@ -13,6 +13,7 @@ Unicode true
 
 !include "MUI2.nsh"
 !include "LogicLib.nsh"
+!include "${UNINSTALL_FILES}"
 
 Name "FORGE"
 OutFile "${OUTFILE}"
@@ -52,7 +53,8 @@ FunctionEnd
 
 Function RollbackNewInstall
   SetOutPath "$TEMP"
-  !include "${UNINSTALL_FILES}"
+  !insertmacro ForgeRemovePayloadFiles
+  !insertmacro ForgeRemoveEmptyPayloadDirectories
   Delete "$INSTDIR\Uninstall.exe"
   RMDir "$INSTDIR"
   MessageBox MB_OK|MB_ICONSTOP "Не вдалося записати файли FORGE." /SD IDOK
@@ -113,13 +115,24 @@ SectionEnd
 
 Section "Uninstall"
   ; User data (builds, imported prices) lives in %APPDATA%\forge and is intentionally kept.
+  ClearErrors
+  !insertmacro ForgeRemovePayloadFiles
+  IfErrors uninstall_failed
+  Delete "$INSTDIR\Uninstall.exe"
+  IfErrors uninstall_failed
+  !insertmacro ForgeRemoveEmptyPayloadDirectories
+  RMDir "$INSTDIR"
   Delete "$DESKTOP\FORGE.lnk"
   Delete "$SMPROGRAMS\FORGE\FORGE.lnk"
   Delete "$SMPROGRAMS\FORGE\Видалити FORGE.lnk"
   RMDir "$SMPROGRAMS\FORGE"
-  !include "${UNINSTALL_FILES}"
-  Delete "$INSTDIR\Uninstall.exe"
-  RMDir "$INSTDIR"
   DeleteRegKey HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\FORGE"
   DeleteRegKey HKCU "Software\FORGE"
+  Goto uninstall_done
+
+  uninstall_failed:
+    MessageBox MB_OK|MB_ICONSTOP "Не вдалося видалити файли FORGE. Закрийте програми, які їх використовують, і повторіть видалення." /SD IDOK
+    SetErrorLevel 1
+    Abort
+  uninstall_done:
 SectionEnd
