@@ -8,4 +8,4 @@ Use feature branches from develop, small reviewable PRs to develop, release PR t
 PR report: task, changed paths, architecture impact, actual commands/results, screenshots for UI, limitations, security/data implications, next action. Review blocking defects with severity and reproduction. No automatic merge by agents.
 
 ## Sprint constraints
-Owner approved EUR 0 new spend, 96h target (P0 checkpoint at hour 48), Ultra only, automatic ONLINE/OFFLINE via Cloudflare Tunnel, server-only Qwen. Follow PRD v1.1 and time-boxed roadmap after integration. Do not buy, subscribe, bypass provider restrictions, or substitute fake live data. Protect P0 and record all blockers. No independent review of own code.
+Owner approved EUR 0 new spend, 96h target (P0 checkpoint at hour 48), Ultra only, offline release; live prices and server-only Qwen via Cloudflare Tunnel are deferred bonuses B1/B2. Follow PRD v1.2 and time-boxed roadmap after integration. Do not buy, subscribe, bypass provider restrictions, or substitute fake live data. Protect P0 and record all blockers. No independent review of own code.
