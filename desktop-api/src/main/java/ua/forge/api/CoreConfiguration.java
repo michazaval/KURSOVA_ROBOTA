@@ -22,7 +22,6 @@ import java.util.Optional;
 @Configuration
 public class CoreConfiguration {
     static final String DEMO_SEED_RESOURCE = "/seed/catalog.sample.json";
-    static final String PRICES_RESOURCE = "/seed/prices.csv";
 
     @Bean
     Clock clock() {
@@ -56,8 +55,9 @@ public class CoreConfiguration {
      * optional) plus user CSV imports persisted in the data directory. Manual prices live in the builds.
      */
     @Bean
-    LocalPriceStore priceBook(ForgeProperties props, Clock clock) {
-        return LocalPriceStore.open(resource(PRICES_RESOURCE), props.dataDir().resolve("prices-user.csv"), clock);
+    LocalPriceStore priceBook(ForgeProperties props, Clock clock,
+                              @Value("${forge.price-seed:/seed/prices.csv}") String seedResource) {
+        return LocalPriceStore.open(resource(seedResource), props.dataDir().resolve("prices-user.csv"), clock);
     }
 
     @Bean
