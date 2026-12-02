@@ -119,7 +119,7 @@ export const BeginnerGuide: React.FC = () => {
   const [glossaryErrorUk, setGlossaryErrorUk] = useState<string | null>(null);
   const [glossaryReloadNonce, setGlossaryReloadNonce] = useState<number>(0);
 
-  const recBusyRef = useRef(false);
+  const recommendationAbortRef = useRef<AbortController | null>(null);
   const termAbortRef = useRef<AbortController | null>(null);
 
   const cancelPendingTermFetch = useCallback(() => {
@@ -133,6 +133,15 @@ export const BeginnerGuide: React.FC = () => {
     }
     return () => cancelPendingTermFetch();
   }, [guideOpen, cancelPendingTermFetch]);
+
+  // The result belongs to the guide and build state active when the user requested it.
+  useEffect(() => {
+    setLoadingPurpose(null);
+    return () => {
+      recommendationAbortRef.current?.abort();
+      recommendationAbortRef.current = null;
+    };
+  }, [guideOpen, build.id, build.revision, build.budgetUah]);
 
   // 1. Load guides list when panel opens
   useEffect(() => {
@@ -259,11 +268,13 @@ export const BeginnerGuide: React.FC = () => {
     titleUk: string,
     openWorkspace = false,
   ) => {
-    if (recBusyRef.current) return;
-    recBusyRef.current = true;
+    if (recommendationAbortRef.current) return;
+    const controller = new AbortController();
+    recommendationAbortRef.current = controller;
     setLoadingPurpose(purpose);
     try {
-      const res = await requestRecommendation(purpose, build.budgetUah);
+      const res = await requestRecommendation(purpose, build.budgetUah, controller.signal);
+      if (controller.signal.aborted) return;
       if (!res.ok) {
         showToast(res.errorUk);
         return;
@@ -281,8 +292,10 @@ export const BeginnerGuide: React.FC = () => {
         showToast('Java Core не знайшов жодного сумісного компонента для цього запиту.');
       }
     } finally {
-      recBusyRef.current = false;
-      setLoadingPurpose(null);
+      if (recommendationAbortRef.current === controller) {
+        recommendationAbortRef.current = null;
+        setLoadingPurpose(null);
+      }
     }
   };
 

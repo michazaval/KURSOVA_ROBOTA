@@ -107,6 +107,7 @@ export interface ForgeStateContextValue {
   requestRecommendation: (
     purpose: RecommendationPurpose,
     budgetUah?: number | null,
+    signal?: AbortSignal,
   ) => Promise<{ ok: true; data: RecommendationResultDto } | { ok: false; errorUk: string }>;
   renameBuild: (name: string) => void;
   commitBuildName: () => void;
@@ -813,8 +814,8 @@ export const ForgeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   );
 
   const requestRecommendation = useCallback(
-    async (purpose: RecommendationPurpose, budgetUah?: number | null) => {
-      return requestJavaRecommendation(purpose, budgetUah);
+    async (purpose: RecommendationPurpose, budgetUah?: number | null, signal?: AbortSignal) => {
+      return requestJavaRecommendation(purpose, budgetUah, signal);
     },
     [],
   );

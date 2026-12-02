@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { resetJavaSyncCacheForTests } from '../data/apiClient';
 import { createMockJavaBridge } from './testFixtures';
 
@@ -123,6 +123,30 @@ describe('FR08 / FR09 Guided Beginner Flow, Guides API & Searchable Glossary (#2
       URL.createObjectURL = origCreate;
       URL.revokeObjectURL = origRevoke;
     }
+  });
+
+  it('discards a recommendation that finishes after the guide was closed', async () => {
+    const mock = createMockJavaBridge({ available: true });
+    let finishRecommendation!: () => void;
+    const pending = new Promise<void>((resolve) => { finishRecommendation = resolve; });
+    const apiRequest = vi.fn(async (req: Parameters<typeof mock.bridge.apiRequest>[0]) => {
+      if (req.path === '/api/v1/recommendations'
+        && JSON.parse(req.body ?? '{}').purpose === 'GAMING') await pending;
+      return mock.bridge.apiRequest(req);
+    });
+    window.forgeBridge = { ...mock.bridge, apiRequest };
+    render(<App />);
+    await screen.findByTestId('mock-viewport-3d');
+    const open = () => fireEvent.click(screen.getByRole('button', { name: /Відкрити офлайн-гід та глосарій/i }));
+    open();
+    const guide = screen.getByLabelText(/Офлайн-гід для новачків та глосарій/i);
+    fireEvent.click(within(guide).getAllByRole('button', { name: /Підібрати в 3D/i })[2]);
+    await waitFor(() => expect(apiRequest.mock.calls.some(([req]) =>
+      req.path === '/api/v1/recommendations' && JSON.parse(req.body ?? '{}').purpose === 'GAMING')).toBe(true));
+    fireEvent.click(within(guide).getByRole('button', { name: /Закрити гід/i }));
+    await act(async () => { finishRecommendation(); });
+    open();
+    expect(screen.queryByText(/Звіт Java Recommendation \(GAMING\)/i)).toBeNull();
   });
 
   it('keeps Expert mode unchanged and surfaces honest error + retry when /guides or /glossary fails', async () => {
