@@ -36,12 +36,19 @@ BrandingText "FORGE ${VERSION}"
 !insertmacro MUI_LANGUAGE "Ukrainian"
 
 Function .onInit
-  ; Block only while a previous installation is really there. A key left behind after the folder was deleted by hand
-  ; must not make every future install impossible; it is overwritten by this install.
   ReadRegStr $0 HKCU "Software\FORGE" "InstallDir"
-  ${If} $0 != ""
-  ${AndIf} ${FileExists} "$0\Uninstall.exe"
-    MessageBox MB_OK|MB_ICONSTOP "Спочатку закрийте FORGE та видаліть попередню версію." /SD IDOK
+  ${If} $0 == ""
+    Return
+  ${EndIf}
+
+  ; A stale registry key is safe to replace only when no files remain.
+  ${DirState} "$0" $1
+  ${If} $1 == 1
+    ${If} ${FileExists} "$0\Uninstall.exe"
+      MessageBox MB_OK|MB_ICONSTOP "Спочатку закрийте FORGE та видаліть попередню версію." /SD IDOK
+    ${Else}
+      MessageBox MB_OK|MB_ICONSTOP "У теці попередньої версії залишилися файли: $0. Скористайтеся розділом відновлення в інструкції з пакування." /SD IDOK
+    ${EndIf}
     SetErrorLevel 1
     Abort
   ${EndIf}
