@@ -3,6 +3,7 @@ package ua.forge.core.persistence;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import ua.forge.core.catalog.InMemoryCatalog;
+import ua.forge.core.compatibility.BiosRule;
 import ua.forge.core.compatibility.CompatibilityEngine;
 import ua.forge.core.compatibility.CompatibilityStatus;
 import ua.forge.core.compatibility.ResolvedBuild;
@@ -52,6 +53,24 @@ class PricedDemoBuildTest {
             assertEquals(BudgetStatus.FITS, evaluation.status(), demo.name);
             assertEquals(0, evaluation.unpricedLineCount(), demo.name);
             assertEquals(0, new BigDecimal(demo.total).compareTo(evaluation.knownTotalUah()), demo.name);
+        }
+    }
+
+    @Test
+    void demoBoardReportsAsusBiosSupportForOtherCatalogProcessors() throws Exception {
+        var catalog = new InMemoryCatalog(new JsonCodec()
+                .readCatalog(Files.readAllBytes(Path.of("..", "data", "catalog", "catalog.json"))).components());
+        var board = catalog.findById(SHARED_PARTS.getFirst()).orElseThrow();
+        var rule = new BiosRule();
+
+        for (String id : List.of("amd-ryzen-5-7500f-tray", "amd-ryzen-5-9600x-tray",
+                "amd-ryzen-7-7700-tray", "amd-ryzen-7-7700x-box", "amd-ryzen-7-7800x3d-tray")) {
+            var build = PCBuild.create("demo-bios", "BIOS check", Instant.EPOCH);
+            build.add(board, 1, Instant.EPOCH);
+            build.add(catalog.findById(id).orElseThrow(), 1, Instant.EPOCH);
+            var expected = id.equals("amd-ryzen-7-7800x3d-tray")
+                    ? CompatibilityStatus.WARNING : CompatibilityStatus.PASS;
+            assertEquals(expected, rule.evaluate(ResolvedBuild.resolve(build, catalog)).status(), id);
         }
     }
 

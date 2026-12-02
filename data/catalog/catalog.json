@@ -673,8 +673,12 @@
       "m2Slots": 3,
       "maxMemoryGb": 256,
       "supportedCpuIds": [
+        "amd-ryzen-5-7500f-tray",
         "amd-ryzen-5-7600-box",
         "amd-ryzen-5-7600x-tray",
+        "amd-ryzen-5-9600x-tray",
+        "amd-ryzen-7-7700-tray",
+        "amd-ryzen-7-7700x-box",
         "amd-ryzen-9-7900x-box"
       ]
     },
