@@ -20,8 +20,9 @@ class NoOutboundNetworkTest {
     private static final List<String> FORBIDDEN = List.of(
             "java/net/http/HttpClient", "java/net/HttpURLConnection", "javax/net/ssl/HttpsURLConnection",
             "java/net/Socket", "java/nio/channels/SocketChannel", "org/springframework/web/client/RestTemplate",
-            "org/springframework/web/reactive/function/client/WebClient", "org/springframework/web/client/RestClient",
-            "java/net/URL.openConnection", "java/net/URL.openStream");
+            "org/springframework/web/reactive/function/client/WebClient", "org/springframework/web/client/RestClient");
+    /** Method references are stored as class + member name in the constant pool: flag classes that use both. */
+    private static final List<String> URL_CLIENT_MEMBERS = List.of("openConnection", "openStream");
 
     @Test
     void productionClassesContainNoOutboundNetworkClients() throws IOException {
@@ -35,6 +36,11 @@ class NoOutboundNetworkTest {
                     String constantPool = new String(Files.readAllBytes(file), StandardCharsets.ISO_8859_1);
                     for (String forbidden : FORBIDDEN) {
                         assertFalse(constantPool.contains(forbidden), file + " references " + forbidden);
+                    }
+                    if (constantPool.contains("java/net/URL;") || constantPool.contains("java/net/URL\u0001") || constantPool.contains("java/net/URL")) {
+                        for (String member : URL_CLIENT_MEMBERS) {
+                            assertFalse(constantPool.contains(member), file + " uses java.net.URL." + member);
+                        }
                     }
                     scanned++;
                 }
