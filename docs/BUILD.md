@@ -4,7 +4,7 @@
 дано варіант PowerShell там, де синтаксис відрізняється. Команди `mvn` однакові на всіх системах.
 
 ## Вимоги
-- JDK 21 (наприклад, Eclipse Temurin) і Apache Maven 3.9+.
+- JDK 21 (наприклад, Eclipse Temurin) і Apache Maven 3.9+. Для прикладу запуску в bash потрібен OpenSSL.
 - Для інтерфейсу (каталог `desktop/`, з'являється після злиття PR #10): Node.js 22 і npm.
 - Для пакування Windows-архіву з Linux (`packaging/`, PR #23): `curl`, `unzip`, `zip`, `sha256sum`, `python3`.
 
@@ -17,13 +17,16 @@ mvn -B clean install
 
 ## Запуск локального API (для розробки)
 ```bash
-export FORGE_API_TOKEN=$(head -c 32 /dev/urandom | xxd -p -c 64)
+export FORGE_API_TOKEN=$(openssl rand -hex 32)
 export FORGE_DATA_DIR=./.local/forge-data
 java -jar desktop-api/target/forge-desktop-api-0.1.0-SNAPSHOT.jar
 ```
 PowerShell:
 ```powershell
-$env:FORGE_API_TOKEN = -join ((1..64) | ForEach-Object { '{0:x}' -f (Get-Random -Maximum 16) })
+$forgeTokenBytes = New-Object byte[] 32
+$forgeRng = [System.Security.Cryptography.RandomNumberGenerator]::Create()
+try { $forgeRng.GetBytes($forgeTokenBytes) } finally { $forgeRng.Dispose() }
+$env:FORGE_API_TOKEN = [BitConverter]::ToString($forgeTokenBytes).Replace('-', '').ToLowerInvariant()
 $env:FORGE_DATA_DIR = ".\.local\forge-data"
 java -jar desktop-api\target\forge-desktop-api-0.1.0-SNAPSHOT.jar
 ```
@@ -38,7 +41,8 @@ java -jar desktop-api\target\forge-desktop-api-0.1.0-SNAPSHOT.jar
 
 Приклад запиту (в іншому вікні терміналу, де змінну `FORGE_API_TOKEN` теж експортовано тим самим значенням):
 ```bash
-curl -H "X-Forge-Token: $FORGE_API_TOKEN" http://127.0.0.1:<port>/api/v1/health
+read -r -p "Порт із FORGE_API_READY: " FORGE_PORT
+curl --fail --show-error -H "X-Forge-Token: $FORGE_API_TOKEN" "http://127.0.0.1:$FORGE_PORT/api/v1/health"
 ```
 
 ## Інтерфейс (Electron)
