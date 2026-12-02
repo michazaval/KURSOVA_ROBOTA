@@ -26,7 +26,6 @@
 | `forge-nvme-m2` | Накопичувач M.2 2280 NVMe з радіатором | Оригінальна процедурна геометрія | FORGE Team (Antigravity) | MIT | ~420 tris | Орієнтовна 3D-геометрія |
 | `forge-psu-modular` | Модульний БЖ + 24-pin та 12VHPWR/PCIe кабелі | Оригінальна процедурна геометрія (`TubeGeometry`) | FORGE Team (Antigravity) | MIT | ~2 900 tris | Орієнтовна 3D-геометрія |
 | `forge-fans-chassis` | Корпусні вентилятори (3×120 мм фронт + 1×120 мм тил) | Оригінальна процедурна геометрія | FORGE Team (Antigravity) | MIT | ~4 800 tris | Орієнтовна 3D-геометрія |
-| `forge-airflow-edu` | Освітні напрямні повітряного потоку (toggle) | Оригінальна процедурна геометрія (`TubeGeometry`) | FORGE Team (Antigravity) | MIT | ~1 400 tris | Ілюстративна схема (не CFD) |
 
 **Фактичний виміряний бюджет повного кадру (включно з 2048×2048 shadow pass, `ExtrudeGeometry` фасками, `InstancedMesh` оптимізацією та 4× MSAA + Bloom):** `559` draw calls (Hero, −42% від початкових 964), `117 548` трикутників у кадрі на `RTX 2070` при **144 FPS (`6.9 ms`, `p95 7.0 ms`)**; 0 зовнішніх завантажень текстур або шрифтів у runtime (100% автономність OFFLINE).
 

@@ -219,19 +219,39 @@ export function mergeLocalPriceRecords(
 }
 
 /**
- * After per-seller latest-date deduplication, returns the lowest UAH price across sellers for `componentId`.
+ * Single-pass selection for `componentId`: deduplicates per seller by latest `observedAt`,
+ * then returns the lowest UAH price across sellers.
  */
 export function selectBestLocalPrice(
   records: LocalPriceRecord[],
   componentId: string,
 ): LocalPriceRecord | null {
-  const deduped = mergeLocalPriceRecords([], records).filter((r) => r.componentId === componentId);
-  if (deduped.length === 0) return null;
-  deduped.sort((a, b) => {
-    if (a.priceUah !== b.priceUah) return a.priceUah - b.priceUah;
-    const timeDiff = Date.parse(b.observedAt) - Date.parse(a.observedAt);
-    if (timeDiff !== 0) return timeDiff;
-    return a.seller.localeCompare(b.seller, 'uk');
-  });
-  return deduped[0];
+  let bySeller: Map<string, LocalPriceRecord> | null = null;
+  for (const r of records) {
+    if (r.componentId !== componentId) continue;
+    if (!bySeller) bySeller = new Map<string, LocalPriceRecord>();
+    const sellerKey = r.seller.toLowerCase();
+    const cur = bySeller.get(sellerKey);
+    if (!cur || Date.parse(r.observedAt) >= Date.parse(cur.observedAt)) {
+      bySeller.set(sellerKey, r);
+    }
+  }
+  if (!bySeller || bySeller.size === 0) return null;
+  let best: LocalPriceRecord | null = null;
+  for (const rec of bySeller.values()) {
+    if (!best) {
+      best = rec;
+      continue;
+    }
+    if (
+      rec.priceUah < best.priceUah ||
+      (rec.priceUah === best.priceUah && Date.parse(rec.observedAt) > Date.parse(best.observedAt)) ||
+      (rec.priceUah === best.priceUah &&
+        Date.parse(rec.observedAt) === Date.parse(best.observedAt) &&
+        rec.seller.localeCompare(best.seller, 'uk') < 0)
+    ) {
+      best = rec;
+    }
+  }
+  return best;
 }

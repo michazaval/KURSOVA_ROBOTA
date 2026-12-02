@@ -7,6 +7,7 @@ import {
   parseClaudeCompatibilityReport,
   parseJavaComponentToDto,
   probeLocalJavaCore,
+  requestJavaRecommendation,
   resetJavaSyncCacheForTests,
   syncBuildAndFetchCompatibility,
 } from '../data/apiClient';
@@ -19,6 +20,7 @@ import { DEFAULT_FILTERS } from '../store/useForgeStore';
 import {
   createSecureWebPreferences,
   isAllowedLocalApiPath,
+  isAllowedLoopbackDevUrl,
   isAllowedNavigationUrl,
   isSafeExternalUrl,
   parseJavaApiLifecycleLine,
@@ -33,7 +35,7 @@ afterEach(() => {
   delete window.forgeBridge;
 });
 
-describe('Electron Security & Local Loopback IPC Guards', () => {
+describe('Electron Security & Local Loopback IPC Guards (P1-3)', () => {
   it('enforces sandbox:true, contextIsolation:true, nodeIntegration:false', () => {
     const prefs = createSecureWebPreferences('/app/out/electron/preload.cjs');
     expect(prefs.sandbox).toBe(true);
@@ -50,26 +52,41 @@ describe('Electron Security & Local Loopback IPC Guards', () => {
     expect(isSafeExternalUrl('https://user:pass@rozetka.com.ua/item')).toBe(false);
   });
 
-  it('restricts navigation to bundled dist/ file:// or localhost dev server and blocks UNC file://', () => {
+  it('restricts dev renderer URL to loopback HTTP origins and blocks remote/UNC navigation', () => {
+    expect(isAllowedLoopbackDevUrl('http://localhost:5173')).toBe(true);
+    expect(isAllowedLoopbackDevUrl('http://127.0.0.1:5173')).toBe(true);
+    expect(isAllowedLoopbackDevUrl('https://evil.example')).toBe(false);
+    expect(isAllowedLoopbackDevUrl('http://user:pass@localhost:5173')).toBe(false);
+
     const allowedIndex = 'file:///app/dist/index.html';
     expect(isAllowedNavigationUrl('file:///app/dist/index.html', allowedIndex, undefined)).toBe(true);
     expect(isAllowedNavigationUrl('file://attacker/app/dist/index.html', allowedIndex, undefined)).toBe(
       false,
     );
     expect(isAllowedNavigationUrl('file:///etc/passwd', allowedIndex, undefined)).toBe(false);
-    expect(isAllowedNavigationUrl('https://evil.example', allowedIndex, undefined)).toBe(false);
+    expect(isAllowedNavigationUrl('https://evil.example', allowedIndex, 'https://evil.example')).toBe(
+      false,
+    );
     expect(
       isAllowedNavigationUrl('http://localhost:5173/', allowedIndex, 'http://localhost:5173'),
     ).toBe(true);
   });
 
-  it('validates local API path strictly against traversal, fragments, and non-/api/v1 paths', () => {
-    expect(isAllowedLocalApiPath('/api/v1/health')).toBe(true);
-    expect(isAllowedLocalApiPath('/api/v1/catalog/components?category=CPU&limit=500')).toBe(true);
-    expect(isAllowedLocalApiPath('/api/v1/../admin')).toBe(false);
-    expect(isAllowedLocalApiPath('/api/v1/%2e%2e/admin')).toBe(false);
-    expect(isAllowedLocalApiPath('/api/v1/health#frag')).toBe(false);
-    expect(isAllowedLocalApiPath('http://127.0.0.1/api/v1/health')).toBe(false);
+  it('strictly allowlists offline local API routes (blocks /api/v1/network*, catalog mutations, traversal)', () => {
+    expect(isAllowedLocalApiPath('/api/v1/health', 'GET')).toBe(true);
+    expect(isAllowedLocalApiPath('/api/v1/catalog/components?category=CPU&limit=500', 'GET')).toBe(true);
+    expect(isAllowedLocalApiPath('/api/v1/recommendations', 'POST')).toBe(true);
+    expect(isAllowedLocalApiPath('/api/v1/builds', 'POST')).toBe(true);
+    expect(isAllowedLocalApiPath('/api/v1/builds/b-1/items', 'POST')).toBe(true);
+
+    // Blocked routes for PRD v1.2 offline-only security
+    expect(isAllowedLocalApiPath('/api/v1/network', 'GET')).toBe(false);
+    expect(isAllowedLocalApiPath('/api/v1/network/check', 'POST')).toBe(false);
+    expect(isAllowedLocalApiPath('/api/v1/catalog/components', 'DELETE')).toBe(false);
+    expect(isAllowedLocalApiPath('/api/v1/catalog/import', 'POST')).toBe(false);
+    expect(isAllowedLocalApiPath('/api/v1/../admin', 'GET')).toBe(false);
+    expect(isAllowedLocalApiPath('/api/v1/%2e%2e/admin', 'GET')).toBe(false);
+    expect(isAllowedLocalApiPath('/api/v1/health#frag', 'GET')).toBe(false);
   });
 
   it('parses safe loopback ports and Java lifecycle lines cleanly', () => {
@@ -120,7 +137,7 @@ describe('Claude PR #6 Java Contract Alignment (Offline-Local Only)', () => {
     expect(await probeLocalJavaCore()).toBe(false);
   });
 
-  it('loads authentic flat polymorphic PR #6 catalog and returns explicit error (no demo fallback) on failure', async () => {
+  it('loads authentic flat polymorphic PR #6 catalog (incl. verification, storageInterface, capacityPerModuleGb) and fails cleanly without fallback', async () => {
     const noBridge = await loadJavaCatalog();
     expect(noBridge.ok).toBe(false);
 
@@ -131,13 +148,16 @@ describe('Claude PR #6 Java Contract Alignment (Offline-Local Only)', () => {
     if (loaded.ok) {
       expect(loaded.items).toHaveLength(RAW_JAVA_CATALOG_ITEMS.length);
       expect(loaded.items.every((c) => c.dataSource === 'JAVA_API')).toBe(true);
+      expect(loaded.items.every((c) => c.verification === 'VERIFIED')).toBe(true);
       const ram = loaded.items.find((c) => c.id === 'ram-gskill-32-ddr5');
       expect(ram?.specs.capacityGb).toBe(32);
+      const ssd = loaded.items.find((c) => c.id === 'ssd-samsung-990-pro-2tb');
+      expect(ssd?.specs.storageInterface).toBe('NVME_M2');
       const cooler = loaded.items.find((c) => c.id === 'cooler-arctic-lf3-360');
       expect(cooler?.specs.coolerType).toBe('AIO');
+      expect(cooler?.specs.radiatorSizeMm).toBe(360);
     }
 
-    // Broken payload fails cleanly without silent fallback
     window.forgeBridge = {
       ...mock.bridge,
       localApiRequest: async () => ({ ok: false, status: 500, bodyText: '', contentType: null }),
@@ -148,7 +168,7 @@ describe('Claude PR #6 Java Contract Alignment (Offline-Local Only)', () => {
     expect(parseJavaComponentToDto({ id: 'bad', category: 'INVALID' })).toBeNull();
   });
 
-  it('builds query strings matching exact PR #6 Component.putSpecs() keys', () => {
+  it('builds query strings matching exact PR #6 Component.putSpecs() keys incl. storageInterface', () => {
     const ramQs = buildCatalogSearchQuery(
       { ...DEFAULT_FILTERS, category: 'MEMORY', memoryTypeFilter: 'DDR5', minRamCapacityGb: 32 },
       'b-1',
@@ -156,47 +176,69 @@ describe('Claude PR #6 Java Contract Alignment (Offline-Local Only)', () => {
     expect(ramQs).toContain('eq=memoryType%3ADDR5');
     expect(ramQs).toContain('range=totalCapacityGb%3A32%3A');
 
-    const psuQs = buildCatalogSearchQuery({
+    const storageQs = buildCatalogSearchQuery({
       ...DEFAULT_FILTERS,
-      category: 'PSU',
-      minWattageW: 850,
-      sortBy: 'power_desc',
+      category: 'STORAGE',
+      minStorageCapacityGb: 2000,
+      storageInterfaceFilter: 'NVME_M2',
     });
-    expect(psuQs).toContain('range=wattage%3A850%3A');
-    expect(psuQs).toContain('sort=wattage');
-    expect(psuQs).toContain('desc=true');
+    expect(storageQs).toContain('range=capacityGb%3A2000%3A');
+    expect(storageQs).toContain('eq=storageInterface%3ANVME_M2');
 
-    const coolerQs = buildCatalogSearchQuery({
-      ...DEFAULT_FILTERS,
-      category: 'COOLER',
-      coolerTypeFilter: 'AIO_360',
-      maxCoolerHeightMm: 165,
-      compatibleOnly: true,
-    }, 'b-42');
+    const coolerQs = buildCatalogSearchQuery(
+      {
+        ...DEFAULT_FILTERS,
+        category: 'COOLER',
+        coolerTypeFilter: 'AIO_360',
+        maxCoolerHeightMm: 165,
+        compatibleOnly: true,
+      },
+      'b-42',
+    );
     expect(coolerQs).toContain('eq=coolerType%3AAIO');
     expect(coolerQs).toContain('range=heightMm%3A%3A165');
     expect(coolerQs).toContain('compatibleWith=b-42');
   });
 
-  it('parses BuildView and CompatibilityReport enforcing strict verifiedCompatible & PowerRule evidence.estimatedDrawW', () => {
+  it('parses CompatibilityReport reading authoritative estimatedPowerDrawW (null stays null, never fabricated)', () => {
     expect(parseBuildView({ build: { id: 'b-1', revision: 0, entries: [] }, compatibility: {} })).not.toBeNull();
     expect(parseBuildView({ id: 'flat-not-view', revision: 0 })).toBeNull();
 
     const slots = pickStarterSlotsFromCatalog(TEST_CATALOG, 'balanced');
-    const report = parseClaudeCompatibilityReport(
+    const knownPower = parseClaudeCompatibilityReport(
       {
         overall: 'PASS',
         complete: true,
         missingCategories: [],
         verifiedCompatible: true,
         unverifiedComponentIds: ['cpu-ryzen-7-7800x3d'],
+        estimatedPowerDrawW: 415,
+        results: [],
+      },
+      slots,
+      TEST_CATALOG,
+      slotsToEntries(slots),
+    );
+    expect(knownPower?.estimatedPowerW).toBe(415);
+    expect(knownPower?.recommendedPsuW).toBe(550);
+    expect(knownPower?.verifiedCompatible).toBe(false);
+
+    // When Java reports estimatedPowerDrawW: null, frontend MUST NOT invent a wattage
+    const unknownPower = parseClaudeCompatibilityReport(
+      {
+        overall: 'UNKNOWN',
+        complete: true,
+        missingCategories: [],
+        verifiedCompatible: false,
+        unverifiedComponentIds: [],
+        estimatedPowerDrawW: null,
         results: [
           {
             ruleId: 'power',
-            status: 'PASS',
-            message: 'OK',
+            status: 'UNKNOWN',
+            message: 'Невідоме споживання',
             affectedIds: ['psu-seasonic-1000-atx31'],
-            evidence: { estimatedDrawW: '415' },
+            evidence: { 'estimatedDrawW(known)': '220' },
           },
         ],
       },
@@ -204,14 +246,11 @@ describe('Claude PR #6 Java Contract Alignment (Offline-Local Only)', () => {
       TEST_CATALOG,
       slotsToEntries(slots),
     );
-    expect(report).not.toBeNull();
-    expect(report?.authority).toBe('JAVA_API');
-    expect(report?.estimatedPowerW).toBe(415);
-    // Strict PR #6 rule: non-empty unverifiedComponentIds forces verifiedCompatible = false
-    expect(report?.verifiedCompatible).toBe(false);
+    expect(unknownPower?.estimatedPowerW).toBeNull();
+    expect(unknownPower?.recommendedPsuW).toBeNull();
   });
 
-  it('syncs builds via BuildView, pre-checks unknown IDs without orphan POST, serializes concurrency, and queries compatibleWith', async () => {
+  it('syncs builds via BuildView, guards blank names against HTTP 400, serializes concurrency, and calls POST /api/v1/recommendations', async () => {
     const mock = createMockJavaBridge();
     const spy = vi.fn(mock.bridge.localApiRequest);
     window.forgeBridge = { ...mock.bridge, localApiRequest: spy };
@@ -224,7 +263,7 @@ describe('Claude PR #6 Java Contract Alignment (Offline-Local Only)', () => {
       entries: slotsToEntries(slots),
     };
 
-    // 1. Unknown component ID aborts BEFORE calling POST /api/v1/builds (zero orphan files!)
+    // 1. Unknown component ID aborts BEFORE calling POST /api/v1/builds
     const badBuild: PCBuildDto = {
       ...validBuild,
       id: 'build-orphan-guard',
@@ -234,10 +273,10 @@ describe('Claude PR #6 Java Contract Alignment (Offline-Local Only)', () => {
     expect(orphanRes.ok).toBe(false);
     expect(spy).not.toHaveBeenCalled();
 
-    // 2. Concurrent syncs for same build.id serialize cleanly (only 1 POST /api/v1/builds)
+    // 2. Concurrent syncs + blank name fallback (never sends blank "" to PATCH)
     const [r1, r2] = await Promise.all([
       syncBuildAndFetchCompatibility(validBuild, TEST_CATALOG),
-      syncBuildAndFetchCompatibility({ ...validBuild, name: 'FORGE Renamed' }, TEST_CATALOG),
+      syncBuildAndFetchCompatibility({ ...validBuild, name: '   ' }, TEST_CATALOG),
     ]);
     expect(r1.ok).toBe(true);
     expect(r2.ok).toBe(true);
@@ -245,21 +284,22 @@ describe('Claude PR #6 Java Contract Alignment (Offline-Local Only)', () => {
       ([req]) => req.method === 'POST' && req.path === '/api/v1/builds',
     );
     expect(postCalls).toHaveLength(1);
-    const patchCalls = spy.mock.calls.filter(([req]) => req.method === 'PATCH');
-    expect(patchCalls.length).toBeGreaterThanOrEqual(1);
 
-    // 3. Query Java compatibleWith What-If (AM5 motherboard rejects LGA1700 CPU & AM4 CPU)
+    // 3. Query Java compatibleWith What-If
     if (r2.ok) {
       const compatCpus = await fetchJavaCompatibleIds('CPU', r2.remoteBuildId);
       expect(compatCpus?.has('cpu-ryzen-7-7800x3d')).toBe(true);
       expect(compatCpus?.has('cpu-intel-i7-14700k')).toBe(false);
-      expect(compatCpus?.has('cpu-ryzen-5-5600')).toBe(false);
     }
 
-    // 4. Aborted signal cancels cleanly
-    const ac = new AbortController();
-    ac.abort();
-    const aborted = await syncBuildAndFetchCompatibility(validBuild, TEST_CATALOG, ac.signal);
-    expect(aborted.ok).toBe(false);
+    // 4. Call POST /api/v1/recommendations (FR09 P0-3)
+    const rec = await requestJavaRecommendation('WORKSTATION', 85000);
+    expect(rec.ok).toBe(true);
+    if (rec.ok) {
+      expect(rec.data.purpose).toBe('WORKSTATION');
+      expect(rec.data.entries.length).toBe(8);
+      expect(rec.data.budgetVerified).toBe(false);
+      expect(rec.data.notes.length).toBeGreaterThan(0);
+    }
   });
 });

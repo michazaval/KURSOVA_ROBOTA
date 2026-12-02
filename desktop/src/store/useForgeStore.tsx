@@ -9,12 +9,16 @@ import React, {
 } from 'react';
 import type {
   BudgetEvaluationDto,
+  BuildEntryDto,
   BuildSlots,
   BuildValidationDto,
   ComponentCategory,
   ComponentDto,
   LocalPriceRecord,
+  ManualPriceEntry,
   PCBuildDto,
+  RecommendationPurpose,
+  RecommendationResultDto,
 } from '../types/domain';
 import type {
   CameraPreset,
@@ -26,6 +30,7 @@ import type {
 } from '../types/ui';
 import {
   createEmptyBuild,
+  entriesToSlots,
   parseBuildJson,
   pickStarterSlotsFromCatalog,
   serializeBuildJson,
@@ -37,14 +42,30 @@ import {
   fetchJavaCompatibleIds,
   loadJavaCatalog,
   probeLocalJavaCore,
+  requestJavaRecommendation,
   syncBuildAndFetchCompatibility,
 } from '../data/apiClient';
 
 const STORAGE_KEY_BUILD = 'forge.build.v1';
+const STORAGE_KEY_BUDGET = 'forge.budget.v1';
 const STORAGE_KEY_LOCAL_PRICES = 'forge.localPrices.v1';
 const STORAGE_KEY_REDUCED_MOTION = 'forge.reducedMotion.v1';
 
 export type JavaApiState = 'connecting' | 'ready' | 'unavailable';
+
+function pruneManualPrices(
+  manualPrices: Record<string, ManualPriceEntry>,
+  entries: BuildEntryDto[],
+): Record<string, ManualPriceEntry> {
+  const activeIds = new Set(entries.map((e) => e.componentId));
+  const next: Record<string, ManualPriceEntry> = {};
+  for (const [id, entry] of Object.entries(manualPrices)) {
+    if (activeIds.has(id)) {
+      next[id] = entry;
+    }
+  }
+  return next;
+}
 
 export interface ForgeStateContextValue {
   layout: LayoutMode;
@@ -72,6 +93,11 @@ export interface ForgeStateContextValue {
   setSelectedSlot: (slot: ComponentCategory) => void;
   selectComponent: (category: ComponentCategory, componentId: string | null) => void;
   applyPresetSlots: (name: string, slots: BuildSlots) => void;
+  applyRecommendedEntries: (name: string, entries: BuildEntryDto[]) => void;
+  requestRecommendation: (
+    purpose: RecommendationPurpose,
+    budgetUah?: number | null,
+  ) => Promise<{ ok: true; data: RecommendationResultDto } | { ok: false; errorUk: string }>;
   renameBuild: (name: string) => void;
   commitBuildName: () => void;
   setBudgetUah: (budgetUah: number | null) => void;
@@ -119,7 +145,7 @@ export const DEFAULT_FILTERS: CatalogFilters = {
   memoryTypeFilter: 'ALL',
   minRamCapacityGb: null,
   minStorageCapacityGb: null,
-  minReadSpeedMb: null,
+  storageInterfaceFilter: 'ALL',
   minWattageW: null,
   atx31Only: false,
   minGpuClearanceMm: null,
@@ -140,16 +166,36 @@ const DEFAULT_SCENE_CONTROLS: SceneControlsState = {
 
 const ForgeContext = createContext<ForgeStateContextValue | null>(null);
 
+function loadInitialBudget(): number | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = window.localStorage.getItem(STORAGE_KEY_BUDGET);
+    if (!raw) return null;
+    const n = Number(raw);
+    return Number.isFinite(n) && n > 0 ? Math.round(n * 100) / 100 : null;
+  } catch {
+    return null;
+  }
+}
+
 function loadInitialBuild(): PCBuildDto {
+  const savedBudget = loadInitialBudget();
   if (typeof window === 'undefined') return createEmptyBuild();
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY_BUILD);
-    if (!raw) return createEmptyBuild();
-    // Allow catalog IDs before async Java catalog loads so persisted user builds are never wiped (FR04/FR12a)
+    if (!raw) {
+      return { ...createEmptyBuild(), budgetUah: savedBudget };
+    }
     const parsed = parseBuildJson(raw, [], { allowUnknownCatalogIds: true });
-    return parsed.ok ? parsed.build : createEmptyBuild();
+    if (parsed.ok) {
+      return {
+        ...parsed.build,
+        budgetUah: parsed.build.budgetUah ?? savedBudget,
+      };
+    }
+    return { ...createEmptyBuild(), budgetUah: savedBudget };
   } catch {
-    return createEmptyBuild();
+    return { ...createEmptyBuild(), budgetUah: savedBudget };
   }
 }
 
@@ -286,9 +332,9 @@ export function filterAndSortCatalog(
       return false;
     }
     if (
-      filters.minReadSpeedMb !== null &&
+      filters.storageInterfaceFilter !== 'ALL' &&
       item.category === 'STORAGE' &&
-      (item.specs.readSpeedMb ?? 0) < filters.minReadSpeedMb
+      item.specs.storageInterface !== filters.storageInterfaceFilter
     ) {
       return false;
     }
@@ -367,6 +413,11 @@ export const ForgeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   const [catalog, setCatalog] = useState<ComponentDto[]>([]);
   const [build, setBuild] = useState<PCBuildDto>(loadInitialBuild);
+  // Committed non-blank name prevents live-keystroke HTTP 400 rename churn (P0-2)
+  const [committedBuildName, setCommittedBuildName] = useState<string>(() => {
+    const init = loadInitialBuild().name.trim().slice(0, 120);
+    return init.length > 0 ? init : 'Нова збірка FORGE';
+  });
   const [localPrices, setLocalPrices] = useState<LocalPriceRecord[]>(loadInitialLocalPrices);
   const [selectedSlot, setSelectedSlotState] = useState<ComponentCategory>('GPU');
   const [lastInstalledSlot, setLastInstalledSlot] = useState<{
@@ -423,6 +474,11 @@ export const ForgeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   useEffect(() => {
     try {
       window.localStorage.setItem(STORAGE_KEY_BUILD, serializeBuildJson(build));
+      if (build.budgetUah !== null) {
+        window.localStorage.setItem(STORAGE_KEY_BUDGET, String(build.budgetUah));
+      } else {
+        window.localStorage.removeItem(STORAGE_KEY_BUDGET);
+      }
     } catch {
       // Ignore storage quota errors
     }
@@ -436,7 +492,7 @@ export const ForgeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     }
   }, [localPrices]);
 
-  // 1. Connect to local Java desktop-api (offline-only, zero DEMO_FIXTURE fallback per PRD v1.2 / Issue #2)
+  // 1. Connect to local Java desktop-api (offline-only, zero demo fallback per PRD v1.2 / Issue #2)
   useEffect(() => {
     const controller = new AbortController();
     setJavaApiState('connecting');
@@ -474,25 +530,46 @@ export const ForgeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       setJavaApiState('ready');
       setJavaApiErrorUk(null);
 
-      // Populate initial starter build from real Java catalog ONLY when user has an unmodified empty build
+      // Populate initial starter build from Java POST /api/v1/recommendations (FR09) ONLY if unmodified empty
+      const recRes = await requestJavaRecommendation('BALANCED', null, controller.signal);
+      if (controller.signal.aborted) return;
+
       setBuild((prev) => {
         const isUnmodifiedEmpty = prev.revision === 0 && prev.entries.length === 0;
         if (!isUnmodifiedEmpty || items.length === 0) return prev;
-        const starterSlots = pickStarterSlotsFromCatalog(items, 'balanced');
+        const starterEntries =
+          recRes.ok && recRes.data.entries.length > 0
+            ? recRes.data.entries
+            : slotsToEntries(pickStarterSlotsFromCatalog(items, 'balanced'));
+        const starterSlots = entriesToSlots(starterEntries);
         const nowIso = new Date().toISOString();
+        const starterName = 'Стартова збірка FORGE';
+        setCommittedBuildName(starterName);
         return {
           ...prev,
           id: 'build-forge-starter-01',
-          name: 'FORGE Starter Build',
+          name: starterName,
           updatedAt: nowIso,
           slots: starterSlots,
-          entries: slotsToEntries(starterSlots),
+          entries: starterEntries,
+          manualPrices: pruneManualPrices(prev.manualPrices, starterEntries),
         };
       });
     })();
 
     return () => controller.abort();
   }, [connectionAttempt]);
+
+  // Memoize build sync payload so budgetUah, manualPrices, and draft name keystrokes NEVER trigger redundant HTTP syncs
+  const buildEntriesSignature = useMemo(() => JSON.stringify(build.entries), [build.entries]);
+  const syncBuildSnapshot = useMemo<PCBuildDto>(
+    () => ({
+      ...build,
+      name: committedBuildName,
+    }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [build.id, committedBuildName, buildEntriesSignature],
+  );
 
   // 2. Sync active build with local Java Core and receive authoritative CompatibilityReport
   useEffect(() => {
@@ -504,23 +581,25 @@ export const ForgeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       return;
     }
     const controller = new AbortController();
-    void syncBuildAndFetchCompatibility(build, catalog, controller.signal).then((res) => {
-      if (controller.signal.aborted) return;
-      if (res.ok) {
-        setValidation(res.validation);
-        setValidationErrorUk(null);
-        setRemoteSyncState((prev) => ({
-          remoteBuildId: res.remoteBuildId,
-          seq: (prev?.seq ?? 0) + 1,
-        }));
-      } else {
-        setValidation(null);
-        setValidationErrorUk(res.errorUk);
-        setRemoteSyncState(null);
-      }
-    });
+    void syncBuildAndFetchCompatibility(syncBuildSnapshot, catalog, controller.signal).then(
+      (res) => {
+        if (controller.signal.aborted) return;
+        if (res.ok) {
+          setValidation(res.validation);
+          setValidationErrorUk(null);
+          setRemoteSyncState((prev) => ({
+            remoteBuildId: res.remoteBuildId,
+            seq: (prev?.seq ?? 0) + 1,
+          }));
+        } else {
+          setValidation(null);
+          setValidationErrorUk(res.errorUk);
+          setRemoteSyncState(null);
+        }
+      },
+    );
     return () => controller.abort();
-  }, [build, catalog, javaApiState]);
+  }, [syncBuildSnapshot, catalog, javaApiState]);
 
   // 3. Query Java SearchService What-If (`compatibleWith=<remoteBuildId>`) for active category
   useEffect(() => {
@@ -584,7 +663,6 @@ export const ForgeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     (category: ComponentCategory, componentId: string | null) => {
       setBuild((prev) => {
         const nextSlots: BuildSlots = { ...prev.slots, [category]: componentId };
-        // Update entries incrementally while preserving quantity>1 and ensuring componentId uniqueness (FR04)
         const existingIdx = prev.entries.findIndex((e) => e.category === category);
         const nextEntries = [...prev.entries];
         if (componentId === null) {
@@ -612,6 +690,8 @@ export const ForgeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           updatedAt: new Date().toISOString(),
           slots: nextSlots,
           entries: nextEntries,
+          // Purge manualPrices for removed/replaced parts (Claude PCBuild.java contract P0-1)
+          manualPrices: pruneManualPrices(prev.manualPrices, nextEntries),
         };
       });
       setSelectedSlotState(category);
@@ -624,21 +704,49 @@ export const ForgeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   const applyPresetSlots = useCallback(
     (name: string, slots: BuildSlots) => {
-      setBuild((prev) => {
-        const nextSlots = { ...slots };
-        return {
-          ...prev,
-          name,
-          revision: prev.revision + 1,
-          updatedAt: new Date().toISOString(),
-          slots: nextSlots,
-          entries: slotsToEntries(nextSlots),
-        };
-      });
+      const cleanName = name.trim().slice(0, 120) || 'Нова збірка FORGE';
+      const nextEntries = slotsToEntries(slots);
+      setCommittedBuildName(cleanName);
+      setBuild((prev) => ({
+        ...prev,
+        name: cleanName,
+        revision: prev.revision + 1,
+        updatedAt: new Date().toISOString(),
+        slots: { ...slots },
+        entries: nextEntries,
+        manualPrices: pruneManualPrices(prev.manualPrices, nextEntries),
+      }));
       setLastInstalledSlot({ slot: 'GPU', timestamp: Date.now() });
-      showToast(`Застосовано збірку «${name}»`);
+      showToast(`Застосовано збірку «${cleanName}»`);
     },
     [showToast],
+  );
+
+  const applyRecommendedEntries = useCallback(
+    (name: string, entries: BuildEntryDto[]) => {
+      const cleanName = name.trim().slice(0, 120) || 'Рекомендована збірка FORGE';
+      const nextSlots = entriesToSlots(entries);
+      setCommittedBuildName(cleanName);
+      setBuild((prev) => ({
+        ...prev,
+        name: cleanName,
+        revision: prev.revision + 1,
+        updatedAt: new Date().toISOString(),
+        slots: nextSlots,
+        entries: [...entries],
+        manualPrices: pruneManualPrices(prev.manualPrices, entries),
+      }));
+      setLastInstalledSlot({ slot: 'GPU', timestamp: Date.now() });
+      showToast(`Застосовано рекомендацію «${cleanName}»`);
+    },
+    [showToast],
+  );
+
+  const requestRecommendation = useCallback(
+    async (purpose: RecommendationPurpose, budgetUah?: number | null) => {
+      return requestJavaRecommendation(purpose, budgetUah);
+    },
+    [],
   );
 
   const renameBuild = useCallback((name: string) => {
@@ -653,6 +761,7 @@ export const ForgeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     setBuild((prev) => {
       const trimmed = prev.name.trim().slice(0, 120);
       const nextName = trimmed.length > 0 ? trimmed : 'Нова збірка FORGE';
+      setCommittedBuildName(nextName);
       if (nextName === prev.name) return prev;
       return {
         ...prev,
@@ -666,31 +775,31 @@ export const ForgeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const setBudgetUah = useCallback((budgetUah: number | null) => {
     const clean =
       budgetUah !== null && Number.isFinite(budgetUah) && budgetUah > 0
-        ? Math.round(budgetUah)
+        ? Math.round(budgetUah * 100) / 100
         : null;
     setBuild((prev) => ({
       ...prev,
       budgetUah: clean,
-      revision: prev.revision + 1,
       updatedAt: new Date().toISOString(),
     }));
   }, []);
 
   const setManualPrice = useCallback((componentId: string, priceUah: number | null) => {
     setBuild((prev) => {
+      const inBuild = prev.entries.some((e) => e.componentId === componentId);
       const nextManual = { ...prev.manualPrices };
-      if (priceUah === null || !Number.isFinite(priceUah) || priceUah <= 0) {
+      if (!inBuild || priceUah === null || !Number.isFinite(priceUah) || priceUah <= 0) {
         delete nextManual[componentId];
       } else {
+        // Preserve up to 2 kopiyka decimal places (Claude Money.java & CONTRACT.md)
         nextManual[componentId] = {
-          priceUah: Math.round(priceUah),
+          priceUah: Math.round(priceUah * 100) / 100,
           enteredAt: new Date().toISOString(),
         };
       }
       return {
         ...prev,
         manualPrices: nextManual,
-        revision: prev.revision + 1,
         updatedAt: new Date().toISOString(),
       };
     });
@@ -801,7 +910,11 @@ export const ForgeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       if (!result.ok) {
         return result;
       }
-      setBuild(result.build);
+      setCommittedBuildName(result.build.name);
+      setBuild((prev) => ({
+        ...result.build,
+        budgetUah: result.build.budgetUah ?? prev.budgetUah,
+      }));
       showToast(`Збірку «${result.build.name}» імпортовано`);
       return { ok: true };
     },
@@ -833,6 +946,8 @@ export const ForgeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       setSelectedSlot,
       selectComponent,
       applyPresetSlots,
+      applyRecommendedEntries,
+      requestRecommendation,
       renameBuild,
       commitBuildName,
       setBudgetUah,
@@ -884,6 +999,8 @@ export const ForgeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       setSelectedSlot,
       selectComponent,
       applyPresetSlots,
+      applyRecommendedEntries,
+      requestRecommendation,
       renameBuild,
       commitBuildName,
       setBudgetUah,

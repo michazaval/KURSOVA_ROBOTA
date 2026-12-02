@@ -1,4 +1,5 @@
 import type {
+  BuildEntryDto,
   BuildSlots,
   BuildValidationDto,
   ComponentCategory,
@@ -7,9 +8,12 @@ import type {
   DiagnosticIssueDto,
   ModelArchetype3D,
   PCBuildDto,
+  RecommendationPurpose,
+  RecommendationResultDto,
   RuleSeverity,
+  StorageInterface,
 } from '../types/domain';
-import { CATEGORY_ORDER } from '../types/domain';
+import { CATEGORY_META, CATEGORY_ORDER } from '../types/domain';
 import type { CatalogFilters } from '../types/ui';
 
 /**
@@ -75,6 +79,9 @@ export function buildCatalogSearchQuery(filters: CatalogFilters, buildId?: strin
   if (filters.category === 'STORAGE') {
     if (filters.minStorageCapacityGb !== null) {
       params.append('range', `capacityGb:${filters.minStorageCapacityGb}:`);
+    }
+    if (filters.storageInterfaceFilter !== 'ALL') {
+      params.append('eq', `storageInterface:${filters.storageInterfaceFilter}`);
     }
   }
   if (filters.category === 'PSU') {
@@ -246,6 +253,15 @@ export function parseJavaComponentToDto(raw: unknown): ComponentDto | null {
     }
     case 'STORAGE': {
       specs.capacityGb = asFiniteNumber(obj.capacityGb);
+      const iface = asNonEmptyString(obj.storageInterface);
+      if (
+        iface === 'NVME_M2' ||
+        iface === 'SATA_M2' ||
+        iface === 'SATA_25' ||
+        iface === 'SATA_35'
+      ) {
+        specs.storageInterface = iface as StorageInterface;
+      }
       break;
     }
     case 'PSU': {
@@ -284,6 +300,7 @@ export function parseJavaComponentToDto(raw: unknown): ComponentDto | null {
     }
   }
 
+  const verificationLabelUk = verification === 'VERIFIED' ? 'Перевірено' : 'Неперевірено';
   return {
     id,
     category: cat,
@@ -292,8 +309,8 @@ export function parseJavaComponentToDto(raw: unknown): ComponentDto | null {
     manufacturer,
     verification,
     sourceUrl: asNonEmptyString(obj.sourceUrl) ?? null,
-    tierUk: `${manufacturer} · ${verification}`,
-    summaryUk: `${manufacturer} (${cat})`,
+    tierUk: `${manufacturer} · ${verificationLabelUk}`,
+    summaryUk: `${manufacturer} · ${CATEGORY_META[cat].labelUk}`,
     model3d: deriveModel3D(cat, specs),
     specs,
     offer: {
@@ -308,27 +325,15 @@ export function parseJavaComponentToDto(raw: unknown): ComponentDto | null {
   };
 }
 
-function estimateFallbackPowerW(entries: PCBuildDto['entries'], catalog: ComponentDto[]): number {
-  const byId = new Map(catalog.map((c) => [c.id, c]));
-  let total = 0;
-  for (const e of entries) {
-    const c = byId.get(e.componentId);
-    if (!c) continue;
-    const draw = c.specs.maxPowerW ?? c.specs.tdpW ?? (c.category === 'MOTHERBOARD' ? 50 : c.category === 'STORAGE' ? 10 : c.category === 'MEMORY' ? 10 : c.category === 'COOLER' ? 10 : 0);
-    total += draw * e.quantity;
-  }
-  return total;
-}
-
 /**
  * Validates Claude PR #6 `CompatibilityReport`:
  * Strictly enforces `verifiedCompatible === (overall === 'PASS' && complete && unverifiedComponentIds.length === 0)`
- * and reads authoritative Java `PowerRule` `evidence.estimatedDrawW`.
+ * and reads authoritative Java `estimatedPowerDrawW` (`null` when any part's draw is unknown — NEVER fabricated).
  */
 export function parseClaudeCompatibilityReport(
   payload: unknown,
   slots: BuildSlots,
-  catalog: ComponentDto[],
+  _catalog: ComponentDto[],
   entries: PCBuildDto['entries'] = [],
 ): BuildValidationDto | null {
   if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return null;
@@ -366,7 +371,15 @@ export function parseClaudeCompatibilityReport(
     if (id) idToSlot.set(id, cat);
   }
 
-  let javaPowerDrawW: number | null = null;
+  // Authoritative top-level `estimatedPowerDrawW` from Java PR #6 CompatibilityReport (`null` = unknown)
+  const hasTopLevelPower = 'estimatedPowerDrawW' in obj;
+  let javaPowerDrawW: number | null =
+    typeof obj.estimatedPowerDrawW === 'number' &&
+    Number.isFinite(obj.estimatedPowerDrawW) &&
+    obj.estimatedPowerDrawW >= 0
+      ? Math.round(obj.estimatedPowerDrawW)
+      : null;
+
   const issues: DiagnosticIssueDto[] = [];
   for (const rawRule of obj.results) {
     if (!rawRule || typeof rawRule !== 'object' || Array.isArray(rawRule)) return null;
@@ -381,16 +394,21 @@ export function parseClaudeCompatibilityReport(
       return null;
     }
     if (
+      !hasTopLevelPower &&
+      javaPowerDrawW === null &&
       r.ruleId === 'power' &&
       r.evidence &&
       typeof r.evidence === 'object' &&
       !Array.isArray(r.evidence)
     ) {
       const ev = r.evidence as Record<string, unknown>;
-      const rawDraw = ev.estimatedDrawW ?? ev['estimatedDrawW(known)'];
-      const parsedDraw = typeof rawDraw === 'number' ? rawDraw : Number(rawDraw);
-      if (Number.isFinite(parsedDraw) && parsedDraw > 0) {
-        javaPowerDrawW = Math.round(parsedDraw);
+      // Only accept complete `estimatedDrawW` (NEVER partial `estimatedDrawW(known)`)
+      if (ev.estimatedDrawW !== undefined) {
+        const parsedDraw =
+          typeof ev.estimatedDrawW === 'number' ? ev.estimatedDrawW : Number(ev.estimatedDrawW);
+        if (Number.isFinite(parsedDraw) && parsedDraw > 0) {
+          javaPowerDrawW = Math.round(parsedDraw);
+        }
       }
     }
     const affectedIds = r.affectedIds.filter((x): x is string => typeof x === 'string');
@@ -415,9 +433,11 @@ export function parseClaudeCompatibilityReport(
   const overallStatus = obj.overall as RuleSeverity;
   const strictlyVerifiedCompatible =
     overallStatus === 'PASS' && obj.complete && unverifiedComponentIds.length === 0;
-  const estimatedPowerW = javaPowerDrawW ?? estimateFallbackPowerW(entries, catalog);
+  const estimatedPowerW = javaPowerDrawW;
   const recommendedPsuW =
-    estimatedPowerW > 0 ? Math.ceil((estimatedPowerW * 1.25) / 50) * 50 : 0;
+    estimatedPowerW !== null && estimatedPowerW > 0
+      ? Math.ceil((estimatedPowerW * 1.25) / 50) * 50
+      : null;
 
   return {
     overallStatus,
@@ -585,7 +605,8 @@ export type SyncCompatibilityResult =
   | { ok: false; errorUk: string };
 
 function shouldClearRemoteMapping(status: number): boolean {
-  return status === 400 || status === 404 || status === 409;
+  // Never clear mapping on HTTP 400 (validation error) to prevent orphan POST /api/v1/builds
+  return status === 404 || status === 409;
 }
 
 async function runSerializedBuildSync(
@@ -620,12 +641,14 @@ async function runSerializedBuildSync(
     let serverEntries: Array<{ componentId: string; quantity: number }> = [];
     let latestCompatibility: unknown = null;
 
+    const safeBuildName = build.name.trim().slice(0, 120) || 'Нова збірка FORGE';
+
     if (existingRes.status === 404) {
       javaSyncedBuildMap.delete(build.id);
       const created = await proxy({
         method: 'POST',
         path: '/api/v1/builds',
-        body: { name: build.name },
+        body: { name: safeBuildName },
       });
       if (!created.ok) {
         return { ok: false, errorUk: `Не вдалося створити збірку в Java API (HTTP ${created.status}).` };
@@ -660,12 +683,12 @@ async function runSerializedBuildSync(
     const serverMap = new Map(serverEntries.map((e) => [e.componentId, e.quantity]));
     let mutated = false;
 
-    if (serverName !== undefined && serverName !== build.name) {
+    if (serverName !== undefined && serverName !== safeBuildName) {
       if (externalSignal?.aborted) return { ok: false, errorUk: 'Синхронізацію скасовано.' };
       const patch = await proxy({
         method: 'PATCH',
         path: `/api/v1/builds/${encodeURIComponent(remoteId)}`,
-        body: { name: build.name, expectedRevision: serverRevision },
+        body: { name: safeBuildName, expectedRevision: serverRevision },
       });
       if (!patch.ok) {
         if (shouldClearRemoteMapping(patch.status)) javaSyncedBuildMap.delete(build.id);
@@ -830,7 +853,7 @@ export async function fetchJavaCompatibleIds(
       memoryTypeFilter: 'ALL',
       minRamCapacityGb: null,
       minStorageCapacityGb: null,
-      minReadSpeedMb: null,
+      storageInterfaceFilter: 'ALL',
       minWattageW: null,
       atx31Only: false,
       minGpuClearanceMm: null,
@@ -861,5 +884,102 @@ export async function fetchJavaCompatibleIds(
     return ids;
   } catch {
     return null;
+  }
+}
+
+/**
+ * Calls Claude PR #6 `POST /api/v1/recommendations` (FR08/FR09):
+ * `{ purpose: GAMING | WORKSTATION | BALANCED, budgetUah? }` → `{ recommendation, savedBuildId }`.
+ */
+export async function requestJavaRecommendation(
+  purpose: RecommendationPurpose,
+  budgetUah?: number | null,
+  externalSignal?: AbortSignal,
+): Promise<{ ok: true; data: RecommendationResultDto } | { ok: false; errorUk: string }> {
+  const proxy = typeof window !== 'undefined' ? window.forgeBridge?.localApiRequest : undefined;
+  if (!proxy || externalSignal?.aborted) {
+    return { ok: false, errorUk: 'Локальний Java API недоступний для підбору рекомендації.' };
+  }
+  const body: Record<string, unknown> = { purpose };
+  if (typeof budgetUah === 'number' && Number.isFinite(budgetUah) && budgetUah > 0) {
+    body.budgetUah = Math.round(budgetUah * 100) / 100;
+  }
+  try {
+    const res = await proxy({
+      method: 'POST',
+      path: '/api/v1/recommendations',
+      body,
+    });
+    if (!res.ok || externalSignal?.aborted) {
+      return {
+        ok: false,
+        errorUk: `Не вдалося отримати рекомендацію від Java API (HTTP ${res.status || 'network'}).`,
+      };
+    }
+    const raw: unknown = JSON.parse(res.bodyText);
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+      return { ok: false, errorUk: 'Некоректна відповідь від POST /api/v1/recommendations.' };
+    }
+    const root = raw as Record<string, unknown>;
+    const rec =
+      root.recommendation &&
+      typeof root.recommendation === 'object' &&
+      !Array.isArray(root.recommendation)
+        ? (root.recommendation as Record<string, unknown>)
+        : null;
+    if (!rec || !Array.isArray(rec.entries)) {
+      return { ok: false, errorUk: 'Відсутнє поле recommendation.entries у відповіді Java API.' };
+    }
+
+    const entries: BuildEntryDto[] = [];
+    for (const item of rec.entries) {
+      if (!item || typeof item !== 'object' || Array.isArray(item)) continue;
+      const e = item as Record<string, unknown>;
+      if (
+        typeof e.componentId === 'string' &&
+        typeof e.category === 'string' &&
+        VALID_CATEGORIES.has(e.category) &&
+        typeof e.quantity === 'number' &&
+        Number.isInteger(e.quantity) &&
+        e.quantity >= 1
+      ) {
+        entries.push({
+          componentId: e.componentId,
+          category: e.category as ComponentCategory,
+          quantity: e.quantity,
+        });
+      }
+    }
+
+    const candidates: Partial<Record<ComponentCategory, string[]>> = {};
+    if (rec.candidates && typeof rec.candidates === 'object' && !Array.isArray(rec.candidates)) {
+      for (const [k, v] of Object.entries(rec.candidates as Record<string, unknown>)) {
+        if (VALID_CATEGORIES.has(k) && Array.isArray(v)) {
+          candidates[k as ComponentCategory] = v.filter((x): x is string => typeof x === 'string');
+        }
+      }
+    }
+
+    const notes = Array.isArray(rec.notes)
+      ? rec.notes.filter((x): x is string => typeof x === 'string')
+      : [];
+    const unpricedCandidateIds = Array.isArray(rec.unpricedCandidateIds)
+      ? rec.unpricedCandidateIds.filter((x): x is string => typeof x === 'string')
+      : [];
+
+    return {
+      ok: true,
+      data: {
+        purpose,
+        entries,
+        candidates,
+        budgetVerified: rec.budgetVerified === true,
+        unpricedCandidateIds,
+        notes,
+        savedBuildId: typeof root.savedBuildId === 'string' ? root.savedBuildId : null,
+      },
+    };
+  } catch {
+    return { ok: false, errorUk: 'Помилка розбору відповіді Java-рекомендацій.' };
   }
 }

@@ -125,6 +125,8 @@ export interface ManualPriceEntry {
   enteredAt: string;
 }
 
+export type StorageInterface = 'NVME_M2' | 'SATA_M2' | 'SATA_25' | 'SATA_35';
+
 export interface ComponentSpecs {
   socket?: string;
   memoryType?: 'DDR5' | 'DDR4' | 'DDR3';
@@ -149,7 +151,7 @@ export interface ComponentSpecs {
   atx31?: boolean;
   formFactor?: 'ATX' | 'MICRO_ATX' | 'MINI_ITX' | 'E_ATX';
   m2Slots?: number;
-  readSpeedMb?: number;
+  storageInterface?: StorageInterface;
   biosVerifiedFor?: string[];
   supportedCpuIds?: string[];
   cpuGeneration?: string;
@@ -195,8 +197,8 @@ export interface BuildValidationDto {
   missingCategories: ComponentCategory[];
   verifiedCompatible: boolean;
   unverifiedComponentIds: string[];
-  estimatedPowerW: number;
-  recommendedPsuW: number;
+  estimatedPowerW: number | null;
+  recommendedPsuW: number | null;
   issues: DiagnosticIssueDto[];
   authority: 'JAVA_API';
   evaluatedAt: string;
@@ -251,10 +253,23 @@ export interface BudgetEvaluationDto {
   fitStatus: BudgetFitStatus;
   weakestSource: EffectivePriceSource | null;
   oldestObservedAt: string | null;
-  latestManualEnteredAt: string | null;
+  earliestManualEnteredAt: string | null;
   hasAgedLocalPrices: boolean;
   qualifierUk: string;
   perComponent: Record<string, EffectiveComponentPrice>;
+}
+
+/** Mirrors Claude PR #6 `POST /api/v1/recommendations` (`Purpose` & `RecommendationResult`) */
+export type RecommendationPurpose = 'GAMING' | 'WORKSTATION' | 'BALANCED';
+
+export interface RecommendationResultDto {
+  purpose: RecommendationPurpose;
+  entries: BuildEntryDto[];
+  candidates: Partial<Record<ComponentCategory, string[]>>;
+  budgetVerified: boolean;
+  unpricedCandidateIds: string[];
+  notes: string[];
+  savedBuildId: string | null;
 }
 
 export interface GlossaryEntry {

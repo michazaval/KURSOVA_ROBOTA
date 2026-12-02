@@ -135,7 +135,7 @@ export function evaluateOfflineBudget(
   let unpricedLineCount = 0;
   let weakestSource: EffectivePriceSource | null = null;
   let oldestObservedAt: string | null = null;
-  let latestManualEnteredAt: string | null = null;
+  let earliestManualEnteredAt: string | null = null;
   let hasAgedLocalPrices = false;
 
   for (const entry of entries) {
@@ -164,11 +164,12 @@ export function evaluateOfflineBudget(
         }
       }
       if (eff.source === 'MANUAL' && eff.timestamp) {
+        // Matches Claude PR #6 BudgetEvaluator.java:49 (`isBefore`) & CONTRACT.md:80
         if (
-          !latestManualEnteredAt ||
-          Date.parse(eff.timestamp) > Date.parse(latestManualEnteredAt)
+          !earliestManualEnteredAt ||
+          Date.parse(eff.timestamp) < Date.parse(earliestManualEnteredAt)
         ) {
-          latestManualEnteredAt = eff.timestamp;
+          earliestManualEnteredAt = eff.timestamp;
         }
       }
     }
@@ -184,7 +185,7 @@ export function evaluateOfflineBudget(
       fitStatus: 'NO_BUDGET',
       weakestSource,
       oldestObservedAt,
-      latestManualEnteredAt,
+      earliestManualEnteredAt,
       hasAgedLocalPrices,
       qualifierUk:
         unpricedLineCount > 0
@@ -219,7 +220,7 @@ export function evaluateOfflineBudget(
   } else if (weakestSource === 'STALE') {
     qualifierUk = `${fitStatus} (застарілі дані, найстаріші: ${formatIsoDateShortUk(oldestObservedAt)})${agedSuffix}${unpricedSuffix}`;
   } else if (weakestSource === 'MANUAL') {
-    qualifierUk = `${fitStatus} (включає ручні ціни, внесено: ${formatIsoDateShortUk(latestManualEnteredAt)})${unpricedSuffix}`;
+    qualifierUk = `${fitStatus} (включає ручні ціни, внесено: ${formatIsoDateShortUk(earliestManualEnteredAt)})${unpricedSuffix}`;
   } else {
     qualifierUk = `${fitStatus}${unpricedSuffix}`;
   }
@@ -231,7 +232,7 @@ export function evaluateOfflineBudget(
     fitStatus,
     weakestSource,
     oldestObservedAt,
-    latestManualEnteredAt,
+    earliestManualEnteredAt,
     hasAgedLocalPrices,
     qualifierUk,
     perComponent,

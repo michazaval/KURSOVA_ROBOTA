@@ -20,8 +20,8 @@ import { TEST_CATALOG } from './testFixtures';
 
 const VALID_IDS = new Set(TEST_CATALOG.map((c) => c.id));
 
-describe('buildSchema & JSON Persistence (FR04 + Claude PR #6 schemaVersion: 1)', () => {
-  it('picks deterministic starter builds across balanced, creator, and flagship profiles', () => {
+describe('buildSchema & Strict PR #6 BuildDocument JSON Persistence (FR04 + P0-1)', () => {
+  it('picks deterministic starter builds across balanced and flagship profiles', () => {
     const balanced = pickStarterSlotsFromCatalog(TEST_CATALOG, 'balanced');
     const flagship = pickStarterSlotsFromCatalog(TEST_CATALOG, 'flagship');
 
@@ -36,7 +36,7 @@ describe('buildSchema & JSON Persistence (FR04 + Claude PR #6 schemaVersion: 1)'
     expect(flagship.COOLER).toBe('cooler-arctic-lf3-360');
   });
 
-  it('round-trips JSON with schemaVersion: 1, entries[], manualPrices, and budgetUah', () => {
+  it('exports strict PR #6 BuildDocument (NO budgetUah in doc.build, prunes orphan manualPrices, preserves 2 decimals)', () => {
     const slots = pickStarterSlotsFromCatalog(TEST_CATALOG, 'balanced');
     const build: PCBuildDto = {
       ...createEmptyBuild('FORGE Roundtrip'),
@@ -46,19 +46,54 @@ describe('buildSchema & JSON Persistence (FR04 + Claude PR #6 schemaVersion: 1)'
       entries: slotsToEntries(slots),
       budgetUah: 95000,
       manualPrices: {
-        'gpu-rtx-4070-super': { priceUah: 28500, enteredAt: '2026-12-01T10:00:00.000Z' },
+        'gpu-rtx-4070-super': { priceUah: 28500.75, enteredAt: '2026-12-01T10:00:00.000Z' },
+        // Orphan key not present in entries must be pruned on export (PCBuild.java contract)
+        'gpu-rtx-4090-strix': { priceUah: 99999.99, enteredAt: '2026-12-01T10:00:00.000Z' },
       },
     };
     const raw = serializeBuildJson(build);
+    const rawDoc = JSON.parse(raw) as { schemaVersion: number; build: Record<string, unknown> };
+
+    // Strict JsonCodec FAIL_ON_UNKNOWN_PROPERTIES compliance: exact PCBuild keys only!
+    expect(Object.keys(rawDoc.build).sort()).toEqual([
+      'createdAt',
+      'entries',
+      'id',
+      'manualPrices',
+      'name',
+      'revision',
+      'updatedAt',
+    ]);
+    expect('budgetUah' in rawDoc.build).toBe(false);
+    expect('gpu-rtx-4090-strix' in (rawDoc.build.manualPrices as Record<string, unknown>)).toBe(false);
+
     const parsed = parseBuildJson(raw, TEST_CATALOG);
     expect(parsed.ok).toBe(true);
     if (parsed.ok) {
       expect(parsed.build.schemaVersion).toBe(1);
       expect(parsed.build.id).toBe('build-forge-roundtrip-1');
-      expect(parsed.build.budgetUah).toBe(95000);
-      expect(parsed.build.manualPrices['gpu-rtx-4070-super']?.priceUah).toBe(28500);
+      expect(parsed.build.manualPrices['gpu-rtx-4070-super']?.priceUah).toBe(28500.75);
       expect(parsed.build.entries).toHaveLength(8);
     }
+  });
+
+  it('rejects imported JSON whose manualPrices key does not belong to entries (PCBuild.java contract)', () => {
+    const orphanManual = parseBuildJson(
+      JSON.stringify({
+        schemaVersion: 1,
+        build: {
+          id: 'build-orphan-manual',
+          name: 'Orphan Manual',
+          revision: 1,
+          entries: [{ componentId: 'cpu-ryzen-7-7800x3d', category: 'CPU', quantity: 1 }],
+          manualPrices: {
+            'gpu-rtx-4070-super': { priceUah: 28000, enteredAt: '2026-12-01T10:00:00Z' },
+          },
+        },
+      }),
+      TEST_CATALOG,
+    );
+    expect(orphanManual.ok).toBe(false);
   });
 
   it('preserves multi-unit quantities and multiple entries per multi-slot category', () => {
@@ -70,7 +105,7 @@ describe('buildSchema & JSON Persistence (FR04 + Claude PR #6 schemaVersion: 1)'
       entries: [
         { componentId: 'ram-gskill-32-ddr5', category: 'MEMORY', quantity: 2 },
         { componentId: 'ssd-samsung-990-pro-2tb', category: 'STORAGE', quantity: 2 },
-        { componentId: 'ssd-wd-sn850x-4tb', category: 'STORAGE', quantity: 1 },
+        { componentId: 'hdd-wd-blue-4tb', category: 'STORAGE', quantity: 1 },
       ],
     });
     const parsed = parseBuildJson(json, TEST_CATALOG);
@@ -128,7 +163,6 @@ describe('buildSchema & JSON Persistence (FR04 + Claude PR #6 schemaVersion: 1)'
     );
     expect(unknownComp.ok).toBe(false);
 
-    // allowUnknownCatalogIds preserves persisted builds before async Java catalog finishes loading
     const coldStart = parseBuildJson(
       JSON.stringify({
         schemaVersion: 1,
@@ -160,7 +194,6 @@ describe('FR10 Local Price CSV Parser, Merge Rules & 30-Day Age Flag', () => {
       expect(res.records[1].url).toBeNull();
     }
 
-    // Shipped price file requires URL
     const shippedStrict = parsePriceCsv(csv, VALID_IDS, { requireUrl: true });
     expect(shippedStrict.ok).toBe(false);
   });
@@ -212,7 +245,6 @@ describe('FR10 Local Price CSV Parser, Merge Rules & 30-Day Age Flag', () => {
       },
     ];
     const incoming: LocalPriceRecord[] = [
-      // Newer price for Rozetka replaces older cheaper 17000
       {
         componentId: 'cpu-ryzen-7-7800x3d',
         priceUah: 19500,
@@ -224,7 +256,6 @@ describe('FR10 Local Price CSV Parser, Merge Rules & 30-Day Age Flag', () => {
 
     const merged = mergeLocalPriceRecords(existing, incoming);
     expect(merged).toHaveLength(2);
-    // Across sellers, Telemart 18200 is now lower than Rozetka 19500
     const best = selectBestLocalPrice(merged, 'cpu-ryzen-7-7800x3d');
     expect(best?.seller).toBe('Telemart');
     expect(best?.priceUah).toBe(18200);
@@ -266,7 +297,7 @@ describe('FR09 Offline Budget Flow (PRD v1.2 Acceptance Cases a–g)', () => {
         priceUah: 28000,
         seller: 'Telemart',
         url: null,
-        observedAt: '2026-10-15', // >30 days old!
+        observedAt: '2026-10-15',
       },
     ];
     const effCpu = resolveEffectiveComponentPrice(TEST_CATALOG[0], {}, localPrices, nowMs);
@@ -299,7 +330,7 @@ describe('FR09 Offline Budget Flow (PRD v1.2 Acceptance Cases a–g)', () => {
     expect(over.fitStatus).toBe('OVER');
   });
 
-  it('case (d/e/f): MANUAL beats LOCAL, quantity multiplies total, weakest source propagates', () => {
+  it('case (d/e/f): MANUAL beats LOCAL, tracks earliestManualEnteredAt (BudgetEvaluator.java), quantity multiplies total', () => {
     const localPrices: LocalPriceRecord[] = [
       {
         componentId: 'cpu-ryzen-7-7800x3d',
@@ -321,16 +352,16 @@ describe('FR09 Offline Budget Flow (PRD v1.2 Acceptance Cases a–g)', () => {
       { componentId: 'ram-gskill-32-ddr5', category: 'MEMORY' as const, quantity: 2 },
     ];
     const manualPrices = {
-      'cpu-ryzen-7-7800x3d': { priceUah: 16500, enteredAt: '2026-12-02T10:00:00Z' },
-      'ram-gskill-32-ddr5': { priceUah: 5200, enteredAt: '2026-12-02T10:00:00Z' },
+      'cpu-ryzen-7-7800x3d': { priceUah: 16500.5, enteredAt: '2026-11-20T10:00:00Z' },
+      'ram-gskill-32-ddr5': { priceUah: 5200.25, enteredAt: '2026-12-02T10:00:00Z' },
     };
     const allManual = evaluateOfflineBudget(multiEntries, TEST_CATALOG, manualPrices, 30000, localPrices, nowMs);
-    expect(allManual.knownTotalUah).toBe(16500 + 5200 * 2);
+    expect(allManual.knownTotalUah).toBe(16500.5 + 5200.25 * 2);
     expect(allManual.weakestSource).toBe('MANUAL');
+    expect(allManual.earliestManualEnteredAt).toBe('2026-11-20T10:00:00Z');
     expect(allManual.fitStatus).toBe('FITS');
-    expect(allManual.qualifierUk).toContain('ручні ціни');
+    expect(allManual.qualifierUk).toContain('20.11.2026');
 
-    // Mixed MANUAL (CPU) + LOCAL (GPU) -> weakestSource = LOCAL
     const mixed = evaluateOfflineBudget(
       entries,
       TEST_CATALOG,
@@ -344,14 +375,28 @@ describe('FR09 Offline Budget Flow (PRD v1.2 Acceptance Cases a–g)', () => {
   });
 });
 
-describe('Workspace Filtering & Sorting (FR03 + Java compatibleWith)', () => {
-  it('filters AM4 CPUs, ATX 3.1 PSUs, AIO coolers, and compatibleOnly via javaCompatibleIds', () => {
+describe('Workspace Filtering & Sorting (FR03 incl. STORAGE storageInterface + Java compatibleWith)', () => {
+  it('filters AM4 CPUs, STORAGE storageInterface, ATX 3.1 PSUs, AIO coolers, and compatibleOnly via javaCompatibleIds', () => {
     const am4Cpus = filterAndSortCatalog(TEST_CATALOG, {
       ...DEFAULT_FILTERS,
       category: 'CPU',
       socketFilter: 'AM4',
     });
     expect(am4Cpus.map((c) => c.id)).toEqual(['cpu-ryzen-5-5600']);
+
+    const nvmeStorage = filterAndSortCatalog(TEST_CATALOG, {
+      ...DEFAULT_FILTERS,
+      category: 'STORAGE',
+      storageInterfaceFilter: 'NVME_M2',
+    });
+    expect(nvmeStorage.map((c) => c.id)).toEqual(['ssd-samsung-990-pro-2tb']);
+
+    const sataStorage = filterAndSortCatalog(TEST_CATALOG, {
+      ...DEFAULT_FILTERS,
+      category: 'STORAGE',
+      storageInterfaceFilter: 'SATA_35',
+    });
+    expect(sataStorage.map((c) => c.id)).toEqual(['hdd-wd-blue-4tb']);
 
     const atx31Psus = filterAndSortCatalog(TEST_CATALOG, {
       ...DEFAULT_FILTERS,

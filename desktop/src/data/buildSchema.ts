@@ -8,6 +8,7 @@ import type {
   PCBuildDto,
 } from '../types/domain';
 import { CATEGORY_ORDER } from '../types/domain';
+import { formatIsoDateShortUk } from './localPrices';
 
 /**
  * Pure production schema, JSON persistence (FR04 + Claude PR #6 schemaVersion: 1),
@@ -162,21 +163,32 @@ export function pickStarterSlotsFromCatalog(
 }
 
 /**
- * Serializes build to Claude PR #6 compatible JSON document (`schemaVersion: 1`, `build.entries[]`, `revision`)
- * preserving PRD v1.2 FR09 `budgetUah` and `manualPrices`.
+ * Serializes build to strict Claude PR #6 `BuildDocument` (`schemaVersion: 1`, `build: PCBuild`).
+ * Per `JsonCodec.java` (`FAIL_ON_UNKNOWN_PROPERTIES`) and `PCBuild.java`, emits ONLY
+ * `id, name, revision, createdAt, updatedAt, entries, manualPrices` (pruning any manualPrices keys
+ * not present in `entries`; `budgetUah` is stored separately in local UI preferences, NEVER in `PCBuild`).
  */
 export function serializeBuildJson(build: PCBuildDto): string {
+  const entryIds = new Set(build.entries.map((e) => e.componentId));
+  const cleanManualPrices: Record<string, ManualPriceEntry> = {};
+  for (const [compId, entry] of Object.entries(build.manualPrices)) {
+    if (entryIds.has(compId) && Number.isFinite(entry.priceUah) && entry.priceUah > 0) {
+      cleanManualPrices[compId] = {
+        priceUah: Math.round(entry.priceUah * 100) / 100,
+        enteredAt: entry.enteredAt,
+      };
+    }
+  }
   const doc = {
     schemaVersion: 1,
     build: {
       id: build.id,
-      name: build.name,
+      name: build.name.trim().slice(0, 120) || 'Нова збірка FORGE',
       revision: build.revision,
       createdAt: build.createdAt,
       updatedAt: build.updatedAt,
       entries: build.entries,
-      budgetUah: build.budgetUah,
-      manualPrices: build.manualPrices,
+      manualPrices: cleanManualPrices,
     },
   };
   return JSON.stringify(doc, null, 2);
@@ -192,6 +204,7 @@ function normalizeCategory(raw: unknown): ComponentCategory | null {
 
 function parseManualPrices(
   raw: unknown,
+  entryIds: Set<string>,
   validIds: Set<string>,
   allowUnknownCatalogIds: boolean,
 ): { ok: true; manualPrices: Record<string, ManualPriceEntry> } | { ok: false; errorUk: string } {
@@ -203,6 +216,12 @@ function parseManualPrices(
   for (const [compId, val] of Object.entries(raw as Record<string, unknown>)) {
     if (!VALID_BUILD_ID_RE.test(compId)) {
       return { ok: false, errorUk: `Некоректний ID компонента "${compId}" у manualPrices.` };
+    }
+    if (!entryIds.has(compId)) {
+      return {
+        ok: false,
+        errorUk: `Ручна ціна для "${compId}" не відповідає жодному елементу збірки (PCBuild contract).`,
+      };
     }
     if (!allowUnknownCatalogIds && !validIds.has(compId)) {
       return { ok: false, errorUk: `Невідомий компонент "${compId}" у manualPrices.` };
@@ -220,7 +239,11 @@ function parseManualPrices(
     ) {
       return { ok: false, errorUk: `Некоректна сума або дата ручної ціни для "${compId}".` };
     }
-    out[compId] = { priceUah: Math.round(entry.priceUah), enteredAt: entry.enteredAt };
+    // Preserve up to 2 kopiyka decimal places per Claude Money.java & CONTRACT.md
+    out[compId] = {
+      priceUah: Math.round(entry.priceUah * 100) / 100,
+      enteredAt: entry.enteredAt,
+    };
   }
   return { ok: true, manualPrices: out };
 }
@@ -312,7 +335,7 @@ export function parseBuildJson(
     return { ok: false, errorUk: 'У файлі відсутній масив "entries" із комплектуючими.' };
   }
 
-  const manualRes = parseManualPrices(b.manualPrices, validIds, allowUnknown);
+  const manualRes = parseManualPrices(b.manualPrices, seenIds, validIds, allowUnknown);
   if (!manualRes.ok) return manualRes;
 
   let budgetUah: number | null = null;
@@ -369,19 +392,7 @@ export function formatUah(amount: number | null): string {
 }
 
 export function formatObservedAt(iso: string | null): string {
-  if (!iso) return 'дата невідома';
-  const trimmed = iso.trim();
-  if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) {
-    const [y, m, d] = trimmed.split('-');
-    return `${d}.${m}.${y}`;
-  }
-  const date = new Date(trimmed);
-  if (Number.isNaN(date.getTime())) return 'дата невідома';
-  return new Intl.DateTimeFormat('uk-UA', {
-    day: '2-digit',
-    month: '2-digit',
-    year: 'numeric',
-  }).format(date);
+  return formatIsoDateShortUk(iso);
 }
 
 export const GLOSSARY_ENTRIES: GlossaryEntry[] = [

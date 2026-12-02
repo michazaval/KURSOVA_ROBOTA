@@ -179,7 +179,9 @@ export const StudioView: React.FC = () => {
                 <div className="mt-0.5 font-mono text-[9.5px] text-[var(--text-muted)]">
                   {budgetEvaluation.weakestSource === 'LOCAL'
                     ? `ціна станом на ${formatIsoDateShortUk(budgetEvaluation.oldestObservedAt)}`
-                    : (budgetEvaluation.weakestSource ?? 'UNKNOWN')}
+                    : budgetEvaluation.weakestSource === 'MANUAL'
+                      ? `ручні ціни від ${formatIsoDateShortUk(budgetEvaluation.earliestManualEnteredAt)}`
+                      : (budgetEvaluation.weakestSource ?? 'UNKNOWN')}
                   {budgetEvaluation.unpricedLineCount > 0
                     ? ` · +${budgetEvaluation.unpricedLineCount} без ціни`
                     : ''}
@@ -192,7 +194,9 @@ export const StudioView: React.FC = () => {
               )}
             </div>
             <span className="font-mono text-[10px] text-[var(--text-muted)]">
-              {validation ? `~${validation.estimatedPowerW} Вт` : '— Вт'}
+              {validation && validation.estimatedPowerW !== null
+                ? `~${validation.estimatedPowerW} Вт`
+                : '— Вт'}
             </span>
           </div>
 
@@ -217,6 +221,9 @@ export const StudioView: React.FC = () => {
           <div className="flex flex-col gap-1">
             {CATEGORY_ORDER.map((cat) => {
               const comp = getComponentById(catalog, build.slots[cat]);
+              const catQty = build.entries
+                .filter((e) => e.category === cat)
+                .reduce((sum, e) => sum + e.quantity, 0);
               const isSelected = selectedSlot === cat;
               const sev = slotSeverityMap.get(cat);
               const dotColor = !validation
@@ -258,6 +265,11 @@ export const StudioView: React.FC = () => {
                         <span className="text-[10px] font-medium tracking-[0.06em] uppercase text-[var(--text-muted)]">
                           {CATEGORY_META[cat].labelUk}
                         </span>
+                        {catQty > 1 && (
+                          <span className="rounded-[5px] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-1 font-mono text-[9px] text-[var(--accent)]">
+                            ×{catQty}
+                          </span>
+                        )}
                         {comp ? (
                           <span
                             className="h-1.5 w-1.5 shrink-0 rounded-full"
@@ -606,6 +618,17 @@ export const StudioView: React.FC = () => {
                           <span className="truncate text-[var(--text-muted)]">
                             {[
                               item.specs.socket,
+                              item.specs.storageInterface
+                                ? item.specs.storageInterface.replace('_', ' ')
+                                : null,
+                              item.specs.capacityGb && item.category === 'STORAGE'
+                                ? `${item.specs.capacityGb / 1000} ТБ`
+                                : null,
+                              item.specs.coolerType === 'AIO' || item.specs.coolerType === 'AIO_360'
+                                ? `AIO ${item.specs.radiatorSizeMm ? `${item.specs.radiatorSizeMm} мм` : ''}`.trim()
+                                : item.specs.coolerType === 'AIR'
+                                  ? `Повітря${item.specs.coolerHeightMm ? ` ${item.specs.coolerHeightMm} мм` : ''}`
+                                  : null,
                               item.specs.lengthMm ? `${item.specs.lengthMm} мм` : null,
                               item.specs.maxGpuLengthMm
                                 ? `GPU ≤${item.specs.maxGpuLengthMm} мм`

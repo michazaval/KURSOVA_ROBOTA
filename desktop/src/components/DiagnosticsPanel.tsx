@@ -101,7 +101,9 @@ export const DiagnosticsPanel: React.FC<{ compact?: boolean }> = ({ compact = fa
           </span>
         </div>
         <span className="font-mono text-[10px] text-[var(--text-muted)]">
-          {validation.estimatedPowerW} Вт · БЖ ≥{validation.recommendedPsuW} Вт
+          {validation.estimatedPowerW !== null && validation.recommendedPsuW !== null
+            ? `${validation.estimatedPowerW} Вт · БЖ ≥${validation.recommendedPsuW} Вт`
+            : 'Потужність: невідомо'}
         </span>
       </div>
 

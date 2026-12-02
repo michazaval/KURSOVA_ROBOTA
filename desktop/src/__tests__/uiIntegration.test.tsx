@@ -35,11 +35,9 @@ describe('FORGE Desktop UI Integration (PRD v1.2 Offline Release)', () => {
       expect(screen.getByText(/Локальний сервіс Java Core недоступний/i)).toBeTruthy();
     });
 
-    // Must never display demo components or fake prices
     expect(screen.queryByText(/RTX 4070/i)).toBeNull();
     expect(screen.queryByText(/DEMO_FIXTURE/i)).toBeNull();
 
-    // Bring Java Core online and click Retry
     mock.setAvailable(true);
     fireEvent.click(screen.getByRole('button', { name: /Повторити підключення/i }));
 
@@ -59,7 +57,6 @@ describe('FORGE Desktop UI Integration (PRD v1.2 Offline Release)', () => {
       expect(screen.getByTestId('mock-viewport-3d')).toBeTruthy();
     });
 
-    // Removed elements per Owner Directives & PRD v1.2 / Issue #2
     expect(screen.queryByLabelText(/Вибір візуальної концепції/i)).toBeNull();
     expect(screen.queryByText(/02 Titanium/i)).toBeNull();
     expect(screen.queryByText(/03 Kinetic/i)).toBeNull();
@@ -70,11 +67,10 @@ describe('FORGE Desktop UI Integration (PRD v1.2 Offline Release)', () => {
     expect(screen.queryByText(/^OFFLINE$/i)).toBeNull();
     expect(screen.queryByRole('button', { name: /потоки повітря/i })).toBeNull();
 
-    // Quiet FR07 approximate-geometry note inside inspector footer
     expect(screen.getByText(/3D-геометрія орієнтовна/i)).toBeTruthy();
   });
 
-  it('supports FR10 CSV price import, 30-day age warning, atomic bad CSV rejection, and FR09 manual override across Studio & Workspace', async () => {
+  it('wires FR09 Java POST /api/v1/recommendations inside BeginnerGuide and applies recommended build', async () => {
     const mock = createMockJavaBridge({ available: true });
     window.forgeBridge = mock.bridge;
 
@@ -84,15 +80,39 @@ describe('FORGE Desktop UI Integration (PRD v1.2 Offline Release)', () => {
       expect(screen.getByTestId('mock-viewport-3d')).toBeTruthy();
     });
 
-    // Switch to Workspace via Alt+2
+    fireEvent.click(screen.getByRole('button', { name: /Відкрити офлайн-гід та глосарій/i }));
+
+    await waitFor(() => {
+      expect(screen.getByText(/Робоча станція \/ 3D та Монтаж/i)).toBeTruthy();
+    });
+
+    const pickButtons = screen.getAllByRole('button', { name: /Підібрати в 3D/i });
+    fireEvent.click(pickButtons[1]); // WORKSTATION
+
+    await waitFor(() => {
+      expect(screen.getByText(/Звіт Java Recommendation \(WORKSTATION\)/i)).toBeTruthy();
+      expect(screen.getAllByText(/AMD Ryzen 9 7950X/i).length).toBeGreaterThan(0);
+    });
+  });
+
+  it('supports FR10 CSV price import, 30-day age warning, atomic bad CSV rejection, FR09 manual override, and non-PASS compatibleWith badge', async () => {
+    const mock = createMockJavaBridge({ available: true });
+    window.forgeBridge = mock.bridge;
+
+    render(<App />);
+
+    await waitFor(() => {
+      expect(screen.getByTestId('mock-viewport-3d')).toBeTruthy();
+    });
+
     fireEvent.keyDown(window, { key: '2', altKey: true });
 
     await waitFor(() => {
-      // Zero price records -> FR10/FR09 explicit zero-price state
       expect(screen.getByText(/бюджет не перевірено — немає цін/i)).toBeTruthy();
+      // compatibleWith badge must be labeled "Без CONFLICT" (never misleading green PASS)
+      expect(screen.getAllByText(/Без CONFLICT/i).length).toBeGreaterThan(0);
     });
 
-    // Import valid CSV with one fresh LOCAL price and one >30d LOCAL price
     const validCsv = [
       LOCAL_PRICE_HEADER,
       'gpu-rtx-4070-super;28000;Telemart;https://telemart.ua/gpu;2026-11-30',
@@ -106,14 +126,12 @@ describe('FORGE Desktop UI Integration (PRD v1.2 Offline Release)', () => {
 
     await waitFor(() => {
       expect(screen.getAllByText(/ціна станом на 30\.11\.2026/i).length).toBeGreaterThan(0);
-      // Aged CPU price triggers >30d warning
       expect(screen.getAllByText(/може бути неактуальною/i).length).toBeGreaterThan(0);
     });
 
-    // FR10: LOCAL prices NEVER display availability labels
     expect(screen.queryByText(/В наявності/i)).toBeNull();
 
-    // Case (g): Import malformed CSV -> rejected atomically, prior valid prices stay intact!
+    // Atomic bad CSV rejection preserves prior prices
     const badCsv = `${LOCAL_PRICE_HEADER}\nunknown-part;9999;BadShop;;2026-12-01`;
     const badFile = new File([badCsv], 'bad.csv', { type: 'text/csv' });
     Object.defineProperty(badFile, 'text', { value: async () => badCsv });
@@ -122,17 +140,14 @@ describe('FORGE Desktop UI Integration (PRD v1.2 Offline Release)', () => {
     await waitFor(() => {
       expect(screen.getByText(/невідомий componentId/i)).toBeTruthy();
     });
-    // Prior price still intact
     expect(screen.getAllByText(/ціна станом на 30\.11\.2026/i).length).toBeGreaterThan(0);
 
-    // Enter budget & manual price override for GPU, then verify shared state in Studio (Alt+1)
     fireEvent.change(screen.getByLabelText(/Бюджет/i), { target: { value: '40000' } });
     fireEvent.change(screen.getByLabelText(/Ручна ціна для Відеокарта/i), {
-      target: { value: '30000' },
+      target: { value: '30000.50' },
     });
 
     await waitFor(() => {
-      // 30000 manual GPU + 18000 local CPU = 48000 > 40000 -> OVER!
       expect(screen.getByText(/OVER/i)).toBeTruthy();
     });
 
@@ -142,7 +157,7 @@ describe('FORGE Desktop UI Integration (PRD v1.2 Offline Release)', () => {
     });
   });
 
-  it('filters AM4 CPUs in Workspace and allows clearing a dangling unknown slot ID', async () => {
+  it('provides >=2 STORAGE filters (capacity + storageInterface), AM4 filter, and clears dangling slot ID cleanly', async () => {
     window.localStorage.setItem(
       'forge.build.v1',
       JSON.stringify({
@@ -163,18 +178,25 @@ describe('FORGE Desktop UI Integration (PRD v1.2 Offline Release)', () => {
       expect(screen.getByText(/Незнайдений у каталозі компонент/i)).toBeTruthy();
     });
 
-    // Clear dangling GPU slot cleanly
     fireEvent.click(screen.getByRole('button', { name: /Очистити слот Відеокарта/i }));
 
     await waitFor(() => {
       expect(screen.getByText(/Слот «Відеокарта» порожній/i)).toBeTruthy();
     });
 
-    // Switch to Workspace -> CPU -> AM4 filter
     fireEvent.keyDown(window, { key: '2', altKey: true });
+
+    // STORAGE has 2 working filters against real Java schema (capacity + storageInterface)
+    fireEvent.click(screen.getByRole('button', { name: /Накопичувач/i }));
+    fireEvent.click(screen.getByRole('button', { name: /^SATA 3\.5"$/ }));
+    await waitFor(() => {
+      expect(screen.getByText(/WD Blue 4TB/i)).toBeTruthy();
+      expect(screen.queryByText(/Samsung 990 PRO/i)).toBeNull();
+    });
+
+    // CPU AM4 filter
     fireEvent.click(screen.getByRole('button', { name: /Процесор/i }));
     fireEvent.click(screen.getByRole('button', { name: /^AM4$/ }));
-
     await waitFor(() => {
       expect(screen.getByText(/AMD Ryzen 5 5600/i)).toBeTruthy();
       expect(screen.queryByText(/Intel Core i7-14700K/i)).toBeNull();

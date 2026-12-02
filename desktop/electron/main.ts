@@ -1,12 +1,16 @@
 import crypto from 'node:crypto';
+import fs from 'node:fs';
 import path from 'node:path';
+import { spawn, type ChildProcess } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { app, BrowserWindow, ipcMain, session, shell } from 'electron';
 import {
   createSecureWebPreferences,
   isAllowedLocalApiPath,
+  isAllowedLoopbackDevUrl,
   isAllowedNavigationUrl,
   isSafeExternalUrl,
+  parseJavaApiLifecycleLine,
   parseSafePort,
 } from './security.js';
 
@@ -17,9 +21,61 @@ const isSmokeTest = process.argv.includes('--forge-smoke-test');
 const envToken = process.env.FORGE_API_TOKEN?.trim();
 const localApiToken =
   envToken && envToken.length >= 32 ? envToken : crypto.randomBytes(24).toString('hex');
-const localApiPort = parseSafePort(process.env.FORGE_API_PORT, 18742);
+let localApiPort = parseSafePort(process.env.FORGE_API_PORT, 18742);
+let javaApiChild: ChildProcess | null = null;
+
 const ALLOWED_METHODS = new Set(['GET', 'POST', 'PUT', 'PATCH', 'DELETE']);
 const MAX_LOCAL_RESPONSE_BYTES = 16 * 1024 * 1024;
+
+function resolveBundledJavaApiJar(): string | null {
+  const envJar = process.env.FORGE_JAVA_API_JAR?.trim();
+  if (envJar && fs.existsSync(envJar)) return envJar;
+  if (app.isPackaged && typeof process.resourcesPath === 'string') {
+    const bundled = path.join(process.resourcesPath, 'forge-desktop-api.jar');
+    if (fs.existsSync(bundled)) return bundled;
+  }
+  return null;
+}
+
+function startBundledJavaApiIfPresent(): void {
+  if (isSmokeTest) return;
+  const jarPath = resolveBundledJavaApiJar();
+  if (!jarPath) return;
+
+  const javaBin = process.env.FORGE_JAVA_BIN?.trim() || 'java';
+  const child = spawn(javaBin, ['-jar', jarPath], {
+    stdio: ['ignore', 'pipe', 'pipe'],
+    env: {
+      ...process.env,
+      FORGE_API_TOKEN: localApiToken,
+      FORGE_API_PORT: process.env.FORGE_API_PORT ?? '0',
+      // PRD v1.2 offline-only release: disable remote polling in spawned Java API
+      FORGE_NETWORK_ENABLED: 'false',
+    },
+  });
+  javaApiChild = child;
+
+  let stdoutBuffer = '';
+  child.stdout?.on('data', (chunk: Buffer) => {
+    stdoutBuffer += chunk.toString('utf8');
+    const lines = stdoutBuffer.split(/\r?\n/);
+    stdoutBuffer = lines.pop() ?? '';
+    for (const line of lines) {
+      const ev = parseJavaApiLifecycleLine(line);
+      if (ev?.event === 'READY') {
+        localApiPort = ev.port;
+      } else if (ev?.event === 'FAILED') {
+        console.error(`[FORGE] Java desktop-api failed to start: ${ev.reason}`);
+      }
+    }
+  });
+
+  child.on('exit', () => {
+    if (javaApiChild === child) {
+      javaApiChild = null;
+    }
+  });
+}
 
 async function readTextCapped(res: Response, maxBytes: number): Promise<string | null> {
   const contentLength = Number(res.headers.get('content-length') ?? '0');
@@ -59,7 +115,10 @@ async function readTextCapped(res: Response, maxBytes: number): Promise<string |
 }
 
 function createMainWindow(): BrowserWindow {
-  const devServerUrl = process.env.FORGE_RENDERER_URL;
+  // Security: only allow loopback dev server URL in unpackaged development builds
+  const rawDevUrl = process.env.FORGE_RENDERER_URL;
+  const devServerUrl =
+    !app.isPackaged && isAllowedLoopbackDevUrl(rawDevUrl) ? rawDevUrl : undefined;
   const distIndexPath = path.join(__dirname, '../../dist/index.html');
   const allowedFileUrl = pathToFileURL(distIndexPath).href;
 
@@ -137,9 +196,12 @@ app.whenReady().then(() => {
     callback(false);
   });
 
+  startBundledJavaApiIfPresent();
+
   /**
    * Narrow IPC proxy to Claude's local Java desktop-api (PR #6 CONTRACT.md):
    * - Offline-only loopback 127.0.0.1, zero external network calls (PRD v1.2)
+   * - Strict endpoint allowlist (blocks /api/v1/network* and catalog mutations)
    * - Attaches per-launch X-Forge-Token (>=32 chars) + explicit Content-Length
    */
   ipcMain.handle(
@@ -150,7 +212,7 @@ app.whenReady().then(() => {
     ): Promise<{ ok: boolean; status: number; bodyText: string; contentType: string | null }> => {
       const method = typeof req?.method === 'string' ? req.method.toUpperCase() : 'GET';
       const apiPath = typeof req?.path === 'string' ? req.path : '';
-      if (!ALLOWED_METHODS.has(method) || !isAllowedLocalApiPath(apiPath)) {
+      if (!ALLOWED_METHODS.has(method) || !isAllowedLocalApiPath(apiPath, method)) {
         return {
           ok: false,
           status: 400,
@@ -240,6 +302,13 @@ app.whenReady().then(() => {
       createMainWindow();
     }
   });
+});
+
+app.on('before-quit', () => {
+  if (javaApiChild && !javaApiChild.killed) {
+    javaApiChild.kill();
+    javaApiChild = null;
+  }
 });
 
 app.on('window-all-closed', () => {

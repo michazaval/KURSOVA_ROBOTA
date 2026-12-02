@@ -1,4 +1,4 @@
-import type { ComponentCategory } from './domain';
+import type { ComponentCategory, StorageInterface } from './domain';
 
 export type LayoutMode = 'studio' | 'workspace';
 
@@ -22,7 +22,7 @@ export interface CatalogFilters {
   memoryTypeFilter: 'ALL' | 'DDR5' | 'DDR4';
   minRamCapacityGb: number | null;
   minStorageCapacityGb: number | null;
-  minReadSpeedMb: number | null;
+  storageInterfaceFilter: 'ALL' | StorageInterface;
   minWattageW: number | null;
   atx31Only: boolean;
   minGpuClearanceMm: number | null;

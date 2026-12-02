@@ -13,6 +13,21 @@ export function isSafeExternalUrl(rawUrl: string): boolean {
   }
 }
 
+/**
+ * Restricts dev renderer URL override to local loopback HTTP origins only (unpackaged dev only).
+ */
+export function isAllowedLoopbackDevUrl(rawUrl: string | undefined): boolean {
+  if (!rawUrl) return false;
+  try {
+    const parsed = new URL(rawUrl);
+    if (parsed.protocol !== 'http:') return false;
+    if (parsed.username || parsed.password) return false;
+    return parsed.hostname === '127.0.0.1' || parsed.hostname === 'localhost';
+  } catch {
+    return false;
+  }
+}
+
 export function isAllowedNavigationUrl(
   targetUrl: string,
   allowedFileUrl?: string,
@@ -29,7 +44,7 @@ export function isAllowedNavigationUrl(
         parsed.pathname === allowed.pathname
       );
     }
-    if (devServerUrl) {
+    if (devServerUrl && isAllowedLoopbackDevUrl(devServerUrl)) {
       const devOrigin = new URL(devServerUrl).origin;
       return parsed.origin === devOrigin;
     }
@@ -67,7 +82,11 @@ export function parseSafePort(raw: string | undefined, fallback: number): number
   return Number.isInteger(n) && n >= 1 && n <= 65535 ? n : fallback;
 }
 
-export function isAllowedLocalApiPath(apiPath: string): boolean {
+/**
+ * Strict allowlist for offline PRD v1.2 local Java API routes.
+ * Explicitly blocks `/api/v1/network*` (remote polling) and catalog mutations.
+ */
+export function isAllowedLocalApiPath(apiPath: string, method = 'GET'): boolean {
   if (!apiPath.startsWith('/api/v1/')) return false;
   const lower = apiPath.toLowerCase();
   if (
@@ -83,7 +102,17 @@ export function isAllowedLocalApiPath(apiPath: string): boolean {
   ) {
     return false;
   }
-  return true;
+  const pathname = apiPath.split('?')[0];
+  const m = method.toUpperCase();
+
+  if (pathname === '/api/v1/health') return m === 'GET';
+  if (pathname === '/api/v1/catalog/components') return m === 'GET';
+  if (pathname === '/api/v1/compatibility/check') return m === 'POST';
+  if (pathname === '/api/v1/recommendations') return m === 'POST';
+  if (pathname === '/api/v1/builds' || pathname.startsWith('/api/v1/builds/')) {
+    return m === 'GET' || m === 'POST' || m === 'PUT' || m === 'PATCH' || m === 'DELETE';
+  }
+  return false;
 }
 
 export function createSecureWebPreferences(preloadPath: string) {

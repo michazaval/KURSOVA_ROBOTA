@@ -12,62 +12,68 @@ export const RAW_JAVA_CATALOG_ITEMS: Array<Record<string, unknown>> = [
     category: 'CPU',
     name: 'AMD Ryzen 7 7800X3D',
     manufacturer: 'AMD',
+    verification: 'VERIFIED',
+    sourceUrl: 'https://www.amd.com/en/products/processors/desktops/ryzen/7000-series/amd-ryzen-7-7800x3d.html',
     socket: 'AM5',
     cores: 8,
     threads: 16,
-    baseClockGhz: 4.2,
     boostClockGhz: 5.0,
     tdpW: 120,
+    memoryTypes: ['DDR5'],
     integratedGraphics: true,
-    verificationStatus: 'VERIFIED',
   },
   {
     id: 'cpu-ryzen-9-7950x',
     category: 'CPU',
     name: 'AMD Ryzen 9 7950X',
     manufacturer: 'AMD',
+    verification: 'VERIFIED',
+    sourceUrl: 'https://www.amd.com/en/products/processors/desktops/ryzen/7000-series/amd-ryzen-9-7950x.html',
     socket: 'AM5',
     cores: 16,
     threads: 32,
-    baseClockGhz: 4.5,
     boostClockGhz: 5.7,
     tdpW: 170,
+    memoryTypes: ['DDR5'],
     integratedGraphics: true,
-    verificationStatus: 'VERIFIED',
   },
   {
     id: 'cpu-ryzen-5-5600',
     category: 'CPU',
     name: 'AMD Ryzen 5 5600',
     manufacturer: 'AMD',
+    verification: 'VERIFIED',
+    sourceUrl: 'https://www.amd.com/en/products/processors/desktops/ryzen/5000-series/amd-ryzen-5-5600.html',
     socket: 'AM4',
     cores: 6,
     threads: 12,
-    baseClockGhz: 3.5,
     boostClockGhz: 4.4,
     tdpW: 65,
+    memoryTypes: ['DDR4'],
     integratedGraphics: false,
-    verificationStatus: 'VERIFIED',
   },
   {
     id: 'cpu-intel-i7-14700k',
     category: 'CPU',
     name: 'Intel Core i7-14700K',
     manufacturer: 'Intel',
+    verification: 'VERIFIED',
+    sourceUrl: 'https://www.intel.com/content/www/us/en/products/sku/236783.html',
     socket: 'LGA1700',
     cores: 20,
     threads: 28,
-    baseClockGhz: 3.4,
     boostClockGhz: 5.6,
     tdpW: 253,
+    memoryTypes: ['DDR4', 'DDR5'],
     integratedGraphics: true,
-    verificationStatus: 'VERIFIED',
   },
   {
     id: 'mb-asus-b650e-f',
     category: 'MOTHERBOARD',
     name: 'ASUS ROG STRIX B650E-F GAMING WIFI',
     manufacturer: 'ASUS',
+    verification: 'VERIFIED',
+    sourceUrl: 'https://rog.asus.com/motherboards/rog-strix/rog-strix-b650e-f-gaming-wifi-model/',
     socket: 'AM5',
     chipset: 'B650E',
     formFactor: 'ATX',
@@ -76,14 +82,15 @@ export const RAW_JAVA_CATALOG_ITEMS: Array<Record<string, unknown>> = [
     maxMemoryGb: 192,
     m2Slots: 3,
     sataPorts: 4,
-    pcieX16Slots: 2,
-    verificationStatus: 'VERIFIED',
+    supportedCpuIds: ['cpu-ryzen-7-7800x3d', 'cpu-ryzen-9-7950x'],
   },
   {
     id: 'mb-msi-z790-tomahawk',
     category: 'MOTHERBOARD',
     name: 'MSI MAG Z790 TOMAHAWK WIFI',
     manufacturer: 'MSI',
+    verification: 'VERIFIED',
+    sourceUrl: 'https://www.msi.com/Motherboard/MAG-Z790-TOMAHAWK-WIFI',
     socket: 'LGA1700',
     chipset: 'Z790',
     formFactor: 'ATX',
@@ -92,162 +99,161 @@ export const RAW_JAVA_CATALOG_ITEMS: Array<Record<string, unknown>> = [
     maxMemoryGb: 192,
     m2Slots: 4,
     sataPorts: 7,
-    pcieX16Slots: 2,
-    verificationStatus: 'VERIFIED',
+    supportedCpuIds: ['cpu-intel-i7-14700k'],
   },
   {
     id: 'ram-gskill-32-ddr5',
     category: 'MEMORY',
     name: 'G.Skill Trident Z5 Neo 32GB (2x16GB) DDR5-6000',
     manufacturer: 'G.Skill',
+    verification: 'VERIFIED',
+    sourceUrl: 'https://www.gskill.com/product/165/393/1661410171/F5-6000J3038F16GX2-TZ5N',
     memoryType: 'DDR5',
     modules: 2,
-    totalCapacityGb: 32,
-    speedMhz: 6000,
-    heightMm: 42,
-    verificationStatus: 'VERIFIED',
+    capacityPerModuleGb: 16,
+    speedMts: 6000,
   },
   {
     id: 'ram-corsair-64-ddr5',
     category: 'MEMORY',
     name: 'Corsair Dominator Titanium 64GB (2x32GB) DDR5-6000',
     manufacturer: 'Corsair',
+    verification: 'VERIFIED',
+    sourceUrl: 'https://www.corsair.com/us/en/p/memory/cmp64gx5m2b6000z30',
     memoryType: 'DDR5',
     modules: 2,
-    totalCapacityGb: 64,
-    speedMhz: 6000,
-    heightMm: 57,
-    verificationStatus: 'VERIFIED',
+    capacityPerModuleGb: 32,
+    speedMts: 6000,
   },
   {
     id: 'ram-kingston-32-ddr4',
     category: 'MEMORY',
     name: 'Kingston Fury Beast 32GB (2x16GB) DDR4-3600',
     manufacturer: 'Kingston',
+    verification: 'VERIFIED',
+    sourceUrl: 'https://www.kingston.com/en/memory/gaming/kingston-fury-beast-ddr4-memory',
     memoryType: 'DDR4',
     modules: 2,
-    totalCapacityGb: 32,
-    speedMhz: 3600,
-    heightMm: 34,
-    verificationStatus: 'VERIFIED',
+    capacityPerModuleGb: 16,
+    speedMts: 3600,
   },
   {
     id: 'gpu-rtx-4070-super',
     category: 'GPU',
     name: 'NVIDIA GeForce RTX 4070 SUPER FE',
     manufacturer: 'NVIDIA',
+    verification: 'VERIFIED',
+    sourceUrl: 'https://www.nvidia.com/en-us/geforce/graphics-cards/40-series/rtx-4070-family/',
+    gpuChip: 'AD104',
     vramGb: 12,
     lengthMm: 244,
-    slotWidth: 2,
     boardPowerW: 220,
-    recommendedPsuW: 650,
-    powerConnector: '16-pin',
-    verificationStatus: 'VERIFIED',
+    powerConnectors: { PCIE_12V_2X6: 1 },
   },
   {
     id: 'gpu-rtx-4090-strix',
     category: 'GPU',
     name: 'ASUS ROG Strix GeForce RTX 4090 OC',
     manufacturer: 'ASUS',
+    verification: 'VERIFIED',
+    sourceUrl: 'https://rog.asus.com/graphics-cards/rog-strix/rog-strix-rtx4090-o24g-gaming-model/',
+    gpuChip: 'AD102',
     vramGb: 24,
     lengthMm: 358,
-    slotWidth: 3.5,
     boardPowerW: 450,
-    recommendedPsuW: 1000,
-    powerConnector: '16-pin',
-    verificationStatus: 'VERIFIED',
+    powerConnectors: { PCIE_12V_2X6: 1 },
   },
   {
     id: 'ssd-samsung-990-pro-2tb',
     category: 'STORAGE',
     name: 'Samsung 990 PRO 2TB NVMe M.2',
     manufacturer: 'Samsung',
-    interfaceType: 'NVME_M2',
-    formFactor: 'M.2 2280',
+    verification: 'VERIFIED',
+    sourceUrl: 'https://www.samsung.com/us/computing/memory-storage/solid-state-drives/990-pro-2tb/',
+    storageInterface: 'NVME_M2',
     capacityGb: 2000,
-    verificationStatus: 'VERIFIED',
   },
   {
-    id: 'ssd-wd-sn850x-4tb',
+    id: 'hdd-wd-blue-4tb',
     category: 'STORAGE',
-    name: 'WD_BLACK SN850X 4TB NVMe M.2',
+    name: 'WD Blue 4TB SATA 3.5"',
     manufacturer: 'Western Digital',
-    interfaceType: 'NVME_M2',
-    formFactor: 'M.2 2280',
+    verification: 'VERIFIED',
+    sourceUrl: 'https://www.westerndigital.com/products/internal-drives/wd-blue-desktop-sata-hdd',
+    storageInterface: 'SATA_35',
     capacityGb: 4000,
-    verificationStatus: 'VERIFIED',
   },
   {
     id: 'psu-seasonic-650',
     category: 'PSU',
     name: 'Seasonic Focus GX-650',
     manufacturer: 'Seasonic',
+    verification: 'VERIFIED',
+    sourceUrl: 'https://seasonic.com/focus-gx',
     wattage: 650,
     efficiency: '80+ Gold',
     formFactor: 'ATX',
-    modular: 'FULL',
-    lengthMm: 140,
     connectors: { ATX_24PIN: 1, EPS_8PIN: 2, PCIE_8PIN: 2 },
-    verificationStatus: 'VERIFIED',
   },
   {
     id: 'psu-seasonic-1000-atx31',
     category: 'PSU',
     name: 'Seasonic Vertex GX-1000 ATX 3.1',
     manufacturer: 'Seasonic',
+    verification: 'VERIFIED',
+    sourceUrl: 'https://seasonic.com/vertex-gx',
     wattage: 1000,
     efficiency: '80+ Gold',
     formFactor: 'ATX',
-    modular: 'FULL',
-    lengthMm: 160,
     connectors: { ATX_24PIN: 1, EPS_8PIN: 2, PCIE_8PIN: 3, PCIE_12V_2X6: 1 },
-    verificationStatus: 'VERIFIED',
   },
   {
     id: 'case-fractal-north',
     category: 'CASE',
     name: 'Fractal Design North Charcoal',
     manufacturer: 'Fractal Design',
+    verification: 'VERIFIED',
+    sourceUrl: 'https://www.fractal-design.com/products/cases/north/north/',
     motherboardFormFactors: ['ATX', 'MICRO_ATX', 'MINI_ITX'],
+    psuFormFactors: ['ATX'],
     maxGpuLengthMm: 340,
     maxCoolerHeightMm: 170,
-    maxPsuLengthMm: 255,
     radiatorSizesMm: [240, 280],
-    verificationStatus: 'VERIFIED',
   },
   {
     id: 'case-lianli-o11-evo',
     category: 'CASE',
     name: 'Lian Li O11 Dynamic EVO RGB',
     manufacturer: 'Lian Li',
+    verification: 'VERIFIED',
+    sourceUrl: 'https://lian-li.com/product/o11d-evo-rgb/',
     motherboardFormFactors: ['E_ATX', 'ATX', 'MICRO_ATX', 'MINI_ITX'],
+    psuFormFactors: ['ATX'],
     maxGpuLengthMm: 420,
     maxCoolerHeightMm: 167,
-    maxPsuLengthMm: 220,
     radiatorSizesMm: [240, 280, 360],
-    verificationStatus: 'VERIFIED',
   },
   {
     id: 'cooler-noctua-d15',
     category: 'COOLER',
     name: 'Noctua NH-D15 chromax.black',
     manufacturer: 'Noctua',
+    verification: 'VERIFIED',
+    sourceUrl: 'https://noctua.at/en/nh-d15-chromax-black',
     coolerType: 'AIR',
-    supportedSockets: ['AM5', 'AM4', 'LGA1700'],
+    sockets: ['AM5', 'AM4', 'LGA1700'],
     heightMm: 165,
-    maxTdpW: 250,
-    verificationStatus: 'VERIFIED',
   },
   {
     id: 'cooler-arctic-lf3-360',
     category: 'COOLER',
     name: 'ARCTIC Liquid Freezer III 360',
     manufacturer: 'ARCTIC',
+    verification: 'VERIFIED',
+    sourceUrl: 'https://www.arctic.de/en/Liquid-Freezer-III-360/',
     coolerType: 'AIO',
-    supportedSockets: ['AM5', 'AM4', 'LGA1700'],
+    sockets: ['AM5', 'AM4', 'LGA1700'],
     radiatorSizeMm: 360,
-    maxTdpW: 320,
-    verificationStatus: 'VERIFIED',
   },
 ];
 
@@ -304,7 +310,7 @@ export function createMockJavaBridge(options?: {
     if (mem && mb) {
       const ok = mem.memoryType === mb.memoryType;
       results.push({
-        ruleId: 'memory-type',
+        ruleId: 'memory',
         status: ok ? 'PASS' : 'CONFLICT',
         message: ok
           ? `Тип пам’яті ${String(mem.memoryType)} підтримується`
@@ -318,7 +324,7 @@ export function createMockJavaBridge(options?: {
       const maxLen = Number(pcCase.maxGpuLengthMm ?? 999);
       const ok = gpuLen <= maxLen;
       results.push({
-        ruleId: 'gpu-length',
+        ruleId: 'gpu-clearance',
         status: ok ? 'PASS' : 'CONFLICT',
         message: ok
           ? `Відеокарта ${gpuLen} мм вміщується у корпус (до ${maxLen} мм)`
@@ -328,17 +334,25 @@ export function createMockJavaBridge(options?: {
       });
     }
 
-    const drawW =
-      (cpu ? Number(cpu.tdpW ?? 65) : 0) + (gpu ? Number(gpu.boardPowerW ?? 0) : 0) + 60;
+    const hasUnknownDraw =
+      (cpu && cpu.tdpW === undefined) || (gpu && gpu.boardPowerW === undefined);
+    const drawW = hasUnknownDraw
+      ? null
+      : (cpu ? Number(cpu.tdpW ?? 0) : 0) + (gpu ? Number(gpu.boardPowerW ?? 0) : 0) + 60;
     const psuW = psu ? Number(psu.wattage ?? 0) : 0;
     if (psu) {
-      const ok = psuW >= drawW;
+      const ok = drawW !== null && psuW >= drawW;
       results.push({
         ruleId: 'power',
-        status: ok ? 'PASS' : 'CONFLICT',
-        message: ok ? `Потужності БЖ ${psuW} Вт достатньо` : `БЖ ${psuW} Вт замало для ~${drawW} Вт`,
+        status: drawW === null ? 'UNKNOWN' : ok ? 'PASS' : 'CONFLICT',
+        message:
+          drawW === null
+            ? 'Потужність невідома'
+            : ok
+              ? `Потужності БЖ ${psuW} Вт достатньо`
+              : `БЖ ${psuW} Вт замало для ~${drawW} Вт`,
         affectedIds: [String(psu.id)],
-        evidence: { estimatedDrawW: String(drawW), psuWattageW: String(psuW) },
+        evidence: drawW !== null ? { estimatedDrawW: String(drawW), psuWattageW: String(psuW) } : {},
       });
     }
 
@@ -346,10 +360,11 @@ export function createMockJavaBridge(options?: {
     const allCats = ['CPU', 'MOTHERBOARD', 'MEMORY', 'GPU', 'STORAGE', 'PSU', 'CASE', 'COOLER'];
     const missingCategories = allCats.filter((c) => !presentCats.has(c));
     const hasConflict = results.some((r) => r.status === 'CONFLICT');
-    const overall = hasConflict ? 'CONFLICT' : 'PASS';
+    const hasUnknown = results.some((r) => r.status === 'UNKNOWN');
+    const overall = hasConflict ? 'CONFLICT' : hasUnknown ? 'UNKNOWN' : 'PASS';
     const complete = missingCategories.length === 0;
     const unverifiedComponentIds = resolved
-      .filter((c) => c.verificationStatus === 'UNVERIFIED')
+      .filter((c) => c.verification !== 'VERIFIED')
       .map((c) => String(c.id));
 
     return {
@@ -358,6 +373,7 @@ export function createMockJavaBridge(options?: {
       missingCategories,
       verifiedCompatible: overall === 'PASS' && complete && unverifiedComponentIds.length === 0,
       unverifiedComponentIds,
+      estimatedPowerDrawW: drawW,
       results,
     };
   };
@@ -391,6 +407,7 @@ export function createMockJavaBridge(options?: {
         status: 200,
         contentType: 'application/json',
         bodyText: JSON.stringify({
+          service: 'forge-desktop-api',
           status: 'UP',
           apiVersion: '1',
           catalogSize: items.length,
@@ -425,12 +442,49 @@ export function createMockJavaBridge(options?: {
       };
     }
 
+    if (req.method === 'POST' && pathname === '/api/v1/recommendations') {
+      const body = (req.body ?? {}) as { purpose?: string; budgetUah?: number };
+      const purpose = body.purpose ?? 'BALANCED';
+      const isHeavy = purpose === 'WORKSTATION' || purpose === 'GAMING';
+      const entries = [
+        { componentId: isHeavy ? 'cpu-ryzen-9-7950x' : 'cpu-ryzen-7-7800x3d', category: 'CPU', quantity: 1 },
+        { componentId: 'mb-asus-b650e-f', category: 'MOTHERBOARD', quantity: 1 },
+        { componentId: isHeavy ? 'ram-corsair-64-ddr5' : 'ram-gskill-32-ddr5', category: 'MEMORY', quantity: 1 },
+        { componentId: isHeavy ? 'gpu-rtx-4090-strix' : 'gpu-rtx-4070-super', category: 'GPU', quantity: 1 },
+        { componentId: 'ssd-samsung-990-pro-2tb', category: 'STORAGE', quantity: 1 },
+        { componentId: 'psu-seasonic-1000-atx31', category: 'PSU', quantity: 1 },
+        { componentId: isHeavy ? 'case-lianli-o11-evo' : 'case-fractal-north', category: 'CASE', quantity: 1 },
+        { componentId: isHeavy ? 'cooler-arctic-lf3-360' : 'cooler-noctua-d15', category: 'COOLER', quantity: 1 },
+      ];
+      return {
+        ok: true,
+        status: 200,
+        contentType: 'application/json',
+        bodyText: JSON.stringify({
+          recommendation: {
+            purpose,
+            entries,
+            candidates: { CPU: ['cpu-ryzen-7-7800x3d', 'cpu-ryzen-9-7950x'] },
+            compatibility: evaluateBuild({ id: 'rec', name: 'Rec', revision: 0, entries }),
+            budget: null,
+            budgetVerified: false,
+            unpricedCandidateIds: entries.map((e) => e.componentId),
+            notes: ['Підібрано детермінованою стратегією Java Core (бюджет не перевірено — немає цін).'],
+          },
+          savedBuildId: null,
+        }),
+      };
+    }
+
     if (req.method === 'POST' && pathname === '/api/v1/builds') {
       const body = (req.body ?? {}) as { name?: string };
+      if (!body.name || body.name.trim().length === 0) {
+        return { ok: false, status: 400, bodyText: '{"code":"validation"}', contentType: 'application/json' };
+      }
       const id = `b-mock-${builds.size + 1}`;
       const rec: MockBuildRecord = {
         id,
-        name: body.name ?? 'Build',
+        name: body.name,
         revision: 0,
         entries: [],
       };
@@ -460,10 +514,13 @@ export function createMockJavaBridge(options?: {
       }
       if (req.method === 'PATCH') {
         const body = (req.body ?? {}) as { name?: string; expectedRevision?: number };
+        if (typeof body.name !== 'string' || body.name.trim().length === 0) {
+          return { ok: false, status: 400, bodyText: '{"code":"validation"}', contentType: 'application/json' };
+        }
         if (body.expectedRevision !== undefined && body.expectedRevision !== rec.revision) {
           return { ok: false, status: 409, bodyText: '{}', contentType: 'application/json' };
         }
-        if (typeof body.name === 'string') rec.name = body.name;
+        rec.name = body.name;
         rec.revision += 1;
         return {
           ok: true,

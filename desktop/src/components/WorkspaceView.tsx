@@ -14,7 +14,7 @@ import {
   X,
 } from 'lucide-react';
 import { CATEGORY_META, CATEGORY_ORDER } from '../types/domain';
-import type { ComponentDto, RuleSeverity } from '../types/domain';
+import type { ComponentDto, StorageInterface } from '../types/domain';
 import { useForge } from '../store/useForgeStore';
 import { formatObservedAt, formatUah, getComponentById } from '../data/buildSchema';
 import { formatIsoDateShortUk } from '../data/localPrices';
@@ -26,6 +26,13 @@ import { DiagnosticsPanel, SEVERITY_STYLE } from './DiagnosticsPanel';
 const ForgeViewport3D = lazy(() => import('../scene/ForgeViewport3D'));
 const MAX_CSV_IMPORT_BYTES = 2 * 1024 * 1024;
 
+const STORAGE_INTERFACE_LABELS: Record<StorageInterface, string> = {
+  NVME_M2: 'NVMe M.2',
+  SATA_M2: 'SATA M.2',
+  SATA_25: 'SATA 2.5"',
+  SATA_35: 'SATA 3.5"',
+};
+
 function renderPrimarySpecs(item: ComponentDto): string {
   const parts: string[] = [];
   if (item.specs.socket) parts.push(item.specs.socket);
@@ -34,11 +41,17 @@ function renderPrimarySpecs(item: ComponentDto): string {
   if (item.specs.vramGb) parts.push(`${item.specs.vramGb} ГБ VRAM`);
   if (item.specs.memoryType) parts.push(item.specs.memoryType);
   if (item.specs.capacityGb && item.category === 'MEMORY') parts.push(`${item.specs.capacityGb} ГБ`);
+  if (item.specs.storageInterface) parts.push(STORAGE_INTERFACE_LABELS[item.specs.storageInterface]);
   if (item.specs.capacityGb && item.category === 'STORAGE')
     parts.push(`${item.specs.capacityGb / 1000} ТБ`);
   if (item.specs.lengthMm) parts.push(`${item.specs.lengthMm} мм`);
   if (item.specs.maxGpuLengthMm) parts.push(`GPU ≤ ${item.specs.maxGpuLengthMm} мм`);
-  if (item.specs.maxRadiatorMm) parts.push(`AIO ≤ ${item.specs.maxRadiatorMm} мм`);
+  if (item.specs.maxRadiatorMm) parts.push(`Радіатор ≤ ${item.specs.maxRadiatorMm} мм`);
+  if (item.specs.coolerType === 'AIO' || item.specs.coolerType === 'AIO_360') {
+    parts.push(`AIO${item.specs.radiatorSizeMm ? ` ${item.specs.radiatorSizeMm} мм` : ''}`);
+  } else if (item.specs.coolerType === 'AIR') {
+    parts.push('Повітря');
+  }
   if (item.specs.coolerHeightMm) parts.push(`H ${item.specs.coolerHeightMm} мм`);
   if (item.specs.wattageW)
     parts.push(`${item.specs.wattageW} Вт ${item.specs.efficiency ?? ''}`.trim());
@@ -84,14 +97,16 @@ export const WorkspaceView: React.FC = () => {
     [compareIds, catalog],
   );
 
-  // Authoritative Java What-If compatibility (`compatibleWith=<remoteBuildId>`) — zero client rule duplication
-  const candidateSeverities = useMemo(() => {
-    const map = new Map<string, RuleSeverity>();
+  // Authoritative Java What-If compatibility (`compatibleWith=<remoteBuildId>`):
+  // Java What-If excludes candidates that introduce a new CONFLICT, while keeping WARNING/UNKNOWN candidates,
+  // so we label matched items accurately as NO_CONFLICT ("Без CONFLICT"), NEVER a false green PASS (FR05).
+  const candidateCompatStatus = useMemo(() => {
+    const map = new Map<string, 'NO_CONFLICT' | 'CONFLICT' | 'UNKNOWN'>();
     for (const item of filteredCatalog) {
       if (javaCompatibleIds === null) {
         map.set(item.id, 'UNKNOWN');
       } else {
-        map.set(item.id, javaCompatibleIds.has(item.id) ? 'PASS' : 'CONFLICT');
+        map.set(item.id, javaCompatibleIds.has(item.id) ? 'NO_CONFLICT' : 'CONFLICT');
       }
     }
     return map;
@@ -404,12 +419,12 @@ export const WorkspaceView: React.FC = () => {
             </>
           )}
 
-          {/* Storage Filters (Min Capacity + Min Read Speed if present) */}
+          {/* Storage Filters (Min Capacity + Storage Interface per Claude PR #6 Storage.java — FR03 >=2 filters) */}
           {filters.category === 'STORAGE' && (
             <>
               <div className="flex flex-col gap-1.5">
                 <span className="text-[10px] font-medium tracking-[0.08em] uppercase text-[var(--text-muted)]">
-                  Мінімальний обсяг SSD
+                  Мінімальний обсяг накопичувача
                 </span>
                 <div className="grid grid-cols-4 gap-1">
                   {[null, 1000, 2000, 4000].map((gb) => (
@@ -428,29 +443,35 @@ export const WorkspaceView: React.FC = () => {
                   ))}
                 </div>
               </div>
-              {catalog.some((c) => c.category === 'STORAGE' && c.specs.readSpeedMb !== undefined) && (
-                <div className="flex flex-col gap-1.5">
-                  <span className="text-[10px] font-medium tracking-[0.08em] uppercase text-[var(--text-muted)]">
-                    Мін. швидкість читання
-                  </span>
-                  <div className="grid grid-cols-3 gap-1">
-                    {[null, 7200, 7400].map((spd) => (
-                      <button
-                        key={String(spd)}
-                        type="button"
-                        onClick={() => updateFilters({ minReadSpeedMb: spd })}
-                        className={`rounded-[8px] border py-1.5 font-mono text-[10.5px] transition-colors ${
-                          filters.minReadSpeedMb === spd
-                            ? 'border-[var(--accent-border)] bg-[var(--accent-muted)] text-[var(--text-primary)]'
-                            : 'border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-                        }`}
-                      >
-                        {spd === null ? 'Усі' : `≥${spd}`}
-                      </button>
-                    ))}
-                  </div>
+              <div className="flex flex-col gap-1.5">
+                <span className="text-[10px] font-medium tracking-[0.08em] uppercase text-[var(--text-muted)]">
+                  Інтерфейс накопичувача
+                </span>
+                <div className="grid grid-cols-2 gap-1">
+                  {(
+                    [
+                      ['ALL', 'Усі'],
+                      ['NVME_M2', 'NVMe M.2'],
+                      ['SATA_M2', 'SATA M.2'],
+                      ['SATA_25', 'SATA 2.5"'],
+                      ['SATA_35', 'SATA 3.5"'],
+                    ] as const
+                  ).map(([val, lbl]) => (
+                    <button
+                      key={val}
+                      type="button"
+                      onClick={() => updateFilters({ storageInterfaceFilter: val })}
+                      className={`rounded-[8px] border py-1.5 font-mono text-[10.5px] transition-colors ${
+                        filters.storageInterfaceFilter === val
+                          ? 'border-[var(--accent-border)] bg-[var(--accent-muted)] text-[var(--text-primary)]'
+                          : 'border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                      }`}
+                    >
+                      {lbl}
+                    </button>
+                  ))}
                 </div>
-              )}
+              </div>
             </>
           )}
 
@@ -681,8 +702,17 @@ export const WorkspaceView: React.FC = () => {
                 <tbody className="divide-y divide-[var(--border-subtle)]">
                   {filteredCatalog.map((item) => {
                     const isSelected = build.slots[item.category] === item.id;
-                    const severity = candidateSeverities.get(item.id) ?? 'UNKNOWN';
-                    const sevStyle = SEVERITY_STYLE[severity];
+                    const compatStatus = candidateCompatStatus.get(item.id) ?? 'UNKNOWN';
+                    const badgeStyle =
+                      compatStatus === 'CONFLICT'
+                        ? SEVERITY_STYLE.CONFLICT
+                        : compatStatus === 'NO_CONFLICT'
+                          ? {
+                              label: 'Без CONFLICT',
+                              colorVar: 'var(--accent)',
+                              bgClass: 'bg-[var(--accent-muted)] border-[var(--accent-border)]',
+                            }
+                          : SEVERITY_STYLE.UNKNOWN;
                     const isCompared = compareIds.includes(item.id);
                     const effPrice = resolveEffectiveComponentPrice(
                       item,
@@ -712,10 +742,15 @@ export const WorkspaceView: React.FC = () => {
                         </td>
                         <td className="px-3.5 py-3.5">
                           <span
-                            className={`inline-flex items-center rounded-[var(--radius-pill)] border px-2.5 py-0.5 font-mono text-[10px] font-medium ${sevStyle.bgClass}`}
-                            style={{ color: sevStyle.colorVar }}
+                            title={
+                              compatStatus === 'NO_CONFLICT'
+                                ? 'Java What-If (compatibleWith): не створює критичного CONFLICT; остаточний вердикт PASS/WARNING/UNKNOWN обчислюється після додавання у збірку.'
+                                : undefined
+                            }
+                            className={`inline-flex items-center rounded-[var(--radius-pill)] border px-2.5 py-0.5 font-mono text-[10px] font-medium ${badgeStyle.bgClass}`}
+                            style={{ color: badgeStyle.colorVar }}
                           >
-                            {sevStyle.label}
+                            {badgeStyle.label}
                           </span>
                         </td>
                         <td className="px-3.5 py-3.5 text-right">
@@ -823,10 +858,17 @@ export const WorkspaceView: React.FC = () => {
                         </span>
                         <span className="text-[9.5px] text-[var(--text-muted)]">
                           {effPrice.source === 'LOCAL'
-                            ? `ціна станом на ${formatIsoDateShortUk(effPrice.timestamp)}`
-                            : effPrice.source}
+                            ? `${effPrice.seller ?? 'Локальний'} · ціна станом на ${formatIsoDateShortUk(effPrice.timestamp)}`
+                            : effPrice.source === 'MANUAL'
+                              ? `Вручну · ${formatObservedAt(effPrice.timestamp)}`
+                              : effPrice.source}
                         </span>
                       </div>
+                      {effPrice.isAgedOver30Days && (
+                        <div className="font-mono text-[9.5px] text-[var(--status-warning)]">
+                          може бути неактуальною
+                        </div>
+                      )}
                       <div className="font-mono text-[10.5px] leading-relaxed text-[var(--text-secondary)]">
                         {renderPrimarySpecs(item)}
                       </div>
@@ -926,7 +968,7 @@ export const WorkspaceView: React.FC = () => {
                   id="forge-manual-price-input"
                   type="number"
                   min={0}
-                  step={500}
+                  step="0.01"
                   aria-label={`Ручна ціна для ${CATEGORY_META[filters.category].labelUk}`}
                   placeholder="Ввести ₴"
                   value={build.manualPrices[build.slots[filters.category]!]?.priceUah ?? ''}
@@ -1030,16 +1072,23 @@ export const WorkspaceView: React.FC = () => {
         <div className="grid grid-cols-2 divide-x divide-[var(--border-subtle)] border-b border-[var(--border-subtle)] bg-[var(--bg-canvas)]">
           <div className="px-4 py-3">
             <div className="text-[10px] font-medium tracking-[0.08em] uppercase text-[var(--text-muted)]">
-              Відома сума ({budgetEvaluation.weakestSource ?? 'UNKNOWN'})
+              Відома сума
             </div>
             <div className="mt-1 font-mono text-[14px] font-semibold text-[var(--text-primary)]">
               {budgetEvaluation.knownTotalUah > 0
                 ? formatUah(budgetEvaluation.knownTotalUah)
                 : 'Ціна невідома'}
             </div>
-            {budgetEvaluation.knownTotalUah > 0 && budgetEvaluation.unpricedLineCount > 0 && (
+            {budgetEvaluation.knownTotalUah > 0 && (
               <div className="mt-0.5 font-mono text-[9.5px] text-[var(--text-muted)]">
-                +{budgetEvaluation.unpricedLineCount} поз. без ціни
+                {budgetEvaluation.weakestSource === 'LOCAL'
+                  ? `ціна станом на ${formatIsoDateShortUk(budgetEvaluation.oldestObservedAt)}`
+                  : budgetEvaluation.weakestSource === 'MANUAL'
+                    ? `ручні від ${formatIsoDateShortUk(budgetEvaluation.earliestManualEnteredAt)}`
+                    : (budgetEvaluation.weakestSource ?? 'UNKNOWN')}
+                {budgetEvaluation.unpricedLineCount > 0
+                  ? ` · +${budgetEvaluation.unpricedLineCount} без ціни`
+                  : ''}
               </div>
             )}
           </div>
@@ -1048,7 +1097,7 @@ export const WorkspaceView: React.FC = () => {
               Живлення / Запас
             </div>
             <div className="mt-1 font-mono text-[14px] font-semibold text-[var(--text-primary)]">
-              {validation ? (
+              {validation && validation.estimatedPowerW !== null && validation.recommendedPsuW !== null ? (
                 <>
                   {validation.estimatedPowerW} Вт{' '}
                   <span className="text-[11px] font-normal text-[var(--text-muted)]">
@@ -1056,7 +1105,7 @@ export const WorkspaceView: React.FC = () => {
                   </span>
                 </>
               ) : (
-                <span className="text-[var(--text-muted)]">—</span>
+                <span className="text-xs font-normal text-[var(--text-muted)]">Невідомо</span>
               )}
             </div>
           </div>
