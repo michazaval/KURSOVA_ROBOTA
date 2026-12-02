@@ -66,15 +66,7 @@ public final class CompatibleFirstStrategy implements RecommendationStrategy {
         PriceResolver resolver = new PriceResolver(prices, clock);
         boolean budgetMode = request.budgetUah() != null;
         PCBuild start = PCBuild.create("recommendation", "Рекомендація", Instant.EPOCH);
-        Search s = search(request, resolver, start, false);
-        if (s.best == null && request.purpose() != Purpose.BALANCED) {
-            // Ignoring "no cooler / no GPU yet" can push the only workable choice (e.g. the one CPU with a boxed cooler
-            // when no cooler fits the case) beyond the alternative cap: retry ranking with those verdicts kept.
-            Search fallback = search(request, resolver, start, true);
-            if (fallback.best != null) {
-                s = fallback;
-            }
-        }
+        Search s = search(request, resolver, start);
         boolean complete = s.best != null;
         PCBuild proposal = complete ? s.best : s.deepest;
 
@@ -108,15 +100,29 @@ public final class CompatibleFirstStrategy implements RecommendationStrategy {
                 budget, budgetVerified, new ArrayList<>(s.unpricedKept), notes);
     }
 
-    /** Pass 1 (budget mode only): priced candidates only. Pass 2, or the only pass without a budget: everything allowed. */
-    private Search search(RecommendationRequest request, PriceResolver resolver, PCBuild start, boolean keepPendingVerdicts) {
-        boolean budgetMode = request.budgetUah() != null;
-        Search s = new Search(request, resolver, budgetMode, keepPendingVerdicts);
-        if (!s.fill(0, start, BigDecimal.ZERO) && budgetMode) {
-            s = new Search(request, resolver, false, keepPendingVerdicts);
-            s.fill(0, start, BigDecimal.ZERO);
+    /**
+     * Search tiers, in order: with a budget first priced candidates only, then everything; without a budget just
+     * everything. Inside a tier, when the GAMING/WORKSTATION ranking (which ignores "no cooler / no GPU yet") finds no
+     * complete build and never even reached the last step, the tier is retried with those verdicts kept: ignoring them
+     * can push the only workable choice (e.g. the one CPU with a boxed cooler when no cooler fits the case) beyond the
+     * alternative cap. A failure at the last step (PSU) cannot be fixed that way, so it is not retried.
+     */
+    private Search search(RecommendationRequest request, PriceResolver resolver, PCBuild start) {
+        boolean[] tiers = request.budgetUah() != null ? new boolean[]{true, false} : new boolean[]{false};
+        Search last = null;
+        for (boolean pricedOnly : tiers) {
+            last = new Search(request, resolver, pricedOnly, false);
+            if (last.fill(0, start, BigDecimal.ZERO)) {
+                return last;
+            }
+            if (request.purpose() != Purpose.BALANCED && !last.reachedLastStep) {
+                Search retry = new Search(request, resolver, pricedOnly, true);
+                if (retry.fill(0, start, BigDecimal.ZERO)) {
+                    return retry;
+                }
+            }
         }
-        return s;
+        return last;
     }
 
     private static BudgetEvaluation withStatus(BudgetEvaluation b, BudgetStatus status) {
@@ -138,6 +144,8 @@ public final class CompatibleFirstStrategy implements RecommendationStrategy {
         final boolean keepPendingVerdicts;
         PCBuild best;
         PCBuild deepest;
+        /** Some partial build got as far as the last category of {@link #ORDER}. */
+        boolean reachedLastStep;
         int deepestCount = -1;
         int steps;
         boolean limitReached;
@@ -154,6 +162,7 @@ public final class CompatibleFirstStrategy implements RecommendationStrategy {
 
         /** Depth-first fill from {@code index}; true when every required category is filled. */
         boolean fill(int index, PCBuild build, BigDecimal spent) {
+            reachedLastStep |= index == ORDER.size() - 1;
             if (build.getEntries().size() > deepestCount) {
                 deepest = build.copy();
                 deepestCount = build.getEntries().size();
