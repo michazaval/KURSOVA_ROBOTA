@@ -42,7 +42,11 @@ python3 "$ROOT/packaging/installer/uninstall-manifest.py" "$STAGE" "$WORK_DIR/un
 "$MAKENSIS" -V2 -DSTAGE="$STAGE" -DVERSION="$VERSION" -DOUTFILE="$INSTALLER" \
   -DUNINSTALL_FILES="$WORK_DIR/uninstall-files.nsh" "$ROOT/packaging/installer/forge.nsi"
 [ -s "$INSTALLER" ] || { echo "installer was not produced" >&2; exit 1; }
-file -b "$INSTALLER" | grep -q 'Nullsoft Installer' || { echo "output is not an NSIS installer" >&2; exit 1; }
+if command -v file >/dev/null 2>&1; then
+  file -b "$INSTALLER" | grep -q 'Nullsoft Installer' || { echo "output is not an NSIS installer" >&2; exit 1; }
+else
+  echo "WARNING: 'file' is not installed, skipping the installer type check" >&2
+fi
 OUT_NAME="$(basename "$OUT_FILE")"
 printf '%s  %s\n' "$(sha256sum "$INSTALLER" | cut -d ' ' -f1)" "$OUT_NAME" > "$WORK_DIR/installer.sha256"
 mv -- "$INSTALLER" "$OUT_DIR/$OUT_NAME"

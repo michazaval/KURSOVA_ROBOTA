@@ -13,6 +13,7 @@ Unicode true
 
 !include "MUI2.nsh"
 !include "LogicLib.nsh"
+!include "FileFunc.nsh"
 !include "${UNINSTALL_FILES}"
 
 Name "FORGE"
@@ -34,8 +35,11 @@ BrandingText "FORGE ${VERSION}"
 !insertmacro MUI_LANGUAGE "Ukrainian"
 
 Function .onInit
+  ; Block only while a previous installation is really there. A key left behind after the folder was deleted by hand
+  ; must not make every future install impossible; it is overwritten by this install.
   ReadRegStr $0 HKCU "Software\FORGE" "InstallDir"
   ${If} $0 != ""
+  ${AndIf} ${FileExists} "$0\Uninstall.exe"
     MessageBox MB_OK|MB_ICONSTOP "Спочатку закрийте FORGE та видаліть попередню версію." /SD IDOK
     SetErrorLevel 1
     Abort
@@ -47,8 +51,11 @@ Function .onVerifyInstDir
   ${If} $0 != "\FORGE"
     Abort
   ${EndIf}
-  IfFileExists "$INSTDIR\." 0 +2
-  Abort
+  ; A new folder or an existing empty one is accepted; a folder with any content is not.
+  ${DirState} "$INSTDIR" $1
+  ${If} $1 == 1
+    Abort
+  ${EndIf}
 FunctionEnd
 
 Function RollbackNewInstall
@@ -74,8 +81,9 @@ Function un.onInit
   Pop $0
   Pop $1
   StrCpy $1 $1 11
-  ${If} $0 != "0"
-  ${OrIf} $1 == '"FORGE.exe"'
+  ; If tasklist cannot run, continue: a locked file makes the uninstall stop and keep itself registered (see below).
+  ${If} $0 == "0"
+  ${AndIf} $1 == '"FORGE.exe"'
     MessageBox MB_OK|MB_ICONSTOP "Закрийте FORGE перед видаленням і спробуйте ще раз." /SD IDOK
     SetErrorLevel 1
     Abort
