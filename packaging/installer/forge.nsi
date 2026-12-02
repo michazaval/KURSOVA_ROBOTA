@@ -27,6 +27,7 @@ BrandingText "FORGE ${VERSION}"
 
 !define MUI_ABORTWARNING
 !define MUI_FINISHPAGE_RUN "$INSTDIR\FORGE.exe"
+!define MUI_DIRECTORYPAGE_TEXT_TOP "Оберіть нову або порожню теку з назвою FORGE."
 !insertmacro MUI_PAGE_DIRECTORY
 !insertmacro MUI_PAGE_INSTFILES
 !insertmacro MUI_PAGE_FINISH
