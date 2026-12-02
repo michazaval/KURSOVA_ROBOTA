@@ -126,12 +126,13 @@ matters", what to check) and `expert-compatibility-checklist`. No product specs 
   the old part is never assumed), gains[{attribute, labelUk, from, to, percent}], gainPercent, gainPerThousandUah, compatibility,
   explanationUk`. Nothing is applied: change the item with `expectedRevision = buildRevision`.
 - Compared attributes (higher is better; none may get worse or become unknown, at least one must rise): CPU cores, threads,
-  boost clock; GPU VRAM; memory total capacity, speed; storage capacity (interface may not get slower); PSU wattage, offered only
+  boost clock; GPU VRAM, only between cards on the same `gpuChip`; memory total capacity, speed; storage capacity (interface may not get slower); PSU wattage, offered only
   when the power rule is WARNING or CONFLICT. Motherboard, case and cooler get no proposals. This is a comparison of catalog
   specifications, **not** measured performance.
 - Ranking: `gainPercent` (average relative gain of the compared attributes) per 1000 UAH, ties by cost then id; at most one
   proposal per category. Every proposal is revalidated: no rule may get worse than in the current build and the replacement may
-  not take part in a conflict. Parts without a known price are never proposed (`unpricedSkipped`). `extraBudgetUah` limits the
+  not take part in a conflict. While the `power` rule is WARNING, UNKNOWN or CONFLICT, a replacement must either make it PASS
+  or be known not to raise the part's estimated draw. Parts without a known price are never proposed (`unpricedSkipped`). `extraBudgetUah` limits the
   cost of one replacement.
 
 ## Remote connectivity (bonus B2, not in the offline release)

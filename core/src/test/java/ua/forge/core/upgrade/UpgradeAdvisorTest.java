@@ -36,8 +36,13 @@ class UpgradeAdvisorTest {
                 Set.of(MemoryType.DDR5), true, null, null);
     }
 
+    /** Same chip as the {@code t-gpu-mid} fixture. */
     static GraphicsCard gpu(String id, int vram, int length, int power) {
-        return new GraphicsCard(id, "GPU " + id, "T", null, null, null, "chip", vram, length, power, Map.of(PowerConnector.PCIE_8PIN, 1));
+        return gpu(id, "TGPU", vram, length, power);
+    }
+
+    static GraphicsCard gpu(String id, String chip, int vram, int length, int power) {
+        return new GraphicsCard(id, "GPU " + id, "T", null, null, null, chip, vram, length, power, Map.of(PowerConnector.PCIE_8PIN, 1));
     }
 
     static List<Component> catalogParts(Component... extra) {
@@ -149,6 +154,26 @@ class UpgradeAdvisorTest {
         UpgradeResult r = suggest(parts, build(parts, BASE), prices(Map.of("t-cpu-lga", "1", "t-gpu-long", "1", "t-cpu-nobios", "1")), null);
         // the BIOS rule would turn PASS into WARNING, so that candidate is rejected too
         assertEquals(List.of(), replacements(r), r.notes().toString());
+    }
+
+    @Test
+    void moreVideoMemoryOnADifferentOrUnknownChipIsNotAnUpgrade() { // e.g. RTX 5070 12 GB -> RTX 5060 Ti 16 GB
+        List<Component> parts = catalogParts(gpu("t-gpu-lower", "TGPU-LOWER", 16, 300, 180), gpu("t-gpu-nochip", null, 16, 300, 180));
+        UpgradeResult r = suggest(parts, build(parts, BASE), prices(Map.of("t-gpu-lower", "1", "t-gpu-nochip", "1")), null);
+        assertEquals(List.of(), replacements(r), r.notes().toString());
+    }
+
+    @Test
+    void whilePowerIsNotConfirmedNoReplacementMayDrawMore() {
+        List<Component> parts = catalogParts(Fixtures.psu("t-psu-450", 450, Map.of(PowerConnector.PCIE_8PIN, 4)),
+                new Processor("t-cpu-unk", "U", "T", null, null, null, "AM5", 8, 16, 5.0, null, Set.of(MemoryType.DDR5), true, null, null),
+                gpu("t-gpu-hot", 32, 300, 235), gpu("t-gpu-cool", 24, 300, 220));
+        PriceBook book = prices(Map.of("t-gpu-hot", "1000", "t-gpu-cool", "20000"));
+        String[] warning = {"t-cpu-am5", "t-mb-am5", "t-ram-ddr5", "t-gpu-mid", "t-ssd-1", "t-psu-450", "t-case-atx", "t-cooler"};
+        assertEquals(List.of("t-gpu-cool"), replacements(suggest(parts, build(parts, warning), book, null)), "power WARNING");
+        String[] unknown = {"t-cpu-unk", "t-mb-am5", "t-ram-ddr5", "t-gpu-mid", "t-ssd-1", "t-psu-450", "t-case-atx", "t-cooler"};
+        assertEquals(List.of("t-gpu-cool"), replacements(suggest(parts, build(parts, unknown), book, null)), "power UNKNOWN");
+        assertEquals(List.of("t-gpu-hot"), replacements(suggest(parts, build(parts, BASE), book, null)), "power PASS on 750 W");
     }
 
     @Test

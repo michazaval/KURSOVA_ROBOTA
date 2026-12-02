@@ -23,11 +23,14 @@ import java.util.*;
  * value rule over catalog attributes and known prices.
  * <ul>
  *   <li>A replacement is better when no compared attribute (see {@link UpgradeMetric}) gets worse or becomes unknown and
- *       at least one gets higher; a storage interface must not get slower. This compares specifications, not measured
- *       performance.</li>
+ *       at least one gets higher; a storage interface must not get slower; a graphics card is compared only with cards
+ *       on the same chip, because video memory says nothing about the performance of a different one. This compares
+ *       specifications, not measured performance.</li>
  *   <li>Value = average relative gain of the compared attributes per 1000 UAH of the replacement's price.</li>
  *   <li>Every proposal is revalidated by the compatibility engine: no rule may get worse than in the current build and
- *       the replacement may not take part in any conflict. Warnings and unknowns that remain are quoted.</li>
+ *       the replacement may not take part in any conflict. While the power supply is not confirmed sufficient (power
+ *       warning, unknown or conflict), a replacement must either make it confirmed or be known not to raise the
+ *       estimated draw. Warnings and unknowns that remain are quoted.</li>
  *   <li>Parts without a known price are never proposed; their number is reported.</li>
  *   <li>At most one proposal per category (the best value), so the list offers real alternatives.</li>
  * </ul>
@@ -58,8 +61,9 @@ public final class UpgradeAdvisor {
         PriceResolver resolver = new PriceResolver(prices, clock);
         CompatibilityReport current = engine.check(ResolvedBuild.resolve(build, catalog));
         Map<String, CompatibilityStatus> before = statuses(current);
-        boolean powerProblem = before.getOrDefault(PowerRule.ID, CompatibilityStatus.NOT_APPLICABLE).severity()
-                >= CompatibilityStatus.WARNING.severity() && before.get(PowerRule.ID) != CompatibilityStatus.UNKNOWN;
+        CompatibilityStatus power = before.getOrDefault(PowerRule.ID, CompatibilityStatus.NOT_APPLICABLE);
+        boolean powerUnconfirmed = power.severity() >= CompatibilityStatus.WARNING.severity();
+        boolean powerProblem = powerUnconfirmed && power != CompatibilityStatus.UNKNOWN;
         if (current.hasConflict()) {
             notes.add("У збірці є конфлікти сумісності: спершу виправте їх, покращення пропонуються лише без нових проблем.");
         }
@@ -88,7 +92,9 @@ public final class UpgradeAdvisor {
                     continue; // not better in specifications
                 }
                 CompatibilityReport after = replaced(build, entry, candidate);
-                if (after == null || !noRuleGetsWorse(before, after) || takesPartInConflict(after, candidate)) {
+                if (after == null || !noRuleGetsWorse(before, after) || takesPartInConflict(after, candidate)
+                        || (powerUnconfirmed && statuses(after).get(PowerRule.ID) != CompatibilityStatus.PASS
+                                && mayDrawMore(old, candidate))) {
                     continue;
                 }
                 Optional<ResolvedPrice> price = resolver.resolve(candidate.getId(), null);
@@ -134,6 +140,10 @@ public final class UpgradeAdvisor {
         if (old instanceof Storage a && candidate instanceof Storage b && interfaceRank(b) < interfaceRank(a)) {
             return null;
         }
+        if (old instanceof GraphicsCard a && candidate instanceof GraphicsCard b
+                && (a.getGpuChip() == null || !a.getGpuChip().equalsIgnoreCase(b.getGpuChip()))) {
+            return null;
+        }
         List<AttributeGain> gains = new ArrayList<>();
         boolean better = false;
         for (UpgradeMetric metric : metrics) {
@@ -150,6 +160,16 @@ public final class UpgradeAdvisor {
             gains.add(new AttributeGain(metric.attribute(), metric.labelUk(), from, to, percent));
         }
         return better ? gains : null;
+    }
+
+    /**
+     * True unless both estimates are known and the candidate's is not higher. A rule status alone does not show that
+     * an already tight power budget got tighter.
+     */
+    private static boolean mayDrawMore(Component old, Component candidate) {
+        OptionalInt from = old.estimatedPowerDrawW();
+        OptionalInt to = candidate.estimatedPowerDrawW();
+        return from.isEmpty() || to.isEmpty() || to.getAsInt() > from.getAsInt();
     }
 
     private static int interfaceRank(Storage storage) {
