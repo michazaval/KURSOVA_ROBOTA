@@ -112,7 +112,11 @@ matters", what to check) and `expert-compatibility-checklist`. No product specs 
   for GAMING/WORKSTATION always and for BALANCED unless the CPU is known to have iGPU). `budget` is present whenever `budgetUah`
   is given (UNKNOWN with `knownTotalUah=null` when nothing is priced), never FITS for an incomplete proposal; a candidate is
   skipped only if its known price plus the cheapest known price of each still-needed later category exceeds the budget; unpriced
-  candidates are never excluded. `budgetVerified` only when every proposed part is priced. Notes explain empty catalog / budget /
+  candidates are never excluded. **Budget-aware ranking** (only when `budgetUah` is given): a first search considers only parts
+  with a known price, so a fully priced proposal (FITS/OVER) is found whenever one exists within the budget and the search
+  bounds; only if none exists, a second search allows unpriced parts, ranked after the priced ones, so they appear only where
+  a category cannot otherwise be filled (status UNKNOWN, unpriced lines listed, and a hint when a category has no priced part
+  at all). Without a budget the ranking is unchanged. `budgetVerified` only when every proposed part is priced. Notes explain empty catalog / budget /
   no fit with the other choices, and a capped search.
 
 ## Remote connectivity (bonus B2, not in the offline release)
