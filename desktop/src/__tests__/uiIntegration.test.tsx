@@ -145,6 +145,7 @@ describe('FORGE Desktop UI Integration (PRD v1.2 Offline Release)', () => {
     const validCsv = [
       LOCAL_PRICE_HEADER,
       'gpu-rtx-4070-super;28000;Telemart;https://telemart.ua/gpu;2026-11-30',
+      'gpu-rtx-4070-super;29500;Rozetka;https://rozetka.com.ua/gpu;2026-12-01',
       'cpu-ryzen-7-7800x3d;18000;Rozetka;https://rozetka.com.ua/cpu;2026-10-01',
     ].join('\n');
 
@@ -160,16 +161,22 @@ describe('FORGE Desktop UI Integration (PRD v1.2 Offline Release)', () => {
 
     expect(screen.queryByText(/В наявності/i)).toBeNull();
 
-    // Atomic bad CSV rejection preserves prior prices
+    // Atomic bad CSV rejection preserves prior prices AND shows persistent per-line error banner with dismiss (#26)
     const badCsv = `${LOCAL_PRICE_HEADER}\nunknown-part;9999;BadShop;;2026-12-01`;
     const badFile = new File([badCsv], 'bad.csv', { type: 'text/csv' });
     Object.defineProperty(badFile, 'text', { value: async () => badCsv });
     fireEvent.change(csvInput, { target: { files: [badFile] } });
 
     await waitFor(() => {
-      expect(screen.getByText(/невідомий componentId/i)).toBeTruthy();
+      expect(screen.getByRole('alert')).toBeTruthy();
+      expect(screen.getAllByText(/невідомий componentId/i).length).toBeGreaterThan(0);
     });
     expect(screen.getAllByText(/ціна станом на 30\.11\.2026/i).length).toBeGreaterThan(0);
+
+    fireEvent.click(screen.getByRole('button', { name: /Закрити помилку імпорту CSV/i }));
+    await waitFor(() => {
+      expect(screen.queryByRole('alert')).toBeNull();
+    });
 
     fireEvent.change(screen.getByLabelText(/Бюджет/i), { target: { value: '40000' } });
     fireEvent.change(screen.getByLabelText(/Ручна ціна для Відеокарта/i), {
@@ -178,11 +185,25 @@ describe('FORGE Desktop UI Integration (PRD v1.2 Offline Release)', () => {
 
     await waitFor(() => {
       expect(screen.getByText(/OVER/i)).toBeTruthy();
+      expect(screen.getByText(/Java FR09/i)).toBeTruthy();
     });
 
+    // Switch to StudioView: verify authoritative OVER verdict, inline manual price editor, and multi-seller /prices/{componentId} breakdown (#26)
     fireEvent.keyDown(window, { key: '1', altKey: true });
     await waitFor(() => {
       expect(screen.getByText(/OVER/i)).toBeTruthy();
+      expect(screen.getByText(/Продавці \(локальний файл\)/i)).toBeTruthy();
+      expect(screen.getByText(/^Telemart$/)).toBeTruthy();
+      expect(screen.getByText(/^Rozetka$/)).toBeTruthy();
+    });
+
+    // Clear manual price via inline Studio button and confirm manual draft clears cleanly
+    fireEvent.click(screen.getByRole('button', { name: /Скинути ручну ціну/i }));
+    await waitFor(() => {
+      const studioManualInput = screen.getByLabelText(
+        /Ручна ціна для NVIDIA GeForce RTX 4070 SUPER FE/i,
+      ) as HTMLInputElement;
+      expect(studioManualInput.value).toBe('');
     });
   });
 

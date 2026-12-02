@@ -1,4 +1,4 @@
-import React, { Suspense, lazy, useMemo } from 'react';
+import React, { Suspense, lazy, useEffect, useMemo, useState } from 'react';
 import {
   Check,
   ChevronRight,
@@ -13,6 +13,7 @@ import {
   PanelRightOpen,
   Sparkles,
   Trash2,
+  X,
 } from 'lucide-react';
 import { CATEGORY_META, CATEGORY_ORDER } from '../types/domain';
 import type { ComponentCategory } from '../types/domain';
@@ -20,7 +21,11 @@ import type { CameraPreset } from '../types/ui';
 import { useForge } from '../store/useForgeStore';
 import { useTelemetryValue } from '../store/TelemetryContext';
 import { formatObservedAt, formatUah, getComponentById } from '../data/buildSchema';
-import { formatIsoDateShortUk } from '../data/localPrices';
+import {
+  formatIsoDateShortUk,
+  isPriceOlderThan30Days,
+  MAX_PRICE_UAH,
+} from '../data/localPrices';
 import { resolveEffectiveComponentPrice } from '../data/budget';
 import { openSafeExternalUrl } from '../data/apiClient';
 import { CategoryIcon } from './Icons';
@@ -67,10 +72,12 @@ export const StudioView: React.FC = () => {
     catalog,
     validation,
     localPrices,
+    selectedComponentPrices,
     budgetEvaluation,
     selectedSlot,
     focusSlotIn3D,
     selectComponent,
+    setManualPrice,
     renameBuild,
     commitBuildName,
     sceneControls,
@@ -108,6 +115,15 @@ export const StudioView: React.FC = () => {
   const currentPrice = currentComponent
     ? resolveEffectiveComponentPrice(currentComponent, build.manualPrices, localPrices)
     : null;
+  const savedManualPrice = currentComponent
+    ? build.manualPrices[currentComponent.id]?.priceUah
+    : undefined;
+  const [manualDraft, setManualDraft] = useState<string>(() =>
+    savedManualPrice !== undefined ? String(savedManualPrice) : '',
+  );
+  useEffect(() => {
+    setManualDraft(savedManualPrice !== undefined ? String(savedManualPrice) : '');
+  }, [currentComponent?.id, savedManualPrice]);
   const filledSlotCount = CATEGORY_ORDER.filter((c) => build.slots[c]).length;
 
   const handleOpenOfferUrl = async (url: string) => {
@@ -171,11 +187,11 @@ export const StudioView: React.FC = () => {
           <div className="mt-2.5 flex items-baseline justify-between gap-2">
             <div>
               <span className="font-mono text-[14px] font-semibold tracking-[-0.02em] text-[var(--text-primary)]">
-                {budgetEvaluation.knownTotalUah > 0
+                {budgetEvaluation.pricesAvailable && budgetEvaluation.knownTotalUah > 0
                   ? formatUah(budgetEvaluation.knownTotalUah)
                   : 'Ціна невідома'}
               </span>
-              {budgetEvaluation.knownTotalUah > 0 && (
+              {budgetEvaluation.pricesAvailable && budgetEvaluation.knownTotalUah > 0 && (
                 <div className="mt-0.5 font-mono text-[9.5px] text-[var(--text-muted)]">
                   {budgetEvaluation.weakestSource === 'LOCAL'
                     ? `ціна станом на ${formatIsoDateShortUk(budgetEvaluation.oldestObservedAt)}`
@@ -546,6 +562,119 @@ export const StudioView: React.FC = () => {
                         </button>
                       )}
                     </div>
+
+                    {/* Inline FR09 Manual Price Override inside Studio Inspector (#26) */}
+                    <div className="mt-3 flex items-center gap-2 border-t border-[var(--border-subtle)] pt-2.5">
+                      <label
+                        htmlFor="forge-studio-manual-price"
+                        className="shrink-0 text-[10px] font-medium tracking-[0.06em] uppercase text-[var(--text-muted)]"
+                      >
+                        Ручна ціна (₴)
+                      </label>
+                      <input
+                        id="forge-studio-manual-price"
+                        type="text"
+                        inputMode="decimal"
+                        aria-label={`Ручна ціна для ${currentComponent.name}`}
+                        placeholder="Ввести ₴"
+                        value={manualDraft}
+                        onChange={(e) => {
+                          const raw = e.target.value;
+                          setManualDraft(raw);
+                          const trimmed = raw.trim().replace(',', '.');
+                          if (trimmed === '') {
+                            setManualPrice(currentComponent.id, null);
+                            return;
+                          }
+                          if (/^\d+(?:\.\d{1,2})?$/.test(trimmed)) {
+                            const num = Number(trimmed);
+                            if (Number.isFinite(num) && num > 0 && num <= MAX_PRICE_UAH) {
+                              setManualPrice(currentComponent.id, num);
+                            }
+                          }
+                        }}
+                        onBlur={() => {
+                          const trimmed = manualDraft.trim().replace(',', '.');
+                          if (trimmed === '') {
+                            setManualPrice(currentComponent.id, null);
+                            setManualDraft('');
+                            return;
+                          }
+                          if (/^\d+(?:\.\d{1,2})?$/.test(trimmed)) {
+                            const num = Number(trimmed);
+                            if (Number.isFinite(num) && num > 0 && num <= MAX_PRICE_UAH) {
+                              setManualPrice(currentComponent.id, num);
+                              setManualDraft(String(Math.round(num * 100) / 100));
+                              return;
+                            }
+                          }
+                          setManualDraft(
+                            savedManualPrice !== undefined ? String(savedManualPrice) : '',
+                          );
+                        }}
+                        className="min-w-0 flex-1 rounded-[7px] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2 py-1 font-mono text-[11px] text-[var(--text-primary)]"
+                      />
+                      {savedManualPrice !== undefined && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setManualPrice(currentComponent.id, null);
+                            setManualDraft('');
+                          }}
+                          aria-label={`Скинути ручну ціну для ${currentComponent.name}`}
+                          title="Скинути ручну ціну"
+                          className="rounded-[6px] p-1 text-[var(--text-muted)] transition-colors hover:bg-[var(--bg-canvas)] hover:text-[var(--text-primary)]"
+                        >
+                          <X className="h-3.5 w-3.5" />
+                        </button>
+                      )}
+                    </div>
+
+                    {/* Per-component seller breakdown from Java GET /api/v1/prices/{componentId} (#26 / FR10) */}
+                    {selectedComponentPrices.length > 0 && (
+                      <div className="mt-3 border-t border-[var(--border-subtle)] pt-2.5">
+                        <div className="flex items-center justify-between text-[9.5px] font-medium tracking-[0.08em] uppercase text-[var(--text-muted)]">
+                          <span>Продавці (локальний файл)</span>
+                          <span className="font-mono">{selectedComponentPrices.length}</span>
+                        </div>
+                        <div className="mt-1.5 flex flex-col gap-1.5">
+                          {selectedComponentPrices.map((row) => {
+                            const aged = isPriceOlderThan30Days(row.observedAt);
+                            return (
+                              <div
+                                key={`${row.seller}-${row.observedAt}-${row.priceUah}`}
+                                className="flex items-center justify-between gap-2 rounded-[7px] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 py-1.5"
+                              >
+                                <div className="min-w-0">
+                                  <div className="truncate text-[11px] font-medium text-[var(--text-primary)]">
+                                    {row.seller}
+                                  </div>
+                                  <div className="font-mono text-[9.5px] text-[var(--text-muted)]">
+                                    ціна станом на {formatIsoDateShortUk(row.observedAt)}
+                                    {aged ? ' · може бути неактуальною' : ''}
+                                  </div>
+                                </div>
+                                <div className="flex shrink-0 items-center gap-1.5">
+                                  <span className="font-mono text-[11.5px] font-semibold text-[var(--text-primary)]">
+                                    {formatUah(row.priceUah)}
+                                  </span>
+                                  {row.url && (
+                                    <button
+                                      type="button"
+                                      onClick={() => void handleOpenOfferUrl(row.url!)}
+                                      aria-label={`Відкрити пропозицію ${row.seller}`}
+                                      className="rounded-[6px] p-1 text-[var(--text-muted)] transition-colors hover:bg-[var(--bg-surface)] hover:text-[var(--accent)]"
+                                    >
+                                      <ExternalLink className="h-3 w-3" />
+                                    </button>
+                                  )}
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
                   </div>
                 ) : build.slots[selectedSlot] ? (
                   <div className="forge-surface flex items-center justify-between gap-2 p-3.5 text-xs text-[var(--text-secondary)]">

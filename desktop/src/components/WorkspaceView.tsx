@@ -65,6 +65,8 @@ export const WorkspaceView: React.FC = () => {
     catalog,
     validation,
     localPrices,
+    csvImportErrorUk,
+    clearCsvImportError,
     importPricesCsv,
     budgetEvaluation,
     filters,
@@ -1026,7 +1028,7 @@ export const WorkspaceView: React.FC = () => {
           </div>
 
           {/* FR10 Zero-price state CTA or Budget Verdict */}
-          {budgetEvaluation.knownTotalUah === 0 ? (
+          {!budgetEvaluation.pricesAvailable ? (
             <div className="mt-2 flex items-center justify-between gap-2 rounded-[8px] border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 py-1.5">
               <span className="font-mono text-[10px] text-[var(--status-unknown)]">
                 бюджет не перевірено — немає цін
@@ -1068,9 +1070,28 @@ export const WorkspaceView: React.FC = () => {
             </>
           )}
 
+          {/* Persistent per-line CSV import error banner (#26 / FR10) */}
+          {csvImportErrorUk && (
+            <div
+              role="alert"
+              className="mt-2 flex items-start justify-between gap-2 rounded-[8px] border border-red-500/35 bg-red-500/10 px-2.5 py-2 text-[10.5px] leading-snug text-[var(--status-conflict)]"
+            >
+              <span className="min-w-0 break-words font-mono">{csvImportErrorUk}</span>
+              <button
+                type="button"
+                onClick={clearCsvImportError}
+                aria-label="Закрити помилку імпорту CSV"
+                className="shrink-0 rounded-[4px] p-0.5 text-[var(--status-conflict)] opacity-80 transition-opacity hover:opacity-100"
+              >
+                <X className="h-3 w-3" />
+              </button>
+            </div>
+          )}
+
           <div className="mt-2 flex items-center justify-between gap-2 text-[10px] text-[var(--text-muted)]">
             <span className="font-mono">
               Локальних цін: {localPrices.length}
+              {budgetEvaluation.authority === 'JAVA_API' ? ' · Java FR09' : ''}
             </span>
             <button
               type="button"
@@ -1097,11 +1118,11 @@ export const WorkspaceView: React.FC = () => {
               Відома сума
             </div>
             <div className="mt-1 font-mono text-[14px] font-semibold text-[var(--text-primary)]">
-              {budgetEvaluation.knownTotalUah > 0
+              {budgetEvaluation.pricesAvailable && budgetEvaluation.knownTotalUah > 0
                 ? formatUah(budgetEvaluation.knownTotalUah)
                 : 'Ціна невідома'}
             </div>
-            {budgetEvaluation.knownTotalUah > 0 && (
+            {budgetEvaluation.pricesAvailable && budgetEvaluation.knownTotalUah > 0 && (
               <div className="mt-0.5 font-mono text-[9.5px] text-[var(--text-muted)]">
                 {budgetEvaluation.weakestSource === 'LOCAL'
                   ? `ціна станом на ${formatIsoDateShortUk(budgetEvaluation.oldestObservedAt)}`
