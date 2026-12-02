@@ -1,0 +1,2302 @@
+{
+  "openapi" : "3.1.0",
+  "info" : {
+    "title" : "OpenAPI definition",
+    "version" : "v0"
+  },
+  "servers" : [ {
+    "url" : "http://127.0.0.1:34313",
+    "description" : "Generated server url"
+  } ],
+  "paths" : {
+    "/api/v1/catalog/components/{id}" : {
+      "get" : {
+        "tags" : [ "catalog-controller" ],
+        "operationId" : "get",
+        "parameters" : [ {
+          "name" : "id",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "oneOf" : [ {
+                    "$ref" : "#/components/schemas/ComputerCase"
+                  }, {
+                    "$ref" : "#/components/schemas/Cooler"
+                  }, {
+                    "$ref" : "#/components/schemas/GraphicsCard"
+                  }, {
+                    "$ref" : "#/components/schemas/Memory"
+                  }, {
+                    "$ref" : "#/components/schemas/Motherboard"
+                  }, {
+                    "$ref" : "#/components/schemas/PowerSupply"
+                  }, {
+                    "$ref" : "#/components/schemas/Processor"
+                  }, {
+                    "$ref" : "#/components/schemas/Storage"
+                  } ]
+                }
+              }
+            }
+          }
+        }
+      },
+      "put" : {
+        "tags" : [ "catalog-controller" ],
+        "operationId" : "update",
+        "parameters" : [ {
+          "name" : "id",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "type" : "string",
+                "format" : "byte"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "oneOf" : [ {
+                    "$ref" : "#/components/schemas/ComputerCase"
+                  }, {
+                    "$ref" : "#/components/schemas/Cooler"
+                  }, {
+                    "$ref" : "#/components/schemas/GraphicsCard"
+                  }, {
+                    "$ref" : "#/components/schemas/Memory"
+                  }, {
+                    "$ref" : "#/components/schemas/Motherboard"
+                  }, {
+                    "$ref" : "#/components/schemas/PowerSupply"
+                  }, {
+                    "$ref" : "#/components/schemas/Processor"
+                  }, {
+                    "$ref" : "#/components/schemas/Storage"
+                  } ]
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete" : {
+        "tags" : [ "catalog-controller" ],
+        "operationId" : "delete",
+        "parameters" : [ {
+          "name" : "id",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/builds/{id}/manual-prices/{componentId}" : {
+      "put" : {
+        "tags" : [ "build-controller" ],
+        "operationId" : "setManualPrice",
+        "parameters" : [ {
+          "name" : "id",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "componentId",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ManualPriceRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BuildView"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete" : {
+        "tags" : [ "build-controller" ],
+        "operationId" : "clearManualPrice",
+        "parameters" : [ {
+          "name" : "id",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "componentId",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "expectedRevision",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BuildView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/builds/{id}/items/{componentId}" : {
+      "put" : {
+        "tags" : [ "build-controller" ],
+        "operationId" : "setQuantity",
+        "parameters" : [ {
+          "name" : "id",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "componentId",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/SetQuantityRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BuildView"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete" : {
+        "tags" : [ "build-controller" ],
+        "operationId" : "removeItem",
+        "parameters" : [ {
+          "name" : "id",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "componentId",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "expectedRevision",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BuildView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/recommendations" : {
+      "post" : {
+        "tags" : [ "planning-controller" ],
+        "operationId" : "recommend",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/RecommendationRequestDto"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/RecommendationResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/prices/import" : {
+      "post" : {
+        "tags" : [ "price-controller" ],
+        "operationId" : "importCsv",
+        "requestBody" : {
+          "content" : {
+            "text/csv" : {
+              "schema" : {
+                "type" : "string",
+                "format" : "byte"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PriceImportResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/compatibility/check" : {
+      "post" : {
+        "tags" : [ "planning-controller" ],
+        "operationId" : "check",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/CompatibilityCheckRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CompatibilityReport"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/catalog/import" : {
+      "post" : {
+        "tags" : [ "catalog-controller" ],
+        "operationId" : "importCatalog",
+        "parameters" : [ {
+          "name" : "mode",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "default" : "ADD_ONLY",
+            "enum" : [ "ADD_ONLY", "UPSERT" ]
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "type" : "string",
+                "format" : "byte"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ImportResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/catalog/components" : {
+      "get" : {
+        "tags" : [ "catalog-controller" ],
+        "operationId" : "search",
+        "parameters" : [ {
+          "name" : "q",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "category",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "enum" : [ "CPU", "MOTHERBOARD", "MEMORY", "GPU", "STORAGE", "PSU", "CASE", "COOLER" ]
+          }
+        }, {
+          "name" : "range",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          }
+        }, {
+          "name" : "eq",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          }
+        }, {
+          "name" : "sort",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "desc",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "boolean",
+            "default" : false
+          }
+        }, {
+          "name" : "compatibleWith",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "limit",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32",
+            "default" : 100
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/SearchResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post" : {
+        "tags" : [ "catalog-controller" ],
+        "operationId" : "create",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "type" : "string",
+                "format" : "byte"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "oneOf" : [ {
+                    "$ref" : "#/components/schemas/ComputerCase"
+                  }, {
+                    "$ref" : "#/components/schemas/Cooler"
+                  }, {
+                    "$ref" : "#/components/schemas/GraphicsCard"
+                  }, {
+                    "$ref" : "#/components/schemas/Memory"
+                  }, {
+                    "$ref" : "#/components/schemas/Motherboard"
+                  }, {
+                    "$ref" : "#/components/schemas/PowerSupply"
+                  }, {
+                    "$ref" : "#/components/schemas/Processor"
+                  }, {
+                    "$ref" : "#/components/schemas/Storage"
+                  } ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/builds" : {
+      "get" : {
+        "tags" : [ "build-controller" ],
+        "operationId" : "list",
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/BuildSummary"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post" : {
+        "tags" : [ "build-controller" ],
+        "operationId" : "create_1",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/CreateBuildRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BuildView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/builds/{id}/items" : {
+      "post" : {
+        "tags" : [ "build-controller" ],
+        "operationId" : "addItem",
+        "parameters" : [ {
+          "name" : "id",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/AddItemRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BuildView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/builds/{id}/duplicate" : {
+      "post" : {
+        "tags" : [ "build-controller" ],
+        "operationId" : "duplicate",
+        "parameters" : [ {
+          "name" : "id",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/DuplicateBuildRequest"
+              }
+            }
+          }
+        },
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BuildView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/builds/import" : {
+      "post" : {
+        "tags" : [ "build-controller" ],
+        "operationId" : "importBuild",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "type" : "string",
+                "format" : "byte"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BuildView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/builds/{id}" : {
+      "get" : {
+        "tags" : [ "build-controller" ],
+        "operationId" : "get_1",
+        "parameters" : [ {
+          "name" : "id",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BuildView"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete" : {
+        "tags" : [ "build-controller" ],
+        "operationId" : "delete_1",
+        "parameters" : [ {
+          "name" : "id",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK"
+          }
+        }
+      },
+      "patch" : {
+        "tags" : [ "build-controller" ],
+        "operationId" : "rename",
+        "parameters" : [ {
+          "name" : "id",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/RenameBuildRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BuildView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/prices" : {
+      "get" : {
+        "tags" : [ "price-controller" ],
+        "operationId" : "listing",
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PriceListing"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/prices/{componentId}" : {
+      "get" : {
+        "tags" : [ "price-controller" ],
+        "operationId" : "rows",
+        "parameters" : [ {
+          "name" : "componentId",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PriceRows"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/health" : {
+      "get" : {
+        "tags" : [ "health-controller" ],
+        "operationId" : "health",
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/HealthResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/catalog/export" : {
+      "get" : {
+        "tags" : [ "catalog-controller" ],
+        "operationId" : "export",
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "type" : "string",
+                  "format" : "byte"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/builds/{id}/export" : {
+      "get" : {
+        "tags" : [ "build-controller" ],
+        "operationId" : "export_1",
+        "parameters" : [ {
+          "name" : "id",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "type" : "string",
+                  "format" : "byte"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/builds/{id}/compatibility" : {
+      "get" : {
+        "tags" : [ "build-controller" ],
+        "operationId" : "compatibility",
+        "parameters" : [ {
+          "name" : "id",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CompatibilityReport"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/builds/{id}/budget" : {
+      "get" : {
+        "tags" : [ "build-controller" ],
+        "operationId" : "budget",
+        "parameters" : [ {
+          "name" : "id",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "budgetUah",
+          "in" : "query",
+          "required" : true,
+          "schema" : {
+            "type" : "number"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BudgetEvaluation"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/assistant" : {
+      "get" : {
+        "tags" : [ "reserved-namespaces-controller" ],
+        "operationId" : "reserved",
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put" : {
+        "tags" : [ "reserved-namespaces-controller" ],
+        "operationId" : "reserved_2",
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post" : {
+        "tags" : [ "reserved-namespaces-controller" ],
+        "operationId" : "reserved_1",
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete" : {
+        "tags" : [ "reserved-namespaces-controller" ],
+        "operationId" : "reserved_3",
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        }
+      },
+      "options" : {
+        "tags" : [ "reserved-namespaces-controller" ],
+        "operationId" : "reserved_6",
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        }
+      },
+      "head" : {
+        "tags" : [ "reserved-namespaces-controller" ],
+        "operationId" : "reserved_5",
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch" : {
+        "tags" : [ "reserved-namespaces-controller" ],
+        "operationId" : "reserved_4",
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/offers" : {
+      "get" : {
+        "tags" : [ "reserved-namespaces-controller" ],
+        "operationId" : "reserved_7",
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put" : {
+        "tags" : [ "reserved-namespaces-controller" ],
+        "operationId" : "reserved_9",
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post" : {
+        "tags" : [ "reserved-namespaces-controller" ],
+        "operationId" : "reserved_8",
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete" : {
+        "tags" : [ "reserved-namespaces-controller" ],
+        "operationId" : "reserved_10",
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        }
+      },
+      "options" : {
+        "tags" : [ "reserved-namespaces-controller" ],
+        "operationId" : "reserved_13",
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        }
+      },
+      "head" : {
+        "tags" : [ "reserved-namespaces-controller" ],
+        "operationId" : "reserved_12",
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch" : {
+        "tags" : [ "reserved-namespaces-controller" ],
+        "operationId" : "reserved_11",
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/offers/**" : {
+      "get" : {
+        "tags" : [ "reserved-namespaces-controller" ],
+        "operationId" : "reserved_14",
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put" : {
+        "tags" : [ "reserved-namespaces-controller" ],
+        "operationId" : "reserved_16",
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post" : {
+        "tags" : [ "reserved-namespaces-controller" ],
+        "operationId" : "reserved_15",
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete" : {
+        "tags" : [ "reserved-namespaces-controller" ],
+        "operationId" : "reserved_17",
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        }
+      },
+      "options" : {
+        "tags" : [ "reserved-namespaces-controller" ],
+        "operationId" : "reserved_20",
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        }
+      },
+      "head" : {
+        "tags" : [ "reserved-namespaces-controller" ],
+        "operationId" : "reserved_19",
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch" : {
+        "tags" : [ "reserved-namespaces-controller" ],
+        "operationId" : "reserved_18",
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/assistant/**" : {
+      "get" : {
+        "tags" : [ "reserved-namespaces-controller" ],
+        "operationId" : "reserved_21",
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put" : {
+        "tags" : [ "reserved-namespaces-controller" ],
+        "operationId" : "reserved_23",
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post" : {
+        "tags" : [ "reserved-namespaces-controller" ],
+        "operationId" : "reserved_22",
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete" : {
+        "tags" : [ "reserved-namespaces-controller" ],
+        "operationId" : "reserved_24",
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        }
+      },
+      "options" : {
+        "tags" : [ "reserved-namespaces-controller" ],
+        "operationId" : "reserved_27",
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        }
+      },
+      "head" : {
+        "tags" : [ "reserved-namespaces-controller" ],
+        "operationId" : "reserved_26",
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch" : {
+        "tags" : [ "reserved-namespaces-controller" ],
+        "operationId" : "reserved_25",
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components" : {
+    "schemas" : {
+      "Component" : {
+        "type" : "object",
+        "discriminator" : {
+          "propertyName" : "category"
+        },
+        "properties" : {
+          "id" : {
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "manufacturer" : {
+            "type" : "string"
+          },
+          "mpn" : {
+            "type" : "string"
+          },
+          "verification" : {
+            "type" : "string",
+            "enum" : [ "UNVERIFIED", "VERIFIED" ]
+          },
+          "sourceUrl" : {
+            "type" : "string"
+          },
+          "category" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "category" ]
+      },
+      "ComputerCase" : {
+        "allOf" : [ {
+          "$ref" : "#/components/schemas/Component"
+        }, {
+          "type" : "object",
+          "properties" : {
+            "motherboardFormFactors" : {
+              "type" : "array",
+              "items" : {
+                "type" : "string",
+                "enum" : [ "E_ATX", "ATX", "MICRO_ATX", "MINI_ITX" ]
+              },
+              "uniqueItems" : true
+            },
+            "psuFormFactors" : {
+              "type" : "array",
+              "items" : {
+                "type" : "string",
+                "enum" : [ "ATX", "SFX", "SFX_L" ]
+              },
+              "uniqueItems" : true
+            },
+            "maxGpuLengthMm" : {
+              "type" : "integer",
+              "format" : "int32"
+            },
+            "maxCoolerHeightMm" : {
+              "type" : "integer",
+              "format" : "int32"
+            },
+            "radiatorSizesMm" : {
+              "type" : "array",
+              "items" : {
+                "type" : "integer",
+                "format" : "int32"
+              },
+              "uniqueItems" : true
+            }
+          }
+        } ]
+      },
+      "Cooler" : {
+        "allOf" : [ {
+          "$ref" : "#/components/schemas/Component"
+        }, {
+          "type" : "object",
+          "properties" : {
+            "coolerType" : {
+              "type" : "string",
+              "enum" : [ "AIR", "AIO" ]
+            },
+            "sockets" : {
+              "type" : "array",
+              "items" : {
+                "type" : "string"
+              },
+              "uniqueItems" : true
+            },
+            "heightMm" : {
+              "type" : "integer",
+              "format" : "int32"
+            },
+            "radiatorSizeMm" : {
+              "type" : "integer",
+              "format" : "int32"
+            }
+          }
+        } ]
+      },
+      "GraphicsCard" : {
+        "allOf" : [ {
+          "$ref" : "#/components/schemas/Component"
+        }, {
+          "type" : "object",
+          "properties" : {
+            "gpuChip" : {
+              "type" : "string"
+            },
+            "vramGb" : {
+              "type" : "integer",
+              "format" : "int32"
+            },
+            "lengthMm" : {
+              "type" : "integer",
+              "format" : "int32"
+            },
+            "boardPowerW" : {
+              "type" : "integer",
+              "format" : "int32"
+            },
+            "powerConnectors" : {
+              "type" : "object",
+              "additionalProperties" : {
+                "type" : "integer",
+                "format" : "int32"
+              }
+            }
+          }
+        } ]
+      },
+      "Memory" : {
+        "allOf" : [ {
+          "$ref" : "#/components/schemas/Component"
+        }, {
+          "type" : "object",
+          "properties" : {
+            "memoryType" : {
+              "type" : "string",
+              "enum" : [ "DDR3", "DDR4", "DDR5" ]
+            },
+            "modules" : {
+              "type" : "integer",
+              "format" : "int32"
+            },
+            "capacityPerModuleGb" : {
+              "type" : "integer",
+              "format" : "int32"
+            },
+            "speedMts" : {
+              "type" : "integer",
+              "format" : "int32"
+            }
+          }
+        } ]
+      },
+      "Motherboard" : {
+        "allOf" : [ {
+          "$ref" : "#/components/schemas/Component"
+        }, {
+          "type" : "object",
+          "properties" : {
+            "socket" : {
+              "type" : "string"
+            },
+            "chipset" : {
+              "type" : "string"
+            },
+            "formFactor" : {
+              "type" : "string",
+              "enum" : [ "E_ATX", "ATX", "MICRO_ATX", "MINI_ITX" ]
+            },
+            "memoryType" : {
+              "type" : "string",
+              "enum" : [ "DDR3", "DDR4", "DDR5" ]
+            },
+            "memorySlots" : {
+              "type" : "integer",
+              "format" : "int32"
+            },
+            "maxMemoryGb" : {
+              "type" : "integer",
+              "format" : "int32"
+            },
+            "m2Slots" : {
+              "type" : "integer",
+              "format" : "int32"
+            },
+            "sataPorts" : {
+              "type" : "integer",
+              "format" : "int32"
+            },
+            "m2SataSlots" : {
+              "type" : "integer",
+              "format" : "int32"
+            },
+            "supportedCpuIds" : {
+              "type" : "array",
+              "items" : {
+                "type" : "string"
+              },
+              "uniqueItems" : true
+            }
+          }
+        } ]
+      },
+      "PowerSupply" : {
+        "allOf" : [ {
+          "$ref" : "#/components/schemas/Component"
+        }, {
+          "type" : "object",
+          "properties" : {
+            "wattage" : {
+              "type" : "integer",
+              "format" : "int32"
+            },
+            "formFactor" : {
+              "type" : "string",
+              "enum" : [ "ATX", "SFX", "SFX_L" ]
+            },
+            "efficiency" : {
+              "type" : "string"
+            },
+            "connectors" : {
+              "type" : "object",
+              "additionalProperties" : {
+                "type" : "integer",
+                "format" : "int32"
+              }
+            }
+          }
+        } ]
+      },
+      "Processor" : {
+        "allOf" : [ {
+          "$ref" : "#/components/schemas/Component"
+        }, {
+          "type" : "object",
+          "properties" : {
+            "socket" : {
+              "type" : "string"
+            },
+            "cores" : {
+              "type" : "integer",
+              "format" : "int32"
+            },
+            "threads" : {
+              "type" : "integer",
+              "format" : "int32"
+            },
+            "boostClockGhz" : {
+              "type" : "number",
+              "format" : "double"
+            },
+            "tdpW" : {
+              "type" : "integer",
+              "format" : "int32"
+            },
+            "memoryTypes" : {
+              "type" : "array",
+              "items" : {
+                "type" : "string",
+                "enum" : [ "DDR3", "DDR4", "DDR5" ]
+              },
+              "uniqueItems" : true
+            },
+            "integratedGraphics" : {
+              "type" : "boolean"
+            },
+            "maxPowerW" : {
+              "type" : "integer",
+              "format" : "int32"
+            },
+            "boxCoolerIncluded" : {
+              "type" : "boolean"
+            }
+          }
+        } ]
+      },
+      "Storage" : {
+        "allOf" : [ {
+          "$ref" : "#/components/schemas/Component"
+        }, {
+          "type" : "object",
+          "properties" : {
+            "storageInterface" : {
+              "type" : "string",
+              "enum" : [ "NVME_M2", "SATA_M2", "SATA_25", "SATA_35" ]
+            },
+            "capacityGb" : {
+              "type" : "integer",
+              "format" : "int32"
+            }
+          }
+        } ]
+      },
+      "ManualPriceRequest" : {
+        "type" : "object",
+        "properties" : {
+          "priceUah" : {
+            "type" : "number"
+          },
+          "expectedRevision" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }
+      },
+      "BuildEntry" : {
+        "type" : "object",
+        "properties" : {
+          "componentId" : {
+            "type" : "string"
+          },
+          "category" : {
+            "type" : "string",
+            "enum" : [ "CPU", "MOTHERBOARD", "MEMORY", "GPU", "STORAGE", "PSU", "CASE", "COOLER" ]
+          },
+          "quantity" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }
+      },
+      "BuildView" : {
+        "type" : "object",
+        "properties" : {
+          "build" : {
+            "$ref" : "#/components/schemas/PCBuild"
+          },
+          "compatibility" : {
+            "$ref" : "#/components/schemas/CompatibilityReport"
+          }
+        }
+      },
+      "CompatibilityReport" : {
+        "type" : "object",
+        "properties" : {
+          "overall" : {
+            "type" : "string",
+            "enum" : [ "NOT_APPLICABLE", "PASS", "WARNING", "UNKNOWN", "CONFLICT" ]
+          },
+          "complete" : {
+            "type" : "boolean"
+          },
+          "missingCategories" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string",
+              "enum" : [ "CPU", "MOTHERBOARD", "MEMORY", "GPU", "STORAGE", "PSU", "CASE", "COOLER" ]
+            }
+          },
+          "results" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/RuleResult"
+            }
+          },
+          "unverifiedComponentIds" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "estimatedPowerDrawW" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "verifiedCompatible" : {
+            "type" : "boolean"
+          }
+        }
+      },
+      "ManualPrice" : {
+        "type" : "object",
+        "properties" : {
+          "priceUah" : {
+            "type" : "number"
+          },
+          "enteredAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          }
+        }
+      },
+      "PCBuild" : {
+        "type" : "object",
+        "properties" : {
+          "id" : {
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "revision" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "createdAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "updatedAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "entries" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/BuildEntry"
+            }
+          },
+          "manualPrices" : {
+            "type" : "object",
+            "additionalProperties" : {
+              "$ref" : "#/components/schemas/ManualPrice"
+            }
+          }
+        }
+      },
+      "RuleResult" : {
+        "type" : "object",
+        "properties" : {
+          "ruleId" : {
+            "type" : "string"
+          },
+          "status" : {
+            "type" : "string",
+            "enum" : [ "NOT_APPLICABLE", "PASS", "WARNING", "UNKNOWN", "CONFLICT" ]
+          },
+          "message" : {
+            "type" : "string"
+          },
+          "affectedIds" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "evidence" : {
+            "type" : "object",
+            "additionalProperties" : {
+              "type" : "string"
+            }
+          }
+        }
+      },
+      "SetQuantityRequest" : {
+        "type" : "object",
+        "properties" : {
+          "quantity" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "expectedRevision" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }
+      },
+      "RecommendationRequestDto" : {
+        "type" : "object",
+        "properties" : {
+          "purpose" : {
+            "type" : "string",
+            "enum" : [ "GAMING", "WORKSTATION", "BALANCED" ]
+          },
+          "budgetUah" : {
+            "type" : "number"
+          },
+          "saveAsName" : {
+            "type" : "string"
+          }
+        }
+      },
+      "BudgetEvaluation" : {
+        "type" : "object",
+        "properties" : {
+          "budgetUah" : {
+            "type" : "number"
+          },
+          "status" : {
+            "type" : "string",
+            "enum" : [ "FITS", "OVER", "UNKNOWN" ]
+          },
+          "knownTotalUah" : {
+            "type" : "number"
+          },
+          "unpricedLineCount" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "unpricedComponentIds" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "pricesAvailable" : {
+            "type" : "boolean"
+          },
+          "provenance" : {
+            "$ref" : "#/components/schemas/BudgetProvenance"
+          },
+          "lines" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/BudgetLine"
+            }
+          }
+        }
+      },
+      "BudgetLine" : {
+        "type" : "object",
+        "properties" : {
+          "componentId" : {
+            "type" : "string"
+          },
+          "category" : {
+            "type" : "string",
+            "enum" : [ "CPU", "MOTHERBOARD", "MEMORY", "GPU", "STORAGE", "PSU", "CASE", "COOLER" ]
+          },
+          "quantity" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "price" : {
+            "$ref" : "#/components/schemas/ResolvedPrice"
+          },
+          "lineTotalUah" : {
+            "type" : "number"
+          }
+        }
+      },
+      "BudgetProvenance" : {
+        "type" : "object",
+        "properties" : {
+          "allLive" : {
+            "type" : "boolean"
+          },
+          "includesLocal" : {
+            "type" : "boolean"
+          },
+          "oldestLocalObservedAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "anyPossiblyOutdated" : {
+            "type" : "boolean"
+          },
+          "includesStale" : {
+            "type" : "boolean"
+          },
+          "oldestStaleObservedAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "includesManual" : {
+            "type" : "boolean"
+          },
+          "earliestManualEnteredAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          }
+        }
+      },
+      "RecommendationResponse" : {
+        "type" : "object",
+        "properties" : {
+          "recommendation" : {
+            "$ref" : "#/components/schemas/RecommendationResult"
+          },
+          "savedBuildId" : {
+            "type" : "string"
+          }
+        }
+      },
+      "RecommendationResult" : {
+        "type" : "object",
+        "properties" : {
+          "purpose" : {
+            "type" : "string",
+            "enum" : [ "GAMING", "WORKSTATION", "BALANCED" ]
+          },
+          "entries" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/BuildEntry"
+            }
+          },
+          "candidates" : {
+            "type" : "object",
+            "additionalProperties" : {
+              "type" : "array",
+              "items" : {
+                "type" : "string"
+              }
+            }
+          },
+          "compatibility" : {
+            "$ref" : "#/components/schemas/CompatibilityReport"
+          },
+          "budget" : {
+            "$ref" : "#/components/schemas/BudgetEvaluation"
+          },
+          "budgetVerified" : {
+            "type" : "boolean"
+          },
+          "unpricedCandidateIds" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "notes" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          }
+        }
+      },
+      "ResolvedPrice" : {
+        "type" : "object",
+        "properties" : {
+          "unitPriceUah" : {
+            "type" : "number"
+          },
+          "source" : {
+            "type" : "string",
+            "enum" : [ "LIVE", "MANUAL", "LOCAL", "STALE" ]
+          },
+          "asOf" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "availability" : {
+            "type" : "string",
+            "enum" : [ "IN_STOCK", "OUT_OF_STOCK", "UNKNOWN" ]
+          },
+          "merchant" : {
+            "type" : "string"
+          },
+          "productUrl" : {
+            "type" : "string"
+          },
+          "possiblyOutdated" : {
+            "type" : "boolean"
+          }
+        }
+      },
+      "PriceImportResponse" : {
+        "type" : "object",
+        "properties" : {
+          "imported" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "totalRows" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }
+      },
+      "CompatibilityCheckRequest" : {
+        "type" : "object",
+        "properties" : {
+          "entries" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/EntryRequest"
+            }
+          }
+        }
+      },
+      "EntryRequest" : {
+        "type" : "object",
+        "properties" : {
+          "componentId" : {
+            "type" : "string"
+          },
+          "quantity" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }
+      },
+      "ImportResponse" : {
+        "type" : "object",
+        "properties" : {
+          "imported" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "catalogSize" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }
+      },
+      "CreateBuildRequest" : {
+        "type" : "object",
+        "properties" : {
+          "name" : {
+            "type" : "string"
+          }
+        }
+      },
+      "AddItemRequest" : {
+        "type" : "object",
+        "properties" : {
+          "componentId" : {
+            "type" : "string"
+          },
+          "quantity" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "expectedRevision" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }
+      },
+      "DuplicateBuildRequest" : {
+        "type" : "object",
+        "properties" : {
+          "name" : {
+            "type" : "string"
+          }
+        }
+      },
+      "RenameBuildRequest" : {
+        "type" : "object",
+        "properties" : {
+          "name" : {
+            "type" : "string"
+          },
+          "expectedRevision" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }
+      },
+      "PriceListing" : {
+        "type" : "object",
+        "properties" : {
+          "rows" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "pricedComponents" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "best" : {
+            "type" : "object",
+            "additionalProperties" : {
+              "$ref" : "#/components/schemas/ResolvedPrice"
+            }
+          }
+        }
+      },
+      "LocalPrice" : {
+        "type" : "object",
+        "properties" : {
+          "componentId" : {
+            "type" : "string"
+          },
+          "priceUah" : {
+            "type" : "number"
+          },
+          "seller" : {
+            "type" : "string"
+          },
+          "url" : {
+            "type" : "string"
+          },
+          "observedAt" : {
+            "type" : "string",
+            "format" : "date"
+          }
+        }
+      },
+      "PriceRows" : {
+        "type" : "object",
+        "properties" : {
+          "componentId" : {
+            "type" : "string"
+          },
+          "best" : {
+            "$ref" : "#/components/schemas/ResolvedPrice"
+          },
+          "rows" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/LocalPrice"
+            }
+          }
+        }
+      },
+      "HealthResponse" : {
+        "type" : "object",
+        "properties" : {
+          "service" : {
+            "type" : "string"
+          },
+          "status" : {
+            "type" : "string"
+          },
+          "apiVersion" : {
+            "type" : "string"
+          },
+          "catalogSize" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "catalogRecoveryNote" : {
+            "type" : "string"
+          },
+          "priceRecoveryNote" : {
+            "type" : "string"
+          },
+          "buildLoadProblems" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          }
+        }
+      },
+      "SearchResponse" : {
+        "type" : "object",
+        "properties" : {
+          "items" : {
+            "type" : "array",
+            "items" : {
+              "oneOf" : [ {
+                "$ref" : "#/components/schemas/ComputerCase"
+              }, {
+                "$ref" : "#/components/schemas/Cooler"
+              }, {
+                "$ref" : "#/components/schemas/GraphicsCard"
+              }, {
+                "$ref" : "#/components/schemas/Memory"
+              }, {
+                "$ref" : "#/components/schemas/Motherboard"
+              }, {
+                "$ref" : "#/components/schemas/PowerSupply"
+              }, {
+                "$ref" : "#/components/schemas/Processor"
+              }, {
+                "$ref" : "#/components/schemas/Storage"
+              } ]
+            }
+          },
+          "total" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }
+      },
+      "BuildSummary" : {
+        "type" : "object",
+        "properties" : {
+          "id" : {
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "revision" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "updatedAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "itemCount" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }
+      },
+      "ProblemDetail" : {
+        "type" : "object",
+        "properties" : {
+          "type" : {
+            "type" : "string",
+            "format" : "uri"
+          },
+          "title" : {
+            "type" : "string"
+          },
+          "status" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "detail" : {
+            "type" : "string"
+          },
+          "instance" : {
+            "type" : "string",
+            "format" : "uri"
+          },
+          "properties" : {
+            "type" : "object",
+            "additionalProperties" : { }
+          }
+        }
+      }
+    }
+  }
+}
