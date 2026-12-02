@@ -381,7 +381,10 @@ export const ForgeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   });
   // Java `GET /api/v1/prices` is the sole authoritative source for LOCAL prices (P1-3)
   const [localPrices, setLocalPrices] = useState<LocalPriceRecord[]>([]);
-  const [selectedComponentPrices, setSelectedComponentPrices] = useState<LocalPriceRecord[]>([]);
+  const [componentPriceResult, setComponentPriceResult] = useState<{
+    componentId: string;
+    rows: LocalPriceRecord[];
+  } | null>(null);
   const [csvImportErrorUk, setCsvImportErrorUk] = useState<string | null>(null);
   const [javaBudgetEvaluation, setJavaBudgetEvaluation] = useState<BudgetEvaluationDto | null>(null);
   const [selectedSlot, setSelectedSlotState] = useState<ComponentCategory>('GPU');
@@ -648,15 +651,21 @@ export const ForgeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   // 5. Query per-component seller offers from Java `GET /api/v1/prices/{componentId}` (#26 / FR10)
   const inspectedComponentId = build.slots[selectedSlot];
+  const selectedComponentPrices = useMemo(
+    () => javaApiState === 'ready' && componentPriceResult?.componentId === inspectedComponentId
+      ? componentPriceResult?.rows ?? []
+      : [],
+    [javaApiState, componentPriceResult, inspectedComponentId],
+  );
   useEffect(() => {
     if (javaApiState !== 'ready' || !inspectedComponentId) {
-      setSelectedComponentPrices([]);
+      setComponentPriceResult(null);
       return;
     }
     const controller = new AbortController();
     void fetchJavaComponentPrices(inspectedComponentId, controller.signal).then((rows) => {
       if (!controller.signal.aborted) {
-        setSelectedComponentPrices(rows);
+        setComponentPriceResult({ componentId: inspectedComponentId, rows });
       }
     });
     return () => controller.abort();

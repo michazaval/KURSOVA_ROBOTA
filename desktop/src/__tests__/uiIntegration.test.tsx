@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
 import { LOCAL_PRICE_HEADER } from '../data/localPrices';
 import { resetJavaSyncCacheForTests } from '../data/apiClient';
 import { createMockJavaBridge } from './testFixtures';
@@ -9,6 +9,7 @@ vi.mock('../scene/ForgeViewport3D', () => ({
 }));
 
 import { App } from '../App';
+import { ForgeProvider, useForge } from '../store/useForgeStore';
 
 beforeEach(() => {
   window.localStorage.clear();
@@ -68,6 +69,37 @@ describe('FORGE Desktop UI Integration (PRD v1.2 Offline Release)', () => {
     expect(screen.queryByRole('button', { name: /потоки повітря/i })).toBeNull();
 
     expect(screen.getByText(/3D-геометрія орієнтовна/i)).toBeTruthy();
+  });
+
+  it('hides the previous component’s sellers while the next selection loads', async () => {
+    const mock = createMockJavaBridge({ available: true });
+    const cpuId = 'cpu-ryzen-7-7800x3d';
+    const gpuId = 'gpu-rtx-4070-super';
+    const offers = (componentId: string, seller: string) => ({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ componentId, rows: [
+        { componentId, seller, priceUah: 10000, observedAt: '2026-12-02', url: null },
+      ] }),
+    });
+    let finishCpu!: (result: ReturnType<typeof offers>) => void;
+    const pendingCpu = new Promise<ReturnType<typeof offers>>((resolve) => { finishCpu = resolve; });
+    window.forgeBridge = {
+      ...mock.bridge,
+      apiRequest: async (req) => {
+        if (req.path === `/api/v1/prices/${gpuId}`) return offers(gpuId, 'GPU Store');
+        if (req.path === `/api/v1/prices/${cpuId}`) return pendingCpu;
+        return mock.bridge.apiRequest(req);
+      },
+    };
+    const { result } = renderHook(useForge, { wrapper: ForgeProvider });
+    await waitFor(() => expect(result.current.selectedComponentPrices[0]?.seller).toBe('GPU Store'));
+
+    act(() => result.current.setSelectedSlot('CPU'));
+    expect(result.current.selectedComponentPrices).toEqual([]);
+
+    await act(async () => { finishCpu(offers(cpuId, 'CPU Store')); });
+    await waitFor(() => expect(result.current.selectedComponentPrices[0]?.seller).toBe('CPU Store'));
   });
 
   it('wires FR09 Java POST /api/v1/recommendations inside BeginnerGuide and applies recommended build', async () => {
