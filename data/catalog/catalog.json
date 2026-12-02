@@ -663,14 +663,20 @@
       "name": "ASUS TUF GAMING B650-PLUS WIFI",
       "manufacturer": "ASUS",
       "verification": "VERIFIED",
-      "sourceUrl": "https://www.asus.com/microsite/motherboard/AMD-AM5-X670-B650/b650/download/ASUS-B650-Series-Specs.pdf#page=1",
+      "sourceUrl": "https://www.asus.com/us/motherboards-components/motherboards/tuf-gaming/tuf-gaming-b650-plus-wifi/techspec/",
       "socket": "AM5",
       "chipset": "B650",
       "formFactor": "ATX",
       "memoryType": "DDR5",
       "memorySlots": 4,
       "sataPorts": 4,
-      "m2Slots": 3
+      "m2Slots": 3,
+      "maxMemoryGb": 256,
+      "supportedCpuIds": [
+        "amd-ryzen-5-7600-box",
+        "amd-ryzen-5-7600x-tray",
+        "amd-ryzen-9-7900x-box"
+      ]
     },
     {
       "category": "MOTHERBOARD",
