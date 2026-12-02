@@ -33,49 +33,73 @@ afterEach(() => {
   delete window.forgeBridge;
 });
 
-describe('FR14 Upgrade Suggestions API Client & Contract Preview (#54)', () => {
-  it('parses authoritative Java POST /builds/{id}/upgrades responses without fabricating missing prices', async () => {
+describe('FR14 Upgrade Suggestions API Client & Contract Preview (#54 + Claude #52)', () => {
+  it('parses exact Claude #52 UpgradeResult (replacementComponentId, costUah, price, gains, unpricedSkipped) without fabricating missing numbers', async () => {
     const parsed = parseJavaUpgradeSuggestions(
       {
+        buildId: 'b-1',
+        buildRevision: 4,
+        extraBudgetUah: 30000,
+        unpricedSkipped: 2,
         proposals: [
           {
-            rank: 1,
+            currentComponentId: 'cpu-ryzen-7-7800x3d',
+            replacementComponentId: 'cpu-ryzen-9-7950x',
             category: 'CPU',
-            fromComponentId: 'cpu-ryzen-7-7800x3d',
-            toComponentId: 'cpu-ryzen-9-7950x',
-            priceDeltaUah: 6500.5,
-            priceSource: 'LOCAL',
-            priceAsOf: '2026-10-01',
-            possiblyOutdated: true,
-            compatibilityStatus: 'PASS',
-            valueRuleUk: '+8 ядер / 6 500,50 ₴',
-            explanationUk: 'Подвоєння кількості ядер для рендерингу на поточному сокеті AM5.',
+            quantity: 1,
+            price: {
+              unitPriceUah: 24999.5,
+              source: 'LOCAL',
+              asOf: '2026-10-01T00:00:00Z',
+              availability: null,
+              merchant: 'Rozetka',
+              productUrl: 'https://rozetka.com.ua/cpu',
+              possiblyOutdated: true,
+            },
+            costUah: 24999.5,
+            gains: [
+              { attribute: 'cores', labelUk: 'Ядра', from: 8, to: 16, percent: 100.0 },
+              { attribute: 'boostClockGhz', labelUk: 'Частота (ГГц)', from: 5.0, to: 5.7, percent: 14.0 },
+            ],
+            gainPercent: 57.0,
+            gainPerThousandUah: 2.28,
+            compatibility: { overall: 'PASS', complete: true, results: [] },
+            explanationUk: 'Подвоєння кількості ядер на поточному сокеті AM5.',
           },
           {
-            rank: 2,
+            currentComponentId: 'ram-gskill-32-ddr5',
+            replacementComponentId: 'ram-corsair-64-ddr5',
             category: 'MEMORY',
-            fromComponentId: 'ram-gskill-32-ddr5',
-            toComponentId: 'ram-corsair-64-ddr5',
-            priceDeltaUah: null,
-            priceSource: 'UNKNOWN',
-            compatibilityStatus: 'WARNING',
-            explanationUk: 'Збільшення ОЗП до 64 ГБ (ціна невідома — доплата не припускається).',
+            quantity: 1,
+            price: null,
+            costUah: '',
+            priceDeltaUah: false,
+            gains: [],
+            compatibility: { overall: 'WARNING', complete: true, results: [] },
+            explanationUk: 'Збільшення ОЗП до 64 ГБ.',
           },
         ],
         notes: ['Усі пропозиції повторно перевірені рушієм сумісності.'],
       },
-      15000,
+      30000,
     );
 
     expect(parsed).not.toBeNull();
     expect(parsed?.authority).toBe('JAVA_API');
+    expect(parsed?.buildId).toBe('b-1');
+    expect(parsed?.buildRevision).toBe(4);
+    expect(parsed?.unpricedSkipped).toBe(2);
     expect(parsed?.proposals).toHaveLength(2);
-    expect(parsed?.proposals[0].priceDeltaUah).toBe(6500.5);
+    expect(parsed?.proposals[0].toComponentId).toBe('cpu-ryzen-9-7950x');
+    expect(parsed?.proposals[0].costUah).toBe(24999.5);
     expect(parsed?.proposals[0].possiblyOutdated).toBe(true);
+    expect(parsed?.proposals[0].gains).toHaveLength(2);
+    expect(parsed?.proposals[0].gainPerThousandUah).toBe(2.28);
+    // Empty string / boolean must NEVER coerce to 0 UAH (P2-1)
+    expect(parsed?.proposals[1].costUah).toBeNull();
     expect(parsed?.proposals[1].priceDeltaUah).toBeNull();
     expect(parsed?.proposals[1].priceSource).toBe('UNKNOWN');
 
-    // HTTP 404 returns endpointNotReady: true cleanly
     const mock = createMockJavaBridge();
     window.forgeBridge = mock.bridge;
     const res404 = await requestJavaUpgradeSuggestions('b-mock-1', 10000);
@@ -85,7 +109,7 @@ describe('FR14 Upgrade Suggestions API Client & Contract Preview (#54)', () => {
     }
   });
 
-  it('builds deterministic contract-preview proposals respecting Java compatibleWith, extraBudgetUah, and unpriced honesty', () => {
+  it('builds deterministic contract-preview proposals respecting Java compatibleWith, extraBudgetUah, and unpricedSkipped reporting', () => {
     const slots = pickStarterSlotsFromCatalog(TEST_CATALOG, 'balanced');
     const build: PCBuildDto = {
       ...createEmptyBuild('Balanced Preview'),
@@ -95,11 +119,10 @@ describe('FR14 Upgrade Suggestions API Client & Contract Preview (#54)', () => {
     const compat = {
       CPU: new Set(['cpu-ryzen-7-7800x3d', 'cpu-ryzen-9-7950x']),
       MEMORY: new Set(['ram-gskill-32-ddr5', 'ram-corsair-64-ddr5']),
-      GPU: new Set(['gpu-rtx-4070-super']), // 4090 excluded by Fractal North clearance conflict
+      GPU: new Set(['gpu-rtx-4070-super']),
       STORAGE: new Set(['ssd-samsung-990-pro-2tb']),
     };
 
-    // Unpriced with NO extraBudget: lists compatible upgrades honestly with priceDeltaUah: null
     const unpricedNoBudget = buildContractPreviewUpgrades({
       build,
       catalog: TEST_CATALOG,
@@ -109,113 +132,133 @@ describe('FR14 Upgrade Suggestions API Client & Contract Preview (#54)', () => {
     });
     expect(unpricedNoBudget.authority).toBe('CONTRACT_PREVIEW');
     expect(unpricedNoBudget.proposals.length).toBeGreaterThan(0);
-    expect(unpricedNoBudget.proposals.every((p) => p.priceDeltaUah === null && p.priceSource === 'UNKNOWN')).toBe(true);
-    expect(unpricedNoBudget.proposals.some((p) => p.toComponentId === 'gpu-rtx-4090-strix')).toBe(false);
+    expect(unpricedNoBudget.proposals.every((p) => p.costUah === null && p.priceSource === 'UNKNOWN')).toBe(true);
 
-    // Unpriced WITH extraBudget: never assumes unknown price is 0 UAH
     const unpricedWithBudget = buildContractPreviewUpgrades({
       build,
       catalog: TEST_CATALOG,
       localPrices: [],
       compatibleByCategory: compat,
-      extraBudgetUah: 10000,
+      extraBudgetUah: 25000,
     });
     expect(unpricedWithBudget.proposals).toHaveLength(0);
-    expect(unpricedWithBudget.notes.some((n) => n.includes('невідома ціна не вважається 0 ₴'))).toBe(true);
+    expect(unpricedWithBudget.unpricedSkipped).toBeGreaterThan(0);
 
-    // Priced with extraBudget: ranks & filters cleanly by known LOCAL price delta
-    const prices: LocalPriceRecord[] = [
+    // Partial pricing with budget: emits both fitting proposal AND unpricedSkipped note
+    const partialPrices: LocalPriceRecord[] = [
       { componentId: 'cpu-ryzen-7-7800x3d', priceUah: 18000, seller: 'Rozetka', url: null, observedAt: '2026-12-01' },
       { componentId: 'cpu-ryzen-9-7950x', priceUah: 24500, seller: 'Rozetka', url: null, observedAt: '2026-12-01' },
-      { componentId: 'ram-gskill-32-ddr5', priceUah: 5200, seller: 'Telemart', url: null, observedAt: '2026-12-01' },
-      { componentId: 'ram-corsair-64-ddr5', priceUah: 12000, seller: 'Telemart', url: null, observedAt: '2026-10-01' },
     ];
-    const pricedFit = buildContractPreviewUpgrades({
+    const partialFit = buildContractPreviewUpgrades({
       build,
       catalog: TEST_CATALOG,
-      localPrices: prices,
+      localPrices: partialPrices,
       compatibleByCategory: compat,
-      extraBudgetUah: 7000,
+      extraBudgetUah: 25000,
       nowMs: Date.parse('2026-12-03T00:00:00Z'),
     });
-    expect(pricedFit.proposals).toHaveLength(2);
-    expect(pricedFit.proposals.every((p) => (p.priceDeltaUah ?? 999999) <= 7000)).toBe(true);
-    expect(pricedFit.proposals.some((p) => p.toComponentId === 'ram-corsair-64-ddr5' && p.possiblyOutdated)).toBe(true);
+    expect(partialFit.proposals).toHaveLength(1);
+    expect(partialFit.proposals[0].toComponentId).toBe('cpu-ryzen-9-7950x');
+    expect(partialFit.unpricedSkipped).toBeGreaterThan(0);
+    expect(partialFit.notes.some((n) => n.includes('Пропущено сумісних кандидатів без ціни'))).toBe(true);
   });
 
-  it('supports UpgradePanel in Studio & Workspace: cancel leaves build unchanged, apply updates build + undo restores', async () => {
+  it('persists Undo across tab switches, aborts in-flight Cancel cleanly, and surfaces Java What-If errors instead of 0 proposals', async () => {
     const mock = createMockJavaBridge({ available: true });
+    let resolveDelayedUpgrades: ((val: { status: number; contentType: string; body: string }) => void) | null = null;
+    let mode: 'delay' | 'ready' | 'compat-fail' = 'delay';
+
     window.forgeBridge = {
       ...mock.bridge,
       apiRequest: async (req) => {
         if (req.method === 'POST' && /\/api\/v1\/builds\/[^/]+\/upgrades$/.test(req.path)) {
+          if (mode === 'delay') {
+            return new Promise((resolve) => {
+              resolveDelayedUpgrades = resolve;
+            });
+          }
+          if (mode === 'compat-fail') {
+            return { status: 404, contentType: 'application/json', body: '{}' };
+          }
           return {
             status: 200,
             contentType: 'application/json',
             body: JSON.stringify({
+              buildId: 'b-mock-1',
+              buildRevision: 1,
+              extraBudgetUah: null,
+              unpricedSkipped: 0,
               proposals: [
                 {
-                  rank: 1,
+                  currentComponentId: 'cpu-ryzen-7-7800x3d',
+                  replacementComponentId: 'cpu-ryzen-9-7950x',
                   category: 'CPU',
-                  fromComponentId: 'cpu-ryzen-7-7800x3d',
-                  toComponentId: 'cpu-ryzen-9-7950x',
-                  priceDeltaUah: 6500,
-                  priceSource: 'LOCAL',
-                  priceAsOf: '2026-12-01',
-                  possiblyOutdated: false,
-                  compatibilityStatus: 'PASS',
-                  explanationUk: 'Апгрейд на 16-ядерний Ryzen 9 7950X без заміни материнської плати.',
+                  quantity: 1,
+                  price: {
+                    unitPriceUah: 24500,
+                    source: 'LOCAL',
+                    asOf: '2026-12-01T00:00:00Z',
+                    possiblyOutdated: false,
+                  },
+                  costUah: 24500,
+                  gains: [{ attribute: 'cores', labelUk: 'Ядра', from: 8, to: 16, percent: 100.0 }],
+                  gainPercent: 100.0,
+                  gainPerThousandUah: 4.08,
+                  compatibility: { overall: 'PASS', complete: true, results: [] },
+                  explanationUk: 'Апгрейд на 16-ядерний Ryzen 9 7950X.',
                 },
               ],
               notes: ['Перевірено Java Compatibility Engine.'],
             }),
           };
         }
+        if (mode === 'compat-fail' && req.method === 'GET' && req.path.includes('compatibleWith=')) {
+          return { status: 500, contentType: 'application/json', body: '{}' };
+        }
         return mock.bridge.apiRequest(req);
       },
     };
 
     render(<App />);
+    await waitFor(() => expect(screen.getByTestId('mock-viewport-3d')).toBeTruthy());
 
-    await waitFor(() => {
-      expect(screen.getByTestId('mock-viewport-3d')).toBeTruthy();
-    });
-
-    // Open Upgrades tab in StudioView
+    // 1. In-flight Cancel prevents late response resurrection (P1-1)
     fireEvent.click(screen.getByRole('button', { name: /^Апгрейд$/ }));
     fireEvent.click(screen.getByRole('button', { name: /Знайти апгрейди/i }));
+    await waitFor(() => expect(resolveDelayedUpgrades).not.toBeNull());
+    fireEvent.click(screen.getByRole('button', { name: /Скасувати перегляд апгрейдів/i }));
+    resolveDelayedUpgrades!({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ proposals: [], notes: ['Late ghost'] }),
+    });
+    await new Promise((r) => setTimeout(r, 30));
+    expect(screen.queryByText(/Late ghost/i)).toBeNull();
 
+    // 2. Preview fallback surfaces Java compatibleWith failure as alert instead of fake 0 proposals (P1-3)
+    mode = 'compat-fail';
+    fireEvent.click(screen.getByRole('button', { name: /Знайти апгрейди/i }));
+    await waitFor(() => {
+      expect(screen.getByRole('alert')).toBeTruthy();
+      expect(screen.getByText(/Не вдалося перевірити сумісність кандидатів у Java Core/i)).toBeTruthy();
+    });
+
+    // 3. Apply proposal, switch to Diagnostics tab & back -> Undo persists cleanly (P1-2)
+    mode = 'ready';
+    fireEvent.click(screen.getByRole('button', { name: /Знайти апгрейди/i }));
     await waitFor(() => {
       expect(screen.getByText(/Java FR14/i)).toBeTruthy();
-      expect(screen.getByText(/Апгрейд на 16-ядерний Ryzen 9 7950X/i)).toBeTruthy();
-    });
-
-    // Cancel leaves build completely unchanged (still Ryzen 7 7800X3D)
-    fireEvent.click(screen.getByRole('button', { name: /Скасувати перегляд апгрейдів/i }));
-    expect(screen.queryByText(/Апгрейд на 16-ядерний Ryzen 9 7950X/i)).toBeNull();
-    expect(screen.getAllByText(/AMD Ryzen 7 7800X3D/i).length).toBeGreaterThan(0);
-
-    // Switch to Workspace, open Upgrade tab, fetch and APPLY proposal
-    fireEvent.keyDown(window, { key: '2', altKey: true });
-    await waitFor(() => {
-      expect(screen.getByRole('button', { name: /Апгрейд \(FR14\)/i })).toBeTruthy();
-    });
-    fireEvent.click(screen.getByRole('button', { name: /Апгрейд \(FR14\)/i }));
-    fireEvent.click(screen.getByRole('button', { name: /Знайти апгрейди/i }));
-
-    await waitFor(() => {
-      expect(screen.getByRole('button', { name: /Застосувати/i })).toBeTruthy();
+      expect(screen.getByText(/Ядра: 8 → 16 \(\+100%\)/i)).toBeTruthy();
     });
     fireEvent.click(screen.getByRole('button', { name: /Застосувати/i }));
+    await waitFor(() => expect(screen.getByText(/Застосовано: AMD Ryzen 9 7950X/i)).toBeTruthy());
 
-    await waitFor(() => {
-      expect(screen.getByText(/Застосовано: AMD Ryzen 9 7950X/i)).toBeTruthy();
-    });
+    // Switch Studio tab to Diagnostics and back to Upgrades: Undo button MUST survive!
+    fireEvent.click(screen.getByRole('button', { name: /Діагностика/i }));
+    fireEvent.click(screen.getByRole('button', { name: /^Апгрейд$/ }));
+    expect(screen.getByText(/Застосовано: AMD Ryzen 9 7950X/i)).toBeTruthy();
 
-    // Undo restores original Ryzen 7 7800X3D cleanly
     fireEvent.click(screen.getByRole('button', { name: /Повернути/i }));
-    await waitFor(() => {
-      expect(screen.queryByText(/Застосовано: AMD Ryzen 9 7950X/i)).toBeNull();
-    });
+    await waitFor(() => expect(screen.queryByText(/Застосовано: AMD Ryzen 9 7950X/i)).toBeNull());
   });
 });

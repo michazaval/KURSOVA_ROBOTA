@@ -19,6 +19,7 @@ import type {
   PCBuildDto,
   RecommendationPurpose,
   RecommendationResultDto,
+  UpgradeProposalDto,
   UpgradeSuggestionsResultDto,
 } from '../types/domain';
 import type {
@@ -39,7 +40,10 @@ import {
 } from '../data/buildSchema';
 import { MAX_PRICE_UAH, parsePriceCsv } from '../data/localPrices';
 import { evaluateOfflineBudget, resolveEffectiveComponentPrice } from '../data/budget';
-import { buildContractPreviewUpgrades } from '../data/upgradesPreview';
+import {
+  buildContractPreviewUpgrades,
+  UPGRADE_PREVIEW_CATEGORIES,
+} from '../data/upgradesPreview';
 import {
   fetchJavaBuildBudget,
   fetchJavaCompatibleIds,
@@ -109,9 +113,20 @@ export interface ForgeStateContextValue {
     purpose: RecommendationPurpose,
     budgetUah?: number | null,
   ) => Promise<{ ok: true; data: RecommendationResultDto } | { ok: false; errorUk: string }>;
+  upgradeLoading: boolean;
+  upgradeErrorUk: string | null;
+  upgradeResult: UpgradeSuggestionsResultDto | null;
+  lastAppliedUpgrade: {
+    category: ComponentCategory;
+    fromComponentId: string | null;
+    toName: string;
+  } | null;
   requestUpgradeSuggestions: (
     extraBudgetUah?: number | null,
   ) => Promise<{ ok: true; data: UpgradeSuggestionsResultDto } | { ok: false; errorUk: string }>;
+  cancelUpgradeSuggestions: () => void;
+  applyUpgradeProposal: (proposal: UpgradeProposalDto) => void;
+  undoLastUpgrade: () => void;
   renameBuild: (name: string) => void;
   commitBuildName: () => void;
   setBudgetUah: (budgetUah: number | null) => void;
@@ -428,6 +443,17 @@ export const ForgeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   const [guideOpen, setGuideOpen] = useState<boolean>(false);
   const [toast, setToast] = useState<string | null>(null);
+  const [upgradeLoading, setUpgradeLoading] = useState<boolean>(false);
+  const [upgradeErrorUk, setUpgradeErrorUk] = useState<string | null>(null);
+  const [upgradeResult, setUpgradeResult] = useState<UpgradeSuggestionsResultDto | null>(null);
+  const [lastAppliedUpgrade, setLastAppliedUpgrade] = useState<{
+    category: ComponentCategory;
+    fromComponentId: string | null;
+    toName: string;
+  } | null>(null);
+  const upgradeAbortRef = useRef<AbortController | null>(null);
+  const upgradeSeqRef = useRef<number>(0);
+  const preserveLastAppliedRef = useRef<boolean>(false);
 
   const showToast = useCallback((msg: string) => {
     setToast(msg);
@@ -825,6 +851,38 @@ export const ForgeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     [],
   );
 
+  const buildUpgradeEpoch = useMemo(
+    () =>
+      `${build.id}:${build.revision}:${build.entries.map((e) => `${e.componentId}:${e.quantity}`).join(',')}`,
+    [build.id, build.revision, build.entries],
+  );
+  const buildUpgradeEpochRef = useRef<string>(buildUpgradeEpoch);
+  buildUpgradeEpochRef.current = buildUpgradeEpoch;
+
+  // Invalidate any in-flight or stale upgrade proposals whenever build identity/composition changes (#54 P1-1/P1-2)
+  useEffect(() => {
+    upgradeAbortRef.current?.abort();
+    upgradeAbortRef.current = null;
+    upgradeSeqRef.current += 1;
+    setUpgradeLoading(false);
+    setUpgradeResult(null);
+    setUpgradeErrorUk(null);
+    if (preserveLastAppliedRef.current) {
+      preserveLastAppliedRef.current = false;
+    } else {
+      setLastAppliedUpgrade(null);
+    }
+  }, [buildUpgradeEpoch]);
+
+  const cancelUpgradeSuggestions = useCallback(() => {
+    upgradeAbortRef.current?.abort();
+    upgradeAbortRef.current = null;
+    upgradeSeqRef.current += 1;
+    setUpgradeLoading(false);
+    setUpgradeResult(null);
+    setUpgradeErrorUk(null);
+  }, []);
+
   const requestUpgradeSuggestions = useCallback(
     async (
       extraBudgetUah?: number | null,
@@ -838,20 +896,44 @@ export const ForgeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           : null;
 
       if (javaApiState !== 'ready' || !remoteSyncState) {
-        return {
-          ok: false,
-          errorUk: 'Зачекайте завершення синхронізації збірки з локальним Java Core.',
-        };
+        const errorUk = 'Зачекайте завершення синхронізації збірки з локальним Java Core.';
+        setUpgradeErrorUk(errorUk);
+        return { ok: false, errorUk };
       }
 
+      upgradeAbortRef.current?.abort();
+      const controller = new AbortController();
+      upgradeAbortRef.current = controller;
+      const reqSeq = ++upgradeSeqRef.current;
+      const snapshotBuild = buildRef.current;
+      const snapshotEpoch = buildUpgradeEpochRef.current;
+      const remoteBuildId = remoteSyncState.remoteBuildId;
+
+      const isStale = () =>
+        controller.signal.aborted ||
+        reqSeq !== upgradeSeqRef.current ||
+        buildUpgradeEpochRef.current !== snapshotEpoch;
+
+      setUpgradeLoading(true);
+      setUpgradeErrorUk(null);
+
       const javaRes = await requestJavaUpgradeSuggestions(
-        remoteSyncState.remoteBuildId,
+        remoteBuildId,
         cleanBudget,
+        controller.signal,
       );
+      if (isStale()) {
+        return { ok: false, errorUk: 'Пошук апгрейдів скасовано через зміну збірки.' };
+      }
+
       if (javaRes.ok) {
+        setUpgradeLoading(false);
+        setUpgradeResult(javaRes.data);
         return javaRes;
       }
       if (!javaRes.endpointNotReady) {
+        setUpgradeLoading(false);
+        setUpgradeErrorUk(javaRes.errorUk);
         if (javaRes.bridgeUnavailable) {
           setJavaApiErrorUk(javaRes.errorUk);
           setJavaApiState('unavailable');
@@ -860,25 +942,40 @@ export const ForgeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       }
 
       // Java #52 endpoint not yet deployed (404/405/501): build honest preview on current Java contract
-      const targetCats: ComponentCategory[] = ['GPU', 'CPU', 'MEMORY', 'STORAGE'];
       const compatResults = await Promise.all(
-        targetCats.map(async (cat) => {
-          const ids = await fetchJavaCompatibleIds(cat, remoteSyncState.remoteBuildId);
+        UPGRADE_PREVIEW_CATEGORIES.map(async (cat) => {
+          const ids = await fetchJavaCompatibleIds(cat, remoteBuildId, controller.signal);
           return [cat, ids] as const;
         }),
       );
+      if (isStale()) {
+        return { ok: false, errorUk: 'Пошук апгрейдів скасовано через зміну збірки.' };
+      }
+
+      // Never silently mask Java What-If failures as "0 upgrades found" (#54 P1-3)
+      if (compatResults.some(([, ids]) => ids === null)) {
+        const errorUk =
+          'Не вдалося перевірити сумісність кандидатів у Java Core (compatibleWith). Повторіть спробу.';
+        setUpgradeLoading(false);
+        setUpgradeResult(null);
+        setUpgradeErrorUk(errorUk);
+        return { ok: false, errorUk };
+      }
+
       const compatibleByCategory: Partial<Record<ComponentCategory, Set<string>>> = {};
       for (const [cat, ids] of compatResults) {
         if (ids) compatibleByCategory[cat] = ids;
       }
 
       const preview = buildContractPreviewUpgrades({
-        build: buildRef.current,
+        build: snapshotBuild,
         catalog,
         localPrices,
         compatibleByCategory,
         extraBudgetUah: cleanBudget,
       });
+      setUpgradeLoading(false);
+      setUpgradeResult(preview);
       return { ok: true, data: preview };
     },
     [javaApiState, remoteSyncState, catalog, localPrices],
@@ -1038,6 +1135,35 @@ export const ForgeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     setCameraPresetVersion((v) => v + 1);
   }, []);
 
+  const applyUpgradeProposal = useCallback(
+    (proposal: UpgradeProposalDto) => {
+      const toComp = catalog.find((c) => c.id === proposal.toComponentId) ?? null;
+      const prevId = buildRef.current.slots[proposal.category] ?? proposal.fromComponentId;
+      const toName = toComp?.name ?? proposal.toComponentId;
+      preserveLastAppliedRef.current = true;
+      setLastAppliedUpgrade({
+        category: proposal.category,
+        fromComponentId: prevId,
+        toName,
+      });
+      setUpgradeResult(null);
+      setUpgradeErrorUk(null);
+      selectComponent(proposal.category, proposal.toComponentId);
+      focusSlotIn3D(proposal.category);
+      showToast(`Застосовано апгрейд: ${toName} (ресумісність перевіряється Java Core)`);
+    },
+    [catalog, selectComponent, focusSlotIn3D, showToast],
+  );
+
+  const undoLastUpgrade = useCallback(() => {
+    if (!lastAppliedUpgrade) return;
+    const { category, fromComponentId, toName } = lastAppliedUpgrade;
+    setLastAppliedUpgrade(null);
+    selectComponent(category, fromComponentId);
+    focusSlotIn3D(category);
+    showToast(`Скасовано заміну «${toName}» — повернуто попередній компонент`);
+  }, [lastAppliedUpgrade, selectComponent, focusSlotIn3D, showToast]);
+
   const localBudgetSummary = useMemo(
     () =>
       evaluateOfflineBudget(
@@ -1117,7 +1243,14 @@ export const ForgeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       applyPresetSlots,
       applyRecommendedEntries,
       requestRecommendation,
+      upgradeLoading,
+      upgradeErrorUk,
+      upgradeResult,
+      lastAppliedUpgrade,
       requestUpgradeSuggestions,
+      cancelUpgradeSuggestions,
+      applyUpgradeProposal,
+      undoLastUpgrade,
       renameBuild,
       commitBuildName,
       setBudgetUah,
@@ -1174,7 +1307,14 @@ export const ForgeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       applyPresetSlots,
       applyRecommendedEntries,
       requestRecommendation,
+      upgradeLoading,
+      upgradeErrorUk,
+      upgradeResult,
+      lastAppliedUpgrade,
       requestUpgradeSuggestions,
+      cancelUpgradeSuggestions,
+      applyUpgradeProposal,
+      undoLastUpgrade,
       renameBuild,
       commitBuildName,
       setBudgetUah,

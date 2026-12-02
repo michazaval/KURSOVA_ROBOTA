@@ -17,6 +17,7 @@ import type {
   RecommendationResultDto,
   RuleSeverity,
   StorageInterface,
+  UpgradeAttributeGainDto,
   UpgradeProposalDto,
   UpgradeSuggestionsResultDto,
 } from '../types/domain';
@@ -1542,9 +1543,21 @@ export type FetchJavaUpgradesResult =
   | { ok: false; endpointNotReady: true; errorUk: string }
   | { ok: false; endpointNotReady?: false; errorUk: string; bridgeUnavailable?: boolean };
 
+function parseStrictOptionalNumber(val: unknown): number | null {
+  if (typeof val === 'number') {
+    return Number.isFinite(val) ? val : null;
+  }
+  if (typeof val === 'string' && val.trim().length > 0) {
+    const n = Number(val.trim());
+    return Number.isFinite(n) ? n : null;
+  }
+  return null;
+}
+
 /**
- * Parses Java FR14 `POST /api/v1/builds/{id}/upgrades` response (#52).
- * Never invents missing price deltas (`null` remains `null` + `UNKNOWN`).
+ * Parses Java FR14 `POST /api/v1/builds/{id}/upgrades` response 1-to-1 with Claude #52 (`452eccd`:
+ * `UpgradeResult.java`, `UpgradeProposal.java`, `AttributeGain.java`).
+ * Never invents missing prices or totals (`null` remains `null` + `UNKNOWN`).
  */
 export function parseJavaUpgradeSuggestions(
   raw: unknown,
@@ -1552,116 +1565,147 @@ export function parseJavaUpgradeSuggestions(
 ): UpgradeSuggestionsResultDto | null {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
   const root = raw as Record<string, unknown>;
-  const rawList = Array.isArray(root.proposals)
-    ? root.proposals
-    : Array.isArray(root.upgrades)
-      ? root.upgrades
-      : Array.isArray(root.suggestions)
-        ? root.suggestions
-        : null;
-  if (!rawList) return null;
+  if (!Array.isArray(root.proposals)) return null;
+
+  const buildId = typeof root.buildId === 'string' ? root.buildId : '';
+  const buildRevision =
+    typeof root.buildRevision === 'number' && Number.isInteger(root.buildRevision)
+      ? root.buildRevision
+      : 0;
+  const unpricedSkipped =
+    typeof root.unpricedSkipped === 'number' &&
+    Number.isInteger(root.unpricedSkipped) &&
+    root.unpricedSkipped >= 0
+      ? root.unpricedSkipped
+      : 0;
 
   const proposals: UpgradeProposalDto[] = [];
-  for (let i = 0; i < rawList.length && proposals.length < 3; i += 1) {
-    const entry = rawList[i];
+  for (let i = 0; i < root.proposals.length && proposals.length < 3; i += 1) {
+    const entry = root.proposals[i];
     if (!entry || typeof entry !== 'object' || Array.isArray(entry)) continue;
     const obj = entry as Record<string, unknown>;
     const cat = typeof obj.category === 'string' ? obj.category : '';
     const toId =
-      typeof obj.toComponentId === 'string'
-        ? obj.toComponentId
-        : typeof obj.proposedComponentId === 'string'
-          ? obj.proposedComponentId
-          : typeof obj.candidateComponentId === 'string'
-            ? obj.candidateComponentId
-            : '';
+      typeof obj.replacementComponentId === 'string'
+        ? obj.replacementComponentId
+        : typeof obj.toComponentId === 'string'
+          ? obj.toComponentId
+          : '';
     if (!VALID_CATEGORIES.has(cat) || toId.trim().length === 0) continue;
 
     const fromIdRaw =
-      typeof obj.fromComponentId === 'string'
-        ? obj.fromComponentId
-        : typeof obj.currentComponentId === 'string'
-          ? obj.currentComponentId
+      typeof obj.currentComponentId === 'string'
+        ? obj.currentComponentId
+        : typeof obj.fromComponentId === 'string'
+          ? obj.fromComponentId
           : null;
 
-    const deltaRaw =
-      obj.priceDeltaUah !== undefined
-        ? obj.priceDeltaUah
-        : obj.deltaUah !== undefined
-          ? obj.deltaUah
+    const quantityRaw = parseStrictOptionalNumber(obj.quantity);
+    const quantity =
+      quantityRaw !== null && Number.isInteger(quantityRaw) && quantityRaw >= 1 ? quantityRaw : 1;
+
+    const priceObj =
+      obj.price && typeof obj.price === 'object' && !Array.isArray(obj.price)
+        ? (obj.price as Record<string, unknown>)
+        : null;
+
+    const costRaw = parseStrictOptionalNumber(obj.costUah);
+    const unitPriceRaw = priceObj ? parseStrictOptionalNumber(priceObj.unitPriceUah) : null;
+    const costUah =
+      costRaw !== null && costRaw > 0
+        ? Math.round(costRaw * 100) / 100
+        : unitPriceRaw !== null && unitPriceRaw > 0
+          ? Math.round(unitPriceRaw * quantity * 100) / 100
           : null;
-    const deltaNum =
-      deltaRaw === null || deltaRaw === undefined
-        ? null
-        : typeof deltaRaw === 'number'
-          ? deltaRaw
-          : Number(deltaRaw);
-    const priceDeltaUah =
-      deltaNum !== null && Number.isFinite(deltaNum) ? Math.round(deltaNum * 100) / 100 : null;
+
+    const deltaRaw = parseStrictOptionalNumber(
+      obj.priceDeltaUah !== undefined ? obj.priceDeltaUah : obj.deltaUah,
+    );
+    const priceDeltaUah = deltaRaw !== null ? Math.round(deltaRaw * 100) / 100 : null;
 
     const srcRaw =
-      typeof obj.priceSource === 'string'
-        ? obj.priceSource
-        : typeof obj.source === 'string'
-          ? obj.source
+      typeof priceObj?.source === 'string'
+        ? priceObj.source
+        : typeof obj.priceSource === 'string'
+          ? obj.priceSource
           : 'UNKNOWN';
-    const priceSource: EffectivePriceSource =
-      priceDeltaUah === null
-        ? 'UNKNOWN'
-        : srcRaw === 'LIVE' || srcRaw === 'MANUAL' || srcRaw === 'LOCAL' || srcRaw === 'STALE'
-          ? srcRaw
-          : 'UNKNOWN';
+    const hasPrice = costUah !== null || priceDeltaUah !== null;
+    const priceSource: EffectivePriceSource = !hasPrice
+      ? 'UNKNOWN'
+      : srcRaw === 'LIVE' || srcRaw === 'MANUAL' || srcRaw === 'LOCAL' || srcRaw === 'STALE'
+        ? srcRaw
+        : 'UNKNOWN';
 
     const priceAsOf =
-      typeof obj.priceAsOf === 'string'
-        ? obj.priceAsOf
-        : typeof obj.asOf === 'string'
-          ? obj.asOf
+      typeof priceObj?.asOf === 'string'
+        ? priceObj.asOf
+        : typeof obj.priceAsOf === 'string'
+          ? obj.priceAsOf
           : null;
+
+    const possiblyOutdated =
+      priceObj?.possiblyOutdated === true || obj.possiblyOutdated === true;
 
     const compatObj =
       obj.compatibility && typeof obj.compatibility === 'object' && !Array.isArray(obj.compatibility)
         ? (obj.compatibility as Record<string, unknown>)
         : null;
     const compatRaw =
-      typeof obj.compatibilityStatus === 'string'
-        ? obj.compatibilityStatus
-        : typeof compatObj?.overall === 'string'
-          ? compatObj.overall
+      typeof compatObj?.overall === 'string'
+        ? compatObj.overall
+        : typeof obj.compatibilityStatus === 'string'
+          ? obj.compatibilityStatus
           : 'UNKNOWN';
     const compatibilityStatus: RuleSeverity = VALID_SEVERITIES.has(compatRaw)
       ? (compatRaw as RuleSeverity)
       : 'UNKNOWN';
 
+    const gains: UpgradeAttributeGainDto[] = [];
+    if (Array.isArray(obj.gains)) {
+      for (const g of obj.gains) {
+        if (!g || typeof g !== 'object' || Array.isArray(g)) continue;
+        const gr = g as Record<string, unknown>;
+        const attr = typeof gr.attribute === 'string' ? gr.attribute : '';
+        const labelUk = typeof gr.labelUk === 'string' ? gr.labelUk : attr;
+        const from = parseStrictOptionalNumber(gr.from);
+        const to = parseStrictOptionalNumber(gr.to);
+        const percent = parseStrictOptionalNumber(gr.percent);
+        if (attr && from !== null && to !== null && percent !== null) {
+          gains.push({ attribute: attr, labelUk, from, to, percent });
+        }
+      }
+    }
+
+    const gainPercent = parseStrictOptionalNumber(obj.gainPercent);
+    const gainPerThousandUah = parseStrictOptionalNumber(obj.gainPerThousandUah);
+
     const explanationUk =
       typeof obj.explanationUk === 'string' && obj.explanationUk.trim().length > 0
         ? obj.explanationUk.trim()
-        : typeof obj.explanation === 'string' && obj.explanation.trim().length > 0
-          ? obj.explanation.trim()
-          : 'Сумісний апгрейд, рекомендований Java Core.';
+        : 'Сумісний апгрейд, перевірений рушієм сумісності Java Core.';
 
     const valueRuleUk =
-      typeof obj.valueRuleUk === 'string' && obj.valueRuleUk.trim().length > 0
-        ? obj.valueRuleUk.trim()
-        : typeof obj.valueRule === 'string' && obj.valueRule.trim().length > 0
-          ? obj.valueRule.trim()
+      gainPercent !== null && gainPerThousandUah !== null
+        ? `+${gainPercent.toFixed(1)}% за атрибутами · ${gainPerThousandUah.toFixed(2)}% / 1 000 ₴`
+        : typeof obj.valueRuleUk === 'string' && obj.valueRuleUk.trim().length > 0
+          ? obj.valueRuleUk.trim()
           : null;
 
-    const rankNum =
-      typeof obj.rank === 'number' && Number.isInteger(obj.rank) && obj.rank >= 1
-        ? obj.rank
-        : proposals.length + 1;
-
     proposals.push({
-      rank: rankNum,
+      rank: proposals.length + 1,
       category: cat as ComponentCategory,
       fromComponentId: fromIdRaw && fromIdRaw.trim().length > 0 ? fromIdRaw : null,
       toComponentId: toId,
+      quantity,
+      costUah,
       priceDeltaUah,
       priceSource,
       priceAsOf,
-      possiblyOutdated: obj.possiblyOutdated === true,
+      possiblyOutdated,
       compatibilityStatus,
+      gains,
+      gainPercent,
+      gainPerThousandUah,
       valueRuleUk,
       explanationUk,
     });
@@ -1673,7 +1717,10 @@ export function parseJavaUpgradeSuggestions(
 
   return {
     authority: 'JAVA_API',
-    extraBudgetUah,
+    buildId,
+    buildRevision,
+    extraBudgetUah: parseStrictOptionalNumber(root.extraBudgetUah) ?? extraBudgetUah,
+    unpricedSkipped,
     proposals,
     notes,
   };
@@ -1704,6 +1751,9 @@ export async function requestJavaUpgradeSuggestions(
       path: `/api/v1/builds/${encodeURIComponent(remoteBuildId)}/upgrades`,
       body,
     });
+    if (externalSignal?.aborted) {
+      return { ok: false, errorUk: 'Пошук апгрейдів скасовано.' };
+    }
     if (!res) {
       return { ok: false, errorUk: 'Локальний Java API недоступний.', bridgeUnavailable: true };
     }

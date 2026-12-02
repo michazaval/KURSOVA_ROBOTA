@@ -7,17 +7,18 @@ import type {
   LocalPriceRecord,
   ManualPriceEntry,
   PCBuildDto,
+  UpgradeAttributeGainDto,
   UpgradeProposalDto,
   UpgradeSuggestionsResultDto,
 } from '../types/domain';
 
-const UPGRADE_CATEGORIES: ComponentCategory[] = ['GPU', 'CPU', 'MEMORY', 'STORAGE'];
+export const UPGRADE_PREVIEW_CATEGORIES: ComponentCategory[] = ['GPU', 'CPU', 'MEMORY', 'STORAGE'];
 
 function scoreComponentTier(item: ComponentDto): { score: number; metricUk: string } {
   switch (item.category) {
     case 'GPU': {
       const vram = item.specs.vramGb ?? 0;
-      const pwr = item.specs.maxPowerW ?? 0;
+      const pwr = item.specs.tdpW ?? item.specs.maxPowerW ?? 0;
       return {
         score: vram * 10 + pwr * 0.15,
         metricUk: vram > 0 ? `${vram} ГБ VRAM` : 'вищий клас GPU',
@@ -53,6 +54,34 @@ function scoreComponentTier(item: ComponentDto): { score: number; metricUk: stri
     default:
       return { score: 0, metricUk: '' };
   }
+}
+
+function buildAttributeGains(currentComp: ComponentDto | null, cand: ComponentDto): UpgradeAttributeGainDto[] {
+  if (!currentComp) return [];
+  const gains: UpgradeAttributeGainDto[] = [];
+  const pushIfGain = (attribute: string, labelUk: string, from?: number, to?: number) => {
+    if (typeof from === 'number' && typeof to === 'number' && from > 0 && to > from) {
+      gains.push({
+        attribute,
+        labelUk,
+        from,
+        to,
+        percent: Math.round(((to - from) / from) * 1000) / 10,
+      });
+    }
+  };
+  if (cand.category === 'GPU') {
+    pushIfGain('vramGb', 'VRAM (ГБ)', currentComp.specs.vramGb, cand.specs.vramGb);
+  } else if (cand.category === 'CPU') {
+    pushIfGain('cores', 'Ядра', currentComp.specs.cores, cand.specs.cores);
+    pushIfGain('boostGhz', 'Частота (ГГц)', currentComp.specs.boostGhz, cand.specs.boostGhz);
+  } else if (cand.category === 'MEMORY') {
+    pushIfGain('capacityGb', 'Обсяг ОЗП (ГБ)', currentComp.specs.capacityGb, cand.specs.capacityGb);
+    pushIfGain('speedMhz', 'Частота (MT/s)', currentComp.specs.speedMhz, cand.specs.speedMhz);
+  } else if (cand.category === 'STORAGE') {
+    pushIfGain('capacityGb', 'Обсяг (ГБ)', currentComp.specs.capacityGb, cand.specs.capacityGb);
+  }
+  return gains;
 }
 
 function pickWeakestUpgradeSource(
@@ -91,9 +120,9 @@ export function buildContractPreviewUpgrades(params: {
     sortScore: number;
   }
   const candidates: RankedCandidate[] = [];
-  let skippedUnpricedForBudget = 0;
+  let unpricedSkipped = 0;
 
-  for (const category of UPGRADE_CATEGORIES) {
+  for (const category of UPGRADE_PREVIEW_CATEGORIES) {
     const compatIds = compatibleByCategory[category];
     if (!compatIds || compatIds.size === 0) continue;
 
@@ -121,59 +150,76 @@ export function buildContractPreviewUpgrades(params: {
         nowMs,
       );
 
+      const costUah = candPrice.unitPriceUah;
       let priceDeltaUah: number | null = null;
       let priceSource: EffectivePriceSource = 'UNKNOWN';
       let priceAsOf: string | null = null;
       let possiblyOutdated = false;
 
       if (currentComp === null) {
-        if (candPrice.unitPriceUah !== null) {
-          priceDeltaUah = candPrice.unitPriceUah;
+        if (costUah !== null) {
+          priceDeltaUah = costUah;
           priceSource = candPrice.source;
           priceAsOf = candPrice.timestamp;
           possiblyOutdated = candPrice.isAgedOver30Days;
         }
-      } else if (currentPrice?.unitPriceUah !== null && currentPrice && candPrice.unitPriceUah !== null) {
-        priceDeltaUah = Math.round((candPrice.unitPriceUah - currentPrice.unitPriceUah) * 100) / 100;
+      } else if (currentPrice?.unitPriceUah !== null && currentPrice && costUah !== null) {
+        priceDeltaUah = Math.round((costUah - currentPrice.unitPriceUah) * 100) / 100;
         priceSource = pickWeakestUpgradeSource(currentPrice.source, candPrice.source);
         const dates = [currentPrice.timestamp, candPrice.timestamp].filter(
           (d): d is string => typeof d === 'string' && d.length > 0,
         );
         priceAsOf = dates.sort()[0] ?? null;
         possiblyOutdated = currentPrice.isAgedOver30Days || candPrice.isAgedOver30Days;
+      } else if (costUah !== null) {
+        priceSource = candPrice.source;
+        priceAsOf = candPrice.timestamp;
+        possiblyOutdated = candPrice.isAgedOver30Days;
       }
 
       if (extraBudgetUah !== null) {
-        if (priceDeltaUah === null) {
-          skippedUnpricedForBudget += 1;
+        if (costUah === null) {
+          unpricedSkipped += 1;
           continue;
         }
-        if (priceDeltaUah > extraBudgetUah) {
+        // Align with Claude #52 rule: extraBudgetUah limits cost of the replacement (no resale assumed)
+        if (costUah > extraBudgetUah) {
           continue;
         }
       }
 
-      // Transparent value rule: attribute gain per 1000 UAH when positive delta is known, otherwise pure gain
+      const gains = buildAttributeGains(currentComp, cand);
+      const avgGainPct =
+        gains.length > 0
+          ? Math.round((gains.reduce((s, g) => s + g.percent, 0) / gains.length) * 10) / 10
+          : null;
+      const gainPerThousandUah =
+        avgGainPct !== null && costUah !== null && costUah > 0
+          ? Math.round((avgGainPct / (costUah / 1000)) * 100) / 100
+          : null;
+
       const valueScore =
-        priceDeltaUah !== null && priceDeltaUah > 0
-          ? (gain / (priceDeltaUah / 1000)) * 10
-          : gain;
+        gainPerThousandUah !== null
+          ? gainPerThousandUah
+          : costUah !== null && costUah > 0
+            ? (gain / (costUah / 1000)) * 10
+            : gain;
 
       const fromLabel = currentComp ? `${currentComp.name} (${currentTier.metricUk})` : 'порожній слот';
       const priceNoteUk =
-        priceDeltaUah !== null
+        costUah !== null
           ? priceSource === 'LOCAL'
-            ? `Різниця за локальним файлом цін (ціна станом на ${formatIsoDateShortUk(priceAsOf)}).`
+            ? `Вартість заміни за локальним файлом (ціна станом на ${formatIsoDateShortUk(priceAsOf)}).`
             : priceSource === 'MANUAL'
-              ? 'Різниця розрахована з урахуванням ручних цін (FR09).'
-              : 'Різниця за відомими цінами.'
-          : 'Ціна невідома — доплата не припускається.';
+              ? 'Вартість розрахована за ручною ціною (FR09).'
+              : 'Вартість за відомими цінами.'
+          : 'Ціна невідома — вартість заміни не припускається.';
 
       const explanationUk = `Заміна ${fromLabel} на ${cand.name} (${candTier.metricUk}). Перевірено через Java What-If (без CONFLICT). ${priceNoteUk}`;
       const valueRuleUk =
-        priceDeltaUah !== null && priceDeltaUah > 0
-          ? `Приріст характеристик / ₴ (індекс ${valueScore.toFixed(1)})`
-          : `Приріст характеристик (+${gain.toFixed(0)} балів; ціна невідома або без доплати)`;
+        avgGainPct !== null && gainPerThousandUah !== null
+          ? `+${avgGainPct.toFixed(1)}% за атрибутами · ${gainPerThousandUah.toFixed(2)}% / 1 000 ₴`
+          : `Приріст характеристик (+${gain.toFixed(0)} балів; порівняння атрибутів каталогу)`;
 
       const item: RankedCandidate = {
         sortScore: valueScore,
@@ -181,12 +227,16 @@ export function buildContractPreviewUpgrades(params: {
           category,
           fromComponentId: currentId,
           toComponentId: cand.id,
+          quantity: 1,
+          costUah,
           priceDeltaUah,
           priceSource,
           priceAsOf,
           possiblyOutdated,
-          // Java What-If (`compatibleWith`) guarantees no CONFLICT; full PASS/WARNING is revalidated upon apply
           compatibilityStatus: 'UNKNOWN',
+          gains,
+          gainPercent: avgGainPct,
+          gainPerThousandUah,
           valueRuleUk,
           explanationUk,
         },
@@ -211,17 +261,23 @@ export function buildContractPreviewUpgrades(params: {
   const notes: string[] = [
     'Режим попереднього перегляду на поточному контракті (Java compatibleWith + відомі локальні/ручні ціни). Після злиття Java API #52 панель автоматично використає POST /api/v1/builds/{id}/upgrades.',
   ];
+  if (unpricedSkipped > 0) {
+    notes.push(
+      `Пропущено сумісних кандидатів без ціни: ${unpricedSkipped} (невідома ціна не вважається 0 ₴).`,
+    );
+  }
   if (top3.length === 0) {
     notes.push(
-      extraBudgetUah !== null && skippedUnpricedForBudget > 0
-        ? 'Не вдалося підібрати апгрейд у межах додаткового бюджету — для частини кандидатів відсутні ціни (невідома ціна не вважається 0 ₴).'
-        : 'Сумісних однокомпонентних апгрейдів вищого рівня у поточному каталозі та бюджеті не знайдено.',
+      'Сумісних однокомпонентних апгрейдів вищого рівня у поточному каталозі та бюджеті не знайдено.',
     );
   }
 
   return {
     authority: 'CONTRACT_PREVIEW',
+    buildId: build.id,
+    buildRevision: build.revision,
     extraBudgetUah,
+    unpricedSkipped,
     proposals: top3,
     notes,
   };
