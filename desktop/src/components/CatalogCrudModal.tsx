@@ -45,6 +45,11 @@ export type CatalogModalMode =
   | { type: 'delete'; component: ComponentDto; usedInBuild: boolean }
   | { type: 'import-export' };
 
+interface CatalogRefresh {
+  messageUk: string;
+  switchCategory?: ComponentCategory;
+}
+
 interface CatalogCrudModalProps {
   modal: CatalogModalMode | null;
   onClose: () => void;
@@ -133,6 +138,7 @@ export const CatalogCrudModal: React.FC<CatalogCrudModalProps> = ({
   const [importText, setImportText] = useState('');
   const [importSuccessUk, setImportSuccessUk] = useState<string | null>(null);
   const [exporting, setExporting] = useState(false);
+  const [pendingRefresh, setPendingRefresh] = useState<CatalogRefresh | null>(null);
   const busyRef = useRef(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -140,6 +146,7 @@ export const CatalogCrudModal: React.FC<CatalogCrudModalProps> = ({
     if (!modal) return;
     setError(null);
     setImportSuccessUk(null);
+    setPendingRefresh(null);
     setSubmitting(false);
     setExporting(false);
     setEditLoadFailed(false);
@@ -196,6 +203,32 @@ export const CatalogCrudModal: React.FC<CatalogCrudModalProps> = ({
     setForm((prev) => ({ ...prev, ...patch }));
   };
 
+  const refreshAfterMutation = async (refresh: CatalogRefresh) => {
+    const refreshed = await onCatalogChanged(refresh.messageUk, refresh.switchCategory);
+    if (!refreshed.ok) {
+      const messageUk = `Зміни збережено у Java Core, але не вдалося оновити каталог: ${refreshed.errorUk}`;
+      setPendingRefresh(refresh);
+      setError({ code: 'reload-failed', detail: messageUk, messageUk });
+      return;
+    }
+    setPendingRefresh(null);
+    if (modal.type === 'import-export') setImportSuccessUk(refresh.messageUk);
+    else onClose();
+  };
+
+  const handleRetryRefresh = async () => {
+    if (!pendingRefresh || busyRef.current) return;
+    busyRef.current = true;
+    setSubmitting(true);
+    setError(null);
+    try {
+      await refreshAfterMutation(pendingRefresh);
+    } finally {
+      busyRef.current = false;
+      setSubmitting(false);
+    }
+  };
+
   const handleSubmitComponent = async (e: React.FormEvent) => {
     e.preventDefault();
     if (busyRef.current || submitting || loadingRaw || editLoadFailed) return;
@@ -224,16 +257,10 @@ export const CatalogCrudModal: React.FC<CatalogCrudModalProps> = ({
       }
 
       const label = modal.type === 'edit' ? 'Оновлено компонент' : 'Додано компонент';
-      const refreshed = await onCatalogChanged(
-        `${label} «${form.name.trim() || form.id.trim()}»`,
-        modal.type === 'create' ? form.category : undefined,
-      );
-      if (!refreshed.ok) {
-        const messageUk = `Зміни збережено у Java Core, але не вдалося оновити каталог: ${refreshed.errorUk}`;
-        setError({ code: 'reload-failed', detail: messageUk, messageUk });
-        return;
-      }
-      onClose();
+      await refreshAfterMutation({
+        messageUk: `${label} «${form.name.trim() || form.id.trim()}»`,
+        switchCategory: modal.type === 'create' ? form.category : undefined,
+      });
     } finally {
       busyRef.current = false;
       setSubmitting(false);
@@ -251,13 +278,7 @@ export const CatalogCrudModal: React.FC<CatalogCrudModalProps> = ({
         setError(res);
         return;
       }
-      const refreshed = await onCatalogChanged(`Видалено компонент «${modal.component.name}»`);
-      if (!refreshed.ok) {
-        const messageUk = `Компонент видалено у Java Core, але не вдалося оновити каталог: ${refreshed.errorUk}`;
-        setError({ code: 'reload-failed', detail: messageUk, messageUk });
-        return;
-      }
-      onClose();
+      await refreshAfterMutation({ messageUk: `Видалено компонент «${modal.component.name}»` });
     } finally {
       busyRef.current = false;
       setSubmitting(false);
@@ -296,13 +317,7 @@ export const CatalogCrudModal: React.FC<CatalogCrudModalProps> = ({
         return;
       }
       const msg = `Імпортовано компонентів: ${res.imported} (у каталозі: ${res.catalogSize})`;
-      const refreshed = await onCatalogChanged(msg);
-      if (!refreshed.ok) {
-        const messageUk = `Імпорт виконано у Java Core, але не вдалося оновити список каталогу: ${refreshed.errorUk}`;
-        setError({ code: 'reload-failed', detail: messageUk, messageUk });
-        return;
-      }
-      setImportSuccessUk(msg);
+      await refreshAfterMutation({ messageUk: msg });
     } finally {
       busyRef.current = false;
       setSubmitting(false);
@@ -396,7 +411,14 @@ export const CatalogCrudModal: React.FC<CatalogCrudModalProps> = ({
             </div>
           )}
 
-          {modal.type === 'delete' && (
+          {pendingRefresh && (
+            <button type="button" disabled={submitting} onClick={() => void handleRetryRefresh()}
+              className="forge-btn forge-btn-accent">
+              Повторити оновлення каталогу
+            </button>
+          )}
+
+          {!pendingRefresh && modal.type === 'delete' && (
             <div className="flex flex-col gap-3">
               <div className="forge-surface p-4 text-xs leading-relaxed text-[var(--text-secondary)]">
                 <p>
@@ -433,7 +455,7 @@ export const CatalogCrudModal: React.FC<CatalogCrudModalProps> = ({
             </div>
           )}
 
-          {modal.type === 'import-export' && (
+          {!pendingRefresh && modal.type === 'import-export' && (
             <div className="flex flex-col gap-4">
               {importSuccessUk && (
                 <div
@@ -571,7 +593,7 @@ export const CatalogCrudModal: React.FC<CatalogCrudModalProps> = ({
             </div>
           )}
 
-          {(modal.type === 'create' || modal.type === 'edit') &&
+          {!pendingRefresh && (modal.type === 'create' || modal.type === 'edit') &&
             (loadingRaw ? (
               <div className="flex items-center justify-center gap-2 py-12 text-xs text-[var(--text-secondary)]">
                 <Loader2 className="h-4 w-4 animate-spin text-[var(--accent)]" />

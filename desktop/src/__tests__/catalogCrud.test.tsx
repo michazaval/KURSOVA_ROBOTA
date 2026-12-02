@@ -14,6 +14,7 @@ vi.mock('../scene/ForgeViewport3D', () => ({
 }));
 
 import { App } from '../App';
+import { CatalogCrudModal } from '../components/CatalogCrudModal';
 
 beforeEach(() => {
   window.localStorage.clear();
@@ -152,6 +153,30 @@ describe('FR02 Workspace Catalog CRUD & Atomic Import/Export UI (#36)', () => {
       expect(screen.getByRole('button', { name: /Додати компонент/i })).toBeTruthy();
     });
   }
+
+  it('retries only the refresh after Java has already accepted a catalog mutation', async () => {
+    const mock = createMockJavaBridge({ available: true });
+    const apiRequest = vi.fn(mock.bridge.apiRequest);
+    window.forgeBridge = { ...mock.bridge, apiRequest };
+    const close = vi.fn();
+    const refresh = vi.fn()
+      .mockResolvedValueOnce({ ok: false, errorUk: 'temporary failure' })
+      .mockResolvedValueOnce({ ok: true });
+    render(<CatalogCrudModal modal={{ type: 'create', initialCategory: 'CPU' }}
+      onClose={close} onCatalogChanged={refresh} />);
+    const dialog = screen.getByRole('dialog');
+    fireEvent.change(within(dialog).getByLabelText(/ID компонента/i), { target: { value: 'cpu-retry' } });
+    fireEvent.change(within(dialog).getByLabelText(/Назва моделі/i), { target: { value: 'Retry CPU' } });
+    fireEvent.change(within(dialog).getByLabelText(/^Виробник/i), { target: { value: 'AMD' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: /Створити компонент/i }));
+    const retry = await within(dialog).findByRole('button', { name: /Повторити оновлення каталогу/i });
+    expect(within(dialog).queryByRole('button', { name: /Створити компонент/i })).toBeNull();
+    fireEvent.click(retry);
+    await waitFor(() => expect(close).toHaveBeenCalledOnce());
+    expect(refresh).toHaveBeenCalledTimes(2);
+    expect(apiRequest.mock.calls.filter(([req]) => req.method === 'POST'
+      && req.path === '/api/v1/catalog/components')).toHaveLength(1);
+  });
 
   it('adds a new typed component, edits it with full hydration, and deletes it via Java API', async () => {
     const mock = createMockJavaBridge({ available: true });
