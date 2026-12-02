@@ -81,7 +81,7 @@ Sample data for the frontend: [data/samples](../../data/samples) (demo fixtures,
   "може бути неактуальною" when the flag is set.
 - **CSV format** (`POST /prices/import`, body `text/csv`): UTF-8 (BOM allowed), header exactly `componentId;priceUah;seller;url;observedAt`,
   `;` separator, `.` or `,` decimal separator (≤ 2 decimals, positive), `observedAt` ISO date, `componentId` must exist in the catalog,
-  `url` optional (https only; required in the shipped file), `observedAt` not later than tomorrow (UTC, time-zone tolerance). Seller names are case-sensitive and quotes are literal (no CSV quoting). Content-Type must be `text/csv`. Max 4 MB / 20 000 rows. Any bad row rejects the whole file (400
+  `url` optional (https only; required in the shipped file), `observedAt` of a new import not later than tomorrow (UTC, time-zone tolerance; stored and shipped files are loaded without a clock check). Seller names are case-sensitive and quotes are literal (no CSV quoting). Content-Type must be `text/csv`. Max 4 MB / 20 000 rows. Any bad row rejects the whole file (400
   `invalid-document`, message names the line) and leaves memory and `<dataDir>/prices-user.csv` untouched.
 - Shipped price file: optional classpath resource `seed/prices.csv` built from `data/prices/prices.csv` (data PR by Codex);
   without it the app starts with zero price records (budget UNKNOWN, no totals).

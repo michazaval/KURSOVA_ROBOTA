@@ -192,8 +192,21 @@ class LocalPriceTest {
                 () -> PriceCsv.parse(csv("t-cpu-am5;5;S;;2026-12-04"), null, false, LocalDate.of(2026, 12, 2)));
         assertTrue(e.getMessage().contains("line 2") && e.getMessage().contains("future"), e.getMessage());
         assertEquals(1, PriceCsv.parse(csv("t-cpu-am5;5;S;;2026-12-03"), null, false, LocalDate.of(2026, 12, 2)).size(), "tomorrow is tolerated");
-        assertThrows(DataFormatException.class, () -> LocalPriceStore.open(Optional.of(csv("t-cpu-am5;5;S;https://test.invalid/x;2099-01-01")),
-                Path.of("none.csv"), CLOCK));
+    }
+
+    @Test
+    void loadingStoredFilesNeverChecksTheClock(@TempDir Path dir) { // review round 9 P1
+        byte[] shipped = csv("t-cpu-am5;5;S;https://test.invalid/x;2026-12-05"); // dated after CLOCK's "today"
+        Path file = dir.resolve("prices-user.csv");
+        LocalPriceStore first = LocalPriceStore.open(Optional.of(shipped), file, Clock.fixed(Instant.parse("2026-12-06T10:00:00Z"), ZoneOffset.UTC));
+        first.importCsv(csv("t-mb-am5;7000;shop-a;;2026-12-06"), IDS::contains);
+        // restart with the PC clock moved back: shipped and user rows are kept, no recovery, no failure
+        LocalPriceStore behind = LocalPriceStore.open(Optional.of(shipped), file, CLOCK);
+        assertTrue(behind.recoveryNote().isEmpty());
+        assertEquals(1, behind.localPrices("t-cpu-am5").size());
+        assertEquals(1, behind.localPrices("t-mb-am5").size());
+        // but new input is still checked against the (wrong) clock
+        assertThrows(DataFormatException.class, () -> behind.importCsv(csv("t-ram-ddr5;5;S;;2026-12-09"), IDS::contains));
     }
 
     @Test

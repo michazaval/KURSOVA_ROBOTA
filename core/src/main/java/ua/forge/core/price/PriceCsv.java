@@ -32,12 +32,14 @@ public final class PriceCsv {
      * @param urlRequired true for the shipped file, false for user CSVs
      */
     public static List<LocalPrice> parse(byte[] bytes, Predicate<String> knownId, boolean urlRequired) {
-        return parse(bytes, knownId, urlRequired, LocalDate.now(java.time.ZoneOffset.UTC));
+        return parse(bytes, knownId, urlRequired, null);
     }
 
     /**
-     * @param today reference date; an {@code observedAt} later than {@code today + 1 day} (time-zone tolerance) is
-     *              rejected, because under "latest observedAt wins" one future-dated typo would shadow real prices forever
+     * @param today reference date for NEW input: an {@code observedAt} later than {@code today + 1 day} (time-zone
+     *              tolerance) is rejected, because under "latest observedAt wins" one future-dated typo would shadow
+     *              real prices forever. {@code null} skips the check, as when loading already accepted files: a PC clock
+     *              that runs behind must never turn valid stored data into errors.
      */
     public static List<LocalPrice> parse(byte[] bytes, Predicate<String> knownId, boolean urlRequired, LocalDate today) {
         if (bytes == null || bytes.length == 0) {
@@ -95,7 +97,7 @@ public final class PriceCsv {
                 throw new DataFormatException("line " + lineNo + ": priceUah must be a positive number with at most 2 decimals");
             }
             LocalDate date = LocalDate.parse(cells[4].strip());
-            if (date.isAfter(today.plusDays(1))) {
+            if (today != null && date.isAfter(today.plusDays(1))) {
                 throw new DataFormatException("line " + lineNo + ": observedAt " + date + " is in the future");
             }
             return new LocalPrice(id, new BigDecimal(number), cells[2], cells[3].isBlank() ? null : cells[3].strip(), date);

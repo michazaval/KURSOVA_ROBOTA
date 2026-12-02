@@ -50,13 +50,12 @@ public final class LocalPriceStore implements PriceBook {
      * A damaged shipped file is a packaging defect and still fails fast.
      */
     public static LocalPriceStore open(Optional<byte[]> shippedCsv, Path userFile, java.time.Clock clock) {
-        java.time.LocalDate today = java.time.LocalDate.now(clock);
-        Map<String, LocalPrice> shipped = shippedCsv.map(b -> index(PriceCsv.parse(b, null, true, today))).orElseGet(Map::of);
+        Map<String, LocalPrice> shipped = shippedCsv.map(b -> index(PriceCsv.parse(b, null, true))).orElseGet(Map::of);
         Map<String, LocalPrice> user = Map.of();
         String note = null;
         if (Files.exists(userFile)) {
             try {
-                user = index(PriceCsv.parse(read(userFile), null, false, today));
+                user = index(PriceCsv.parse(read(userFile), null, false));
             } catch (DataFormatException primary) {
                 Path backup = AtomicFiles.backupOf(userFile);
                 Path quarantine = userFile.resolveSibling(userFile.getFileName() + ".corrupt-" + clock.millis());
@@ -68,7 +67,7 @@ public final class LocalPriceStore implements PriceBook {
                 String source = "no user prices";
                 if (Files.exists(backup)) {
                     try {
-                        user = index(PriceCsv.parse(read(backup), null, false, today));
+                        user = index(PriceCsv.parse(read(backup), null, false));
                         source = "the last backup";
                     } catch (DataFormatException ignored) {
                         // backup is damaged as well: continue without user prices
