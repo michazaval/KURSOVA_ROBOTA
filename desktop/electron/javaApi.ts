@@ -53,8 +53,13 @@ export function parseStartupLine(line: string): { port?: number; failure?: strin
  */
 export function isAllowedApiPath(p: unknown): p is string {
   if (typeof p !== 'string' || !p.startsWith('/api/v1/') || p.length > 2048) return false;
-  if (p.includes('..') || p.includes('\\') || p.includes('//') || /[\u0000-\u001f]/.test(p)) return false;
-  if (/%(2e|2f|5c|00|0a|0d)/i.test(p)) return false;
+  if (p.includes('\\') || /[\u0000-\u001f]/.test(p) || p.includes('#')) return false;
+  // Traversal tricks matter in the path only. A query value may legitimately contain an encoded slash or dot
+  // (for example q=DDR4%20%2F%20DDR5 for the glossary term "BIOS / UEFI"), so those checks stop at the "?".
+  const queryStart = p.indexOf('?');
+  const pathPart = queryStart < 0 ? p : p.slice(0, queryStart);
+  if (pathPart.includes('..') || pathPart.includes('//') || /%(2e|2f|5c|00|0a|0d)/i.test(pathPart)) return false;
+  if (/%(00|0a|0d)/i.test(p)) return false; // no encoded NUL/CR/LF anywhere
   try {
     const base = 'http://127.0.0.1';
     const url = new URL(p, base);

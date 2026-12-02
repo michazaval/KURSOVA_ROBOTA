@@ -11,13 +11,21 @@ describe('javaApi bridge', () => {
   it('allows only relative /api/v1/ paths', () => {
     expect(isAllowedApiPath('/api/v1/health')).toBe(true);
     expect(isAllowedApiPath('/api/v1/catalog/components?category=GPU&range=lengthMm::300')).toBe(true);
+    // encoded slash / dot inside a QUERY value is legitimate (glossary term "BIOS / UEFI", "m.2")
+    expect(isAllowedApiPath('/api/v1/glossary?q=BIOS%20%2F%20UEFI')).toBe(true);
+    expect(isAllowedApiPath('/api/v1/catalog/components?q=DDR4%20%2f%20DDR5')).toBe(true);
+    expect(isAllowedApiPath('/api/v1/glossary?q=m%2e2')).toBe(true);
     for (const bad of [
       '/api/v1/%2e%2e/%2e%2e/v3/api-docs',
       '/api/v1/%2E%2E/x',
       '/api/v1/.%2e/x',
       '/api/v1/a%2fb',
       '/api/v1/a%5Cb',
-      '/api/v1/a%00b','http://evil.test/api/v1/x', '/api/v2/x', '/api/v1/../x', '//evil.test/api/v1/x', '/api/v1/a\\b', '/api/v1/a\nb', '', 42, null]) {
+      '/api/v1/a%00b',
+      '/api/v1/glossary?q=a%00b',
+      '/api/v1/glossary?q=a%0Ab',
+      '/api/v1/x%2f..%2fy?q=1',
+      '/api/v1/x#frag','http://evil.test/api/v1/x', '/api/v2/x', '/api/v1/../x', '//evil.test/api/v1/x', '/api/v1/a\\b', '/api/v1/a\nb', '', 42, null]) {
       expect(isAllowedApiPath(bad as unknown)).toBe(false);
     }
   });
