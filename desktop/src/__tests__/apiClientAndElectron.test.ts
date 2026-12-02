@@ -2,7 +2,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   buildCatalogSearchQuery,
   fetchJavaCompatibleIds,
+  importJavaPricesCsv,
   loadJavaCatalog,
+  loadJavaLocalPrices,
   parseBuildView,
   parseClaudeCompatibilityReport,
   parseJavaComponentToDto,
@@ -76,6 +78,8 @@ describe('Electron Security & Local Loopback IPC Guards (P1-3)', () => {
     expect(isAllowedLocalApiPath('/api/v1/health', 'GET')).toBe(true);
     expect(isAllowedLocalApiPath('/api/v1/catalog/components?category=CPU&limit=500', 'GET')).toBe(true);
     expect(isAllowedLocalApiPath('/api/v1/recommendations', 'POST')).toBe(true);
+    expect(isAllowedLocalApiPath('/api/v1/prices', 'GET')).toBe(true);
+    expect(isAllowedLocalApiPath('/api/v1/prices/import', 'POST')).toBe(true);
     expect(isAllowedLocalApiPath('/api/v1/builds', 'POST')).toBe(true);
     expect(isAllowedLocalApiPath('/api/v1/builds/b-1/items', 'POST')).toBe(true);
 
@@ -116,22 +120,20 @@ describe('Claude PR #6 Java Contract Alignment (Offline-Local Only)', () => {
 
     window.forgeBridge = {
       ...mock.bridge,
-      localApiRequest: async () => ({
-        ok: true,
+      apiRequest: async () => ({
         status: 200,
         contentType: 'application/json',
-        bodyText: JSON.stringify({ status: 'DOWN', apiVersion: '1' }),
+        body: JSON.stringify({ status: 'DOWN', apiVersion: '1' }),
       }),
     };
     expect(await probeLocalJavaCore()).toBe(false);
 
     window.forgeBridge = {
       ...mock.bridge,
-      localApiRequest: async () => ({
-        ok: true,
+      apiRequest: async () => ({
         status: 200,
         contentType: 'application/json',
-        bodyText: JSON.stringify({ status: 'UP', apiVersion: '2' }),
+        body: JSON.stringify({ status: 'UP', apiVersion: '2' }),
       }),
     };
     expect(await probeLocalJavaCore()).toBe(false);
@@ -160,10 +162,45 @@ describe('Claude PR #6 Java Contract Alignment (Offline-Local Only)', () => {
 
     window.forgeBridge = {
       ...mock.bridge,
-      localApiRequest: async () => ({ ok: false, status: 500, bodyText: '', contentType: null }),
+      apiRequest: async () => ({ status: 500, body: '', contentType: null }),
     };
     const failed = await loadJavaCatalog();
     expect(failed.ok).toBe(false);
+
+    // Load & import Java local prices (GET /api/v1/prices, POST /api/v1/prices/import)
+    window.forgeBridge = {
+      ...mock.bridge,
+      apiRequest: async (req) => {
+        if (req.method === 'GET' && req.path === '/api/v1/prices') {
+          return {
+            status: 200,
+            contentType: 'application/json',
+            body: JSON.stringify({
+              rows: 1,
+              pricedComponents: 1,
+              best: {
+                'cpu-ryzen-7-7800x3d': {
+                  unitPriceUah: 18499.5,
+                  source: 'LOCAL',
+                  asOf: '2026-12-01T00:00:00Z',
+                  availability: null,
+                  merchant: 'Rozetka',
+                  productUrl: 'https://rozetka.com.ua/p1',
+                  possiblyOutdated: false,
+                },
+              },
+            }),
+          };
+        }
+        return mock.bridge.apiRequest(req);
+      },
+    };
+    const prices = await loadJavaLocalPrices();
+    expect(prices).toHaveLength(1);
+    expect(prices[0].priceUah).toBe(18499.5);
+    expect(prices[0].observedAt).toBe('2026-12-01');
+    const imp = await importJavaPricesCsv('componentId;priceUah;seller;url;observedAt\n');
+    expect(imp.ok).toBe(true);
 
     expect(parseJavaComponentToDto({ id: 'bad', category: 'INVALID' })).toBeNull();
   });
@@ -252,8 +289,8 @@ describe('Claude PR #6 Java Contract Alignment (Offline-Local Only)', () => {
 
   it('syncs builds via BuildView, guards blank names against HTTP 400, serializes concurrency, and calls POST /api/v1/recommendations', async () => {
     const mock = createMockJavaBridge();
-    const spy = vi.fn(mock.bridge.localApiRequest);
-    window.forgeBridge = { ...mock.bridge, localApiRequest: spy };
+    const spy = vi.fn(mock.bridge.apiRequest);
+    window.forgeBridge = { ...mock.bridge, apiRequest: spy };
 
     const slots = pickStarterSlotsFromCatalog(TEST_CATALOG, 'balanced');
     const validBuild: PCBuildDto = {

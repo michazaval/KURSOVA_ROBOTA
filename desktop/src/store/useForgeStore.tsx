@@ -40,7 +40,9 @@ import { mergeLocalPriceRecords, parsePriceCsv } from '../data/localPrices';
 import { evaluateOfflineBudget, resolveEffectiveComponentPrice } from '../data/budget';
 import {
   fetchJavaCompatibleIds,
+  importJavaPricesCsv,
   loadJavaCatalog,
+  loadJavaLocalPrices,
   probeLocalJavaCore,
   requestJavaRecommendation,
   syncBuildAndFetchCompatibility,
@@ -530,6 +532,12 @@ export const ForgeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       setJavaApiState('ready');
       setJavaApiErrorUk(null);
 
+      // Load shipped / persisted LOCAL prices from Java `GET /api/v1/prices` (FR10)
+      const javaPrices = await loadJavaLocalPrices(controller.signal);
+      if (!controller.signal.aborted && javaPrices.length > 0) {
+        setLocalPrices((prev) => mergeLocalPriceRecords(prev, javaPrices));
+      }
+
       // Populate initial starter build from Java POST /api/v1/recommendations (FR09) ONLY if unmodified empty
       const recRes = await requestJavaRecommendation('BALANCED', null, controller.signal);
       if (controller.signal.aborted) return;
@@ -813,6 +821,8 @@ export const ForgeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         return parsed;
       }
       setLocalPrices((prev) => mergeLocalPriceRecords(prev, parsed.records));
+      // Sync user CSV into Java LocalPriceStore (`POST /api/v1/prices/import`, FR10)
+      void importJavaPricesCsv(raw);
       showToast(`Імпортовано цін: ${parsed.records.length} записів`);
       return { ok: true, count: parsed.records.length };
     },

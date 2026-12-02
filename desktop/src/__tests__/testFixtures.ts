@@ -389,24 +389,29 @@ export function createMockJavaBridge(options?: {
     compatibility: evaluateBuild(rec),
   });
 
-  const localApiRequest = async (req: {
-    method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
+  const apiRequest = async (req: {
+    method: string;
     path: string;
-    body?: unknown;
+    body?: string;
+    contentType?: string;
   }) => {
     if (!available) {
-      return { ok: false, status: 0, bodyText: '', contentType: null };
+      return { status: 503, body: '{"code":"java-unavailable"}', contentType: 'application/json' };
     }
 
+    const method = req.method.toUpperCase();
     const [pathname, queryStr] = req.path.split('?');
     const params = new URLSearchParams(queryStr ?? '');
+    const parsedBody =
+      req.body && (req.contentType ?? 'application/json').includes('json')
+        ? (JSON.parse(req.body) as Record<string, unknown>)
+        : {};
 
-    if (req.method === 'GET' && pathname === '/api/v1/health') {
+    if (method === 'GET' && pathname === '/api/v1/health') {
       return {
-        ok: true,
         status: 200,
         contentType: 'application/json',
-        bodyText: JSON.stringify({
+        body: JSON.stringify({
           service: 'forge-desktop-api',
           status: 'UP',
           apiVersion: '1',
@@ -416,7 +421,23 @@ export function createMockJavaBridge(options?: {
       };
     }
 
-    if (req.method === 'GET' && pathname === '/api/v1/catalog/components') {
+    if (method === 'GET' && pathname === '/api/v1/prices') {
+      return {
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ rows: 0, pricedComponents: 0, best: {} }),
+      };
+    }
+
+    if (method === 'POST' && pathname === '/api/v1/prices/import') {
+      return {
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ imported: 1, totalRows: 1 }),
+      };
+    }
+
+    if (method === 'GET' && pathname === '/api/v1/catalog/components') {
       const cat = params.get('category');
       const compatBuildId = params.get('compatibleWith');
       let out = cat ? items.filter((i) => i.category === cat) : items;
@@ -435,15 +456,14 @@ export function createMockJavaBridge(options?: {
       }
 
       return {
-        ok: true,
         status: 200,
         contentType: 'application/json',
-        bodyText: JSON.stringify({ items: out, total: out.length }),
+        body: JSON.stringify({ items: out, total: out.length }),
       };
     }
 
-    if (req.method === 'POST' && pathname === '/api/v1/recommendations') {
-      const body = (req.body ?? {}) as { purpose?: string; budgetUah?: number };
+    if (method === 'POST' && pathname === '/api/v1/recommendations') {
+      const body = parsedBody as { purpose?: string; budgetUah?: number };
       const purpose = body.purpose ?? 'BALANCED';
       const isHeavy = purpose === 'WORKSTATION' || purpose === 'GAMING';
       const entries = [
@@ -457,10 +477,9 @@ export function createMockJavaBridge(options?: {
         { componentId: isHeavy ? 'cooler-arctic-lf3-360' : 'cooler-noctua-d15', category: 'COOLER', quantity: 1 },
       ];
       return {
-        ok: true,
         status: 200,
         contentType: 'application/json',
-        bodyText: JSON.stringify({
+        body: JSON.stringify({
           recommendation: {
             purpose,
             entries,
@@ -476,10 +495,10 @@ export function createMockJavaBridge(options?: {
       };
     }
 
-    if (req.method === 'POST' && pathname === '/api/v1/builds') {
-      const body = (req.body ?? {}) as { name?: string };
+    if (method === 'POST' && pathname === '/api/v1/builds') {
+      const body = parsedBody as { name?: string };
       if (!body.name || body.name.trim().length === 0) {
-        return { ok: false, status: 400, bodyText: '{"code":"validation"}', contentType: 'application/json' };
+        return { status: 400, body: '{"code":"validation"}', contentType: 'application/json' };
       }
       const id = `b-mock-${builds.size + 1}`;
       const rec: MockBuildRecord = {
@@ -490,10 +509,9 @@ export function createMockJavaBridge(options?: {
       };
       builds.set(id, rec);
       return {
-        ok: true,
         status: 201,
         contentType: 'application/json',
-        bodyText: JSON.stringify(makeView(rec)),
+        body: JSON.stringify(makeView(rec)),
       };
     }
 
@@ -502,50 +520,48 @@ export function createMockJavaBridge(options?: {
       const id = decodeURIComponent(buildMatch[1]);
       const rec = builds.get(id);
       if (!rec) {
-        return { ok: false, status: 404, bodyText: '{}', contentType: 'application/json' };
+        return { status: 404, body: '{}', contentType: 'application/json' };
       }
-      if (req.method === 'GET') {
+      if (method === 'GET') {
         return {
-          ok: true,
           status: 200,
           contentType: 'application/json',
-          bodyText: JSON.stringify(makeView(rec)),
+          body: JSON.stringify(makeView(rec)),
         };
       }
-      if (req.method === 'PATCH') {
-        const body = (req.body ?? {}) as { name?: string; expectedRevision?: number };
+      if (method === 'PATCH') {
+        const body = parsedBody as { name?: string; expectedRevision?: number };
         if (typeof body.name !== 'string' || body.name.trim().length === 0) {
-          return { ok: false, status: 400, bodyText: '{"code":"validation"}', contentType: 'application/json' };
+          return { status: 400, body: '{"code":"validation"}', contentType: 'application/json' };
         }
         if (body.expectedRevision !== undefined && body.expectedRevision !== rec.revision) {
-          return { ok: false, status: 409, bodyText: '{}', contentType: 'application/json' };
+          return { status: 409, body: '{}', contentType: 'application/json' };
         }
         rec.name = body.name;
         rec.revision += 1;
         return {
-          ok: true,
           status: 200,
           contentType: 'application/json',
-          bodyText: JSON.stringify(makeView(rec)),
+          body: JSON.stringify(makeView(rec)),
         };
       }
     }
 
     const itemsMatch = pathname.match(/^\/api\/v1\/builds\/([^/]+)\/items$/);
-    if (itemsMatch && req.method === 'POST') {
+    if (itemsMatch && method === 'POST') {
       const id = decodeURIComponent(itemsMatch[1]);
       const rec = builds.get(id);
-      if (!rec) return { ok: false, status: 404, bodyText: '{}', contentType: 'application/json' };
-      const body = (req.body ?? {}) as {
+      if (!rec) return { status: 404, body: '{}', contentType: 'application/json' };
+      const body = parsedBody as {
         componentId: string;
         quantity: number;
         expectedRevision?: number;
       };
       if (body.expectedRevision !== undefined && body.expectedRevision !== rec.revision) {
-        return { ok: false, status: 409, bodyText: '{}', contentType: 'application/json' };
+        return { status: 409, body: '{}', contentType: 'application/json' };
       }
       const comp = byId.get(body.componentId);
-      if (!comp) return { ok: false, status: 400, bodyText: '{}', contentType: 'application/json' };
+      if (!comp) return { status: 400, body: '{}', contentType: 'application/json' };
       rec.entries.push({
         componentId: body.componentId,
         category: String(comp.category),
@@ -553,10 +569,9 @@ export function createMockJavaBridge(options?: {
       });
       rec.revision += 1;
       return {
-        ok: true,
         status: 200,
         contentType: 'application/json',
-        bodyText: JSON.stringify(makeView(rec)),
+        body: JSON.stringify(makeView(rec)),
       };
     }
 
@@ -565,49 +580,46 @@ export function createMockJavaBridge(options?: {
       const id = decodeURIComponent(itemMatch[1]);
       const cid = decodeURIComponent(itemMatch[2]);
       const rec = builds.get(id);
-      if (!rec) return { ok: false, status: 404, bodyText: '{}', contentType: 'application/json' };
-      if (req.method === 'DELETE') {
+      if (!rec) return { status: 404, body: '{}', contentType: 'application/json' };
+      if (method === 'DELETE') {
         rec.entries = rec.entries.filter((e) => e.componentId !== cid);
         rec.revision += 1;
         return {
-          ok: true,
           status: 200,
           contentType: 'application/json',
-          bodyText: JSON.stringify(makeView(rec)),
+          body: JSON.stringify(makeView(rec)),
         };
       }
-      if (req.method === 'PUT') {
-        const body = (req.body ?? {}) as { quantity: number; expectedRevision?: number };
+      if (method === 'PUT') {
+        const body = parsedBody as { quantity: number; expectedRevision?: number };
         if (body.expectedRevision !== undefined && body.expectedRevision !== rec.revision) {
-          return { ok: false, status: 409, bodyText: '{}', contentType: 'application/json' };
+          return { status: 409, body: '{}', contentType: 'application/json' };
         }
         const entry = rec.entries.find((e) => e.componentId === cid);
-        if (!entry) return { ok: false, status: 404, bodyText: '{}', contentType: 'application/json' };
+        if (!entry) return { status: 404, body: '{}', contentType: 'application/json' };
         entry.quantity = body.quantity;
         rec.revision += 1;
         return {
-          ok: true,
           status: 200,
           contentType: 'application/json',
-          bodyText: JSON.stringify(makeView(rec)),
+          body: JSON.stringify(makeView(rec)),
         };
       }
     }
 
     const compatMatch = pathname.match(/^\/api\/v1\/builds\/([^/]+)\/compatibility$/);
-    if (compatMatch && req.method === 'GET') {
+    if (compatMatch && method === 'GET') {
       const id = decodeURIComponent(compatMatch[1]);
       const rec = builds.get(id);
-      if (!rec) return { ok: false, status: 404, bodyText: '{}', contentType: 'application/json' };
+      if (!rec) return { status: 404, body: '{}', contentType: 'application/json' };
       return {
-        ok: true,
         status: 200,
         contentType: 'application/json',
-        bodyText: JSON.stringify(evaluateBuild(rec)),
+        body: JSON.stringify(evaluateBuild(rec)),
       };
     }
 
-    return { ok: false, status: 404, bodyText: '{}', contentType: 'application/json' };
+    return { status: 404, body: '{}', contentType: 'application/json' };
   };
 
   return {
@@ -615,7 +627,7 @@ export function createMockJavaBridge(options?: {
       available = v;
     },
     bridge: {
-      localApiRequest,
+      apiRequest,
       openExternalUrl: async () => ({ ok: true }),
       platform: 'linux',
     },

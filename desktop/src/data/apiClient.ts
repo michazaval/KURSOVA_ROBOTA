@@ -6,6 +6,7 @@ import type {
   ComponentDto,
   ComponentSpecs,
   DiagnosticIssueDto,
+  LocalPriceRecord,
   ModelArchetype3D,
   PCBuildDto,
   RecommendationPurpose,
@@ -18,7 +19,8 @@ import type { CatalogFilters } from '../types/ui';
 
 /**
  * Pure offline local Java `desktop-api` client aligned 1-to-1 with Claude PR #6 (`docs/api/CONTRACT.md`
- * & `openapi.json`) and PRD v1.2 (zero external network calls, zero DEMO_FIXTURE fallback in release).
+ * & `openapi.json`), PR #21 (`window.forgeBridge.apiRequest`), and PRD v1.2 (zero external network calls,
+ * zero DEMO_FIXTURE fallback in release).
  */
 
 const VALID_CATEGORIES = new Set<string>(CATEGORY_ORDER);
@@ -31,18 +33,62 @@ const VALID_SEVERITIES = new Set<string>([
 ]);
 const VALID_FRESHNESS = new Set<string>(['LOCAL', 'LIVE', 'STALE', 'UNAVAILABLE']);
 
+export interface BridgeApiRequest {
+  method: string;
+  path: string;
+  body?: string;
+  contentType?: string;
+}
+
+export interface BridgeApiResponse {
+  status: number;
+  contentType: string | null;
+  body: string;
+}
+
 declare global {
   interface Window {
     forgeBridge?: {
-      localApiRequest?: (req: {
-        method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
-        path: string;
-        body?: unknown;
-      }) => Promise<{ ok: boolean; status: number; bodyText: string; contentType: string | null }>;
+      apiRequest?: (req: BridgeApiRequest) => Promise<BridgeApiResponse>;
       openExternalUrl: (url: string) => Promise<{ ok: boolean; reason?: string }>;
       platform: string;
     };
   }
+}
+
+interface NormalizedApiResponse {
+  ok: boolean;
+  status: number;
+  bodyText: string;
+  contentType: string | null;
+}
+
+async function invokeJavaBridge(req: {
+  method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
+  path: string;
+  body?: unknown;
+  contentType?: string;
+}): Promise<NormalizedApiResponse | null> {
+  const apiRequest = typeof window !== 'undefined' ? window.forgeBridge?.apiRequest : undefined;
+  if (!apiRequest) return null;
+  const serializedBody =
+    req.body === undefined
+      ? undefined
+      : typeof req.body === 'string'
+        ? req.body
+        : JSON.stringify(req.body);
+  const res = await apiRequest({
+    method: req.method,
+    path: req.path,
+    body: serializedBody,
+    contentType: req.contentType ?? (serializedBody !== undefined ? 'application/json' : undefined),
+  });
+  return {
+    ok: res.status >= 200 && res.status < 300,
+    status: res.status,
+    bodyText: res.body,
+    contentType: res.contentType,
+  };
 }
 
 /**
@@ -482,21 +528,15 @@ export async function openSafeExternalUrl(
  */
 export async function probeLocalJavaCore(externalSignal?: AbortSignal): Promise<boolean> {
   if (externalSignal?.aborted) return false;
-  if (typeof window !== 'undefined' && window.forgeBridge?.localApiRequest) {
-    try {
-      const res = await window.forgeBridge.localApiRequest({
-        method: 'GET',
-        path: '/api/v1/health',
-      });
-      if (!res.ok || externalSignal?.aborted) return false;
-      const data = JSON.parse(res.bodyText) as { status?: unknown; apiVersion?: unknown };
-      const validVersion = data.apiVersion === '1' || data.apiVersion === 1;
-      return data.status === 'UP' && validVersion;
-    } catch {
-      return false;
-    }
+  try {
+    const res = await invokeJavaBridge({ method: 'GET', path: '/api/v1/health' });
+    if (!res || !res.ok || externalSignal?.aborted) return false;
+    const data = JSON.parse(res.bodyText) as { status?: unknown; apiVersion?: unknown };
+    const validVersion = data.apiVersion === '1' || data.apiVersion === 1;
+    return data.status === 'UP' && validVersion;
+  } catch {
+    return false;
   }
-  return false;
 }
 
 /**
@@ -506,8 +546,7 @@ export async function probeLocalJavaCore(externalSignal?: AbortSignal): Promise<
 export async function loadJavaCatalog(
   externalSignal?: AbortSignal,
 ): Promise<{ ok: true; items: ComponentDto[] } | { ok: false; errorUk: string }> {
-  const proxy = typeof window !== 'undefined' ? window.forgeBridge?.localApiRequest : undefined;
-  if (!proxy) {
+  if (typeof window === 'undefined' || !window.forgeBridge?.apiRequest) {
     return {
       ok: false,
       errorUk: 'Міст Electron (forgeBridge) недоступний — запустіть застосунок FORGE через Electron.',
@@ -517,14 +556,14 @@ export async function loadJavaCatalog(
     return { ok: false, errorUk: 'Завантаження каталогу скасовано.' };
   }
   try {
-    const res = await proxy({
+    const res = await invokeJavaBridge({
       method: 'GET',
       path: '/api/v1/catalog/components?limit=500',
     });
-    if (!res.ok) {
+    if (!res || !res.ok) {
       return {
         ok: false,
-        errorUk: `Локальний Java API повернув помилку HTTP ${res.status || 'network'} при завантаженні каталогу.`,
+        errorUk: `Локальний Java API повернув помилку HTTP ${res?.status || 'network'} при завантаженні каталогу.`,
       };
     }
     const raw: unknown = JSON.parse(res.bodyText);
@@ -549,6 +588,79 @@ export async function loadJavaCatalog(
       ok: false,
       errorUk: 'Не вдалося підключитися до локального сервісу Java Core (desktop-api).',
     };
+  }
+}
+
+/**
+ * Loads best LOCAL prices from Java `GET /api/v1/prices` (`PriceController.java`, FR10).
+ * Non-fatal if Java has no prices loaded yet (returns empty list).
+ */
+export async function loadJavaLocalPrices(
+  externalSignal?: AbortSignal,
+): Promise<LocalPriceRecord[]> {
+  if (externalSignal?.aborted) return [];
+  try {
+    const res = await invokeJavaBridge({ method: 'GET', path: '/api/v1/prices' });
+    if (!res || !res.ok || externalSignal?.aborted) return [];
+    const raw: unknown = JSON.parse(res.bodyText);
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return [];
+    const best = (raw as { best?: unknown }).best;
+    if (!best || typeof best !== 'object' || Array.isArray(best)) return [];
+    const out: LocalPriceRecord[] = [];
+    for (const [componentId, val] of Object.entries(best as Record<string, unknown>)) {
+      if (!val || typeof val !== 'object' || Array.isArray(val)) continue;
+      const p = val as Record<string, unknown>;
+      const unitPrice = typeof p.unitPriceUah === 'number' ? p.unitPriceUah : Number(p.unitPriceUah);
+      const asOf = typeof p.asOf === 'string' ? p.asOf : null;
+      const merchant = typeof p.merchant === 'string' && p.merchant.trim().length > 0 ? p.merchant.trim() : 'Локальний файл';
+      const url = typeof p.productUrl === 'string' && p.productUrl.startsWith('https://') ? p.productUrl : null;
+      if (Number.isFinite(unitPrice) && unitPrice > 0 && asOf && !Number.isNaN(Date.parse(asOf))) {
+        out.push({
+          componentId,
+          priceUah: Math.round(unitPrice * 100) / 100,
+          seller: merchant,
+          url,
+          observedAt: asOf.slice(0, 10),
+        });
+      }
+    }
+    return out;
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Forwards user CSV price file to Java `POST /api/v1/prices/import` (`Content-Type: text/csv`, FR10).
+ */
+export async function importJavaPricesCsv(
+  rawCsv: string,
+): Promise<{ ok: true; imported: number } | { ok: false; errorUk: string }> {
+  try {
+    const res = await invokeJavaBridge({
+      method: 'POST',
+      path: '/api/v1/prices/import',
+      body: rawCsv,
+      contentType: 'text/csv',
+    });
+    if (!res) {
+      return { ok: false, errorUk: 'Локальний Java API недоступний.' };
+    }
+    if (!res.ok) {
+      try {
+        const problem = JSON.parse(res.bodyText) as { detail?: unknown };
+        if (typeof problem.detail === 'string' && problem.detail.trim().length > 0) {
+          return { ok: false, errorUk: problem.detail };
+        }
+      } catch {
+        // Fallback below
+      }
+      return { ok: false, errorUk: `Java API відхилив CSV-файл цін (HTTP ${res.status}).` };
+    }
+    const data = JSON.parse(res.bodyText) as { imported?: unknown };
+    return { ok: true, imported: typeof data.imported === 'number' ? data.imported : 0 };
+  } catch {
+    return { ok: false, errorUk: 'Помилка передачі CSV-файлу цін до Java API.' };
   }
 }
 
@@ -614,10 +726,17 @@ async function runSerializedBuildSync(
   catalog: ComponentDto[],
   externalSignal?: AbortSignal,
 ): Promise<SyncCompatibilityResult> {
-  const proxy = typeof window !== 'undefined' ? window.forgeBridge?.localApiRequest : undefined;
-  if (!proxy || externalSignal?.aborted) {
+  if (typeof window === 'undefined' || !window.forgeBridge?.apiRequest || externalSignal?.aborted) {
     return { ok: false, errorUk: 'Локальний Java API недоступний.' };
   }
+  const proxy = async (req: {
+    method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
+    path: string;
+    body?: unknown;
+  }): Promise<NormalizedApiResponse> => {
+    const res = await invokeJavaBridge(req);
+    return res ?? { ok: false, status: 0, bodyText: '', contentType: null };
+  };
 
   const catalogIds = new Set(catalog.map((c) => c.id));
   const unknownEntry = build.entries.find((e) => !catalogIds.has(e.componentId));
@@ -839,8 +958,7 @@ export async function fetchJavaCompatibleIds(
   remoteBuildId: string,
   externalSignal?: AbortSignal,
 ): Promise<Set<string> | null> {
-  const proxy = typeof window !== 'undefined' ? window.forgeBridge?.localApiRequest : undefined;
-  if (!proxy || externalSignal?.aborted) return null;
+  if (externalSignal?.aborted) return null;
   try {
     const baseCategoryFilters: CatalogFilters = {
       category,
@@ -864,11 +982,11 @@ export async function fetchJavaCompatibleIds(
       sortBy: 'name_asc',
     };
     const qs = buildCatalogSearchQuery(baseCategoryFilters, remoteBuildId);
-    const res = await proxy({
+    const res = await invokeJavaBridge({
       method: 'GET',
       path: `/api/v1/catalog/components?${qs}&limit=500`,
     });
-    if (!res.ok || externalSignal?.aborted) return null;
+    if (!res || !res.ok || externalSignal?.aborted) return null;
     const raw: unknown = JSON.parse(res.bodyText);
     const items =
       raw && typeof raw === 'object' && Array.isArray((raw as { items?: unknown }).items)
@@ -896,8 +1014,7 @@ export async function requestJavaRecommendation(
   budgetUah?: number | null,
   externalSignal?: AbortSignal,
 ): Promise<{ ok: true; data: RecommendationResultDto } | { ok: false; errorUk: string }> {
-  const proxy = typeof window !== 'undefined' ? window.forgeBridge?.localApiRequest : undefined;
-  if (!proxy || externalSignal?.aborted) {
+  if (externalSignal?.aborted) {
     return { ok: false, errorUk: 'Локальний Java API недоступний для підбору рекомендації.' };
   }
   const body: Record<string, unknown> = { purpose };
@@ -905,15 +1022,15 @@ export async function requestJavaRecommendation(
     body.budgetUah = Math.round(budgetUah * 100) / 100;
   }
   try {
-    const res = await proxy({
+    const res = await invokeJavaBridge({
       method: 'POST',
       path: '/api/v1/recommendations',
       body,
     });
-    if (!res.ok || externalSignal?.aborted) {
+    if (!res || !res.ok || externalSignal?.aborted) {
       return {
         ok: false,
-        errorUk: `Не вдалося отримати рекомендацію від Java API (HTTP ${res.status || 'network'}).`,
+        errorUk: `Не вдалося отримати рекомендацію від Java API (HTTP ${res?.status || 'network'}).`,
       };
     }
     const raw: unknown = JSON.parse(res.bodyText);

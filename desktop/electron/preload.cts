@@ -1,25 +1,27 @@
 import { contextBridge, ipcRenderer } from 'electron';
 
-export interface LocalApiProxyResponse {
-  ok: boolean;
+export interface ApiRequest {
+  method: string;
+  path: string;
+  body?: string;
+  contentType?: string;
+}
+
+export interface ApiResponse {
   status: number;
-  bodyText: string;
   contentType: string | null;
+  body: string;
 }
 
 export interface ForgeElectronBridge {
-  localApiRequest: (req: {
-    method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
-    path: string;
-    body?: unknown;
-  }) => Promise<LocalApiProxyResponse>;
+  /** Narrow IPC proxy to the local Java desktop-api (adds X-Forge-Token in main process; PR #6 & PR #21). */
+  apiRequest: (req: ApiRequest) => Promise<ApiResponse>;
   openExternalUrl: (url: string) => Promise<{ ok: boolean; reason?: string }>;
   platform: string;
 }
 
 const bridge: ForgeElectronBridge = {
-  localApiRequest: (req) =>
-    ipcRenderer.invoke('forge:local-api-request', req) as Promise<LocalApiProxyResponse>,
+  apiRequest: (req) => ipcRenderer.invoke('forge:api-request', req) as Promise<ApiResponse>,
   openExternalUrl: (url: string) =>
     ipcRenderer.invoke('forge:open-external-url', url) as Promise<{ ok: boolean; reason?: string }>,
   platform: process.platform,

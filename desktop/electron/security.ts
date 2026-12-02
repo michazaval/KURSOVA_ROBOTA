@@ -109,6 +109,10 @@ export function isAllowedLocalApiPath(apiPath: string, method = 'GET'): boolean 
   if (pathname === '/api/v1/catalog/components') return m === 'GET';
   if (pathname === '/api/v1/compatibility/check') return m === 'POST';
   if (pathname === '/api/v1/recommendations') return m === 'POST';
+  if (pathname === '/api/v1/prices' || pathname.startsWith('/api/v1/prices/')) {
+    if (pathname === '/api/v1/prices/import') return m === 'POST';
+    return m === 'GET';
+  }
   if (pathname === '/api/v1/builds' || pathname.startsWith('/api/v1/builds/')) {
     return m === 'GET' || m === 'POST' || m === 'PUT' || m === 'PATCH' || m === 'DELETE';
   }
