@@ -1,6 +1,13 @@
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { app, BrowserWindow, ipcMain, session, shell } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, session, shell } from 'electron';
+import {
+  isAllowedApiPath,
+  resolveLaunch,
+  startJavaApi,
+  type ApiRequest,
+  type JavaApi,
+} from './javaApi.js';
 import {
   createSecureWebPreferences,
   isAllowedNavigationUrl,
@@ -9,6 +16,9 @@ import {
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const isSmokeTest = process.argv.includes('--forge-smoke-test');
+// With --forge-smoke-java the smoke test also starts the Java API and checks the bridge end to end.
+const smokeWithJava = process.argv.includes('--forge-smoke-java');
+let javaApi: JavaApi | undefined;
 
 function createMainWindow(): BrowserWindow {
   const devServerUrl = process.env.FORGE_RENDERER_URL;
@@ -64,10 +74,15 @@ function createMainWindow(): BrowserWindow {
         // Give React a brief tick to hydrate #root before verifying mounted children
         await new Promise((r) => setTimeout(r, 350));
         const result = (await win.webContents.executeJavaScript(
-          'JSON.stringify({ title: document.title, hasBridge: typeof window.forgeBridge === "object", hasRootMounted: Boolean(document.getElementById("root")?.firstElementChild) })',
+          `(async () => {
+            const out = { title: document.title, hasBridge: typeof window.forgeBridge === "object", hasRootMounted: Boolean(document.getElementById("root")?.firstElementChild) };
+            ${smokeWithJava ? `const r = await window.forgeBridge.apiRequest({ method: "GET", path: "/api/v1/health" });
+            out.apiStatus = r.status; out.apiService = JSON.parse(r.body).service;` : ''}
+            return JSON.stringify(out);
+          })()`,
         )) as string;
-        const parsed = JSON.parse(result) as { hasBridge?: boolean; hasRootMounted?: boolean };
-        if (!parsed.hasBridge || !parsed.hasRootMounted) {
+        const parsed = JSON.parse(result) as { hasBridge?: boolean; hasRootMounted?: boolean; apiStatus?: number };
+        if (!parsed.hasBridge || !parsed.hasRootMounted || (smokeWithJava && parsed.apiStatus !== 200)) {
           console.error(`FORGE_ELECTRON_SMOKE_FAIL ${result}`);
           app.exit(1);
           return;
@@ -84,9 +99,44 @@ function createMainWindow(): BrowserWindow {
   return win;
 }
 
-app.whenReady().then(() => {
+app.whenReady().then(async () => {
   session.defaultSession.setPermissionRequestHandler((_wc, _permission, callback) => {
     callback(false);
+  });
+
+  // The Java API (bundled JRE + jar in the portable build) holds all business logic and data.
+  if (!isSmokeTest || smokeWithJava) {
+    try {
+      const dataDir = process.env.FORGE_DATA_DIR ?? path.join(app.getPath('userData'), 'data');
+      javaApi = await startJavaApi(
+        resolveLaunch({
+          appDir: path.dirname(app.getPath('exe')),
+          dataDir,
+          env: process.env,
+          platform: process.platform,
+        }),
+      );
+    } catch (err) {
+      dialog.showErrorBox('FORGE: не вдалося запустити Java-сервіс', err instanceof Error ? err.message : String(err));
+      app.quit();
+      return;
+    }
+  }
+
+  ipcMain.handle('forge:api-request', async (_event, req: ApiRequest) => {
+    if (!javaApi || !req || typeof req !== 'object' || !isAllowedApiPath(req.path)) {
+      return { status: 400, contentType: null, body: '{"code":"bridge-rejected"}' };
+    }
+    try {
+      return await javaApi.request({
+        method: String(req.method).toUpperCase(),
+        path: req.path,
+        body: typeof req.body === 'string' ? req.body : undefined,
+        contentType: typeof req.contentType === 'string' ? req.contentType : undefined,
+      });
+    } catch (err) {
+      return { status: 502, contentType: null, body: JSON.stringify({ code: 'bridge-error', detail: String(err) }) };
+    }
   });
 
   ipcMain.handle('forge:get-api-base-url', () => {
@@ -108,6 +158,10 @@ app.whenReady().then(() => {
       createMainWindow();
     }
   });
+});
+
+app.on('before-quit', () => {
+  javaApi?.stop();
 });
 
 app.on('window-all-closed', () => {
