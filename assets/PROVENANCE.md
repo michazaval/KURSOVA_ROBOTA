@@ -1,7 +1,7 @@
 # FORGE — 3D & Visual Asset Provenance Registry
 
-**Статус:** M1 Design Sprint & Ultra 3D Prototype  
-**Власник напряму:** Antigravity (UI/UX, Frontend & 3D Lead)  
+**Статус:** M1 Design Sprint & Ultra 3D Prototype
+**Власник напряму:** Antigravity (UI/UX, Frontend & 3D Lead)
 **Бюджет:** €0 (0 нових витрат; лише оригінальні та вільні пермісивні ресурси)
 
 ## 1. 3D-моделі та процедурні PBR-асети

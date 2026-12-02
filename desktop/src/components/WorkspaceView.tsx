@@ -3,11 +3,14 @@ import {
   ArrowUpDown,
   Check,
   ExternalLink,
+  FileJson,
   FileSpreadsheet,
   Filter,
   GitCompare,
   Info,
   Maximize2,
+  Pencil,
+  Plus,
   RotateCcw,
   Search,
   Trash2,
@@ -22,6 +25,7 @@ import { resolveEffectiveComponentPrice } from '../data/budget';
 import { openSafeExternalUrl } from '../data/apiClient';
 import { CategoryIcon } from './Icons';
 import { DiagnosticsPanel, SEVERITY_STYLE } from './DiagnosticsPanel';
+import { CatalogCrudModal, type CatalogModalMode } from './CatalogCrudModal';
 
 const ForgeViewport3D = lazy(() => import('../scene/ForgeViewport3D'));
 const MAX_CSV_IMPORT_BYTES = 4 * 1024 * 1024;
@@ -63,6 +67,7 @@ export const WorkspaceView: React.FC = () => {
   const {
     build,
     catalog,
+    reloadCatalog,
     validation,
     localPrices,
     csvImportErrorUk,
@@ -89,6 +94,7 @@ export const WorkspaceView: React.FC = () => {
   } = useForge();
 
   const csvInputRef = useRef<HTMLInputElement | null>(null);
+  const [catalogModal, setCatalogModal] = useState<CatalogModalMode | null>(null);
   const activeSlotComponentId = build.slots[filters.category];
   const savedManualPrice = activeSlotComponentId
     ? build.manualPrices[activeSlotComponentId]?.priceUah
@@ -671,7 +677,7 @@ export const WorkspaceView: React.FC = () => {
         </div>
 
         <div className="flex-1 overflow-y-auto px-6 py-5">
-          <div className="mb-4 flex items-center justify-between gap-3">
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
             <div>
               <h1 className="text-[16px] font-semibold tracking-[-0.015em] text-[var(--text-primary)]">
                 {CATEGORY_META[filters.category].labelUk}
@@ -680,12 +686,34 @@ export const WorkspaceView: React.FC = () => {
                 Знайдено {filteredCatalog.length} позицій · Джерело: локальний Java Core API
               </p>
             </div>
-            {compareItems.length > 0 && (
-              <button type="button" onClick={clearCompare} className="forge-btn text-[11px]">
-                <X className="h-3 w-3" />
-                Очистити порівняння ({compareItems.length})
+            <div className="flex flex-wrap items-center gap-2">
+              {compareItems.length > 0 && (
+                <button type="button" onClick={clearCompare} className="forge-btn text-[11px]">
+                  <X className="h-3 w-3" />
+                  Очистити порівняння ({compareItems.length})
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setCatalogModal({ type: 'import-export' })}
+                className="forge-btn text-[11.5px]"
+                title="Імпорт та експорт каталогу JSON (FR02)"
+              >
+                <FileJson className="h-3.5 w-3.5 text-[var(--accent)]" />
+                <span>Імпорт / Експорт каталогу</span>
               </button>
-            )}
+              <button
+                type="button"
+                onClick={() =>
+                  setCatalogModal({ type: 'create', initialCategory: filters.category })
+                }
+                className="forge-btn forge-btn-accent text-[11.5px]"
+                title="Додати новий компонент до локального каталогу (FR02)"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                <span>Додати компонент</span>
+              </button>
+            </div>
           </div>
 
           {filteredCatalog.length === 0 ? (
@@ -805,6 +833,30 @@ export const WorkspaceView: React.FC = () => {
                             )}
                             <button
                               type="button"
+                              onClick={() => setCatalogModal({ type: 'edit', component: item })}
+                              aria-label={`Редагувати ${item.name}`}
+                              title="Редагувати специфікації в каталозі (FR02)"
+                              className="forge-btn !px-2 !py-1.5"
+                            >
+                              <Pencil className="h-3.5 w-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setCatalogModal({
+                                  type: 'delete',
+                                  component: item,
+                                  usedInBuild: build.entries.some((e) => e.componentId === item.id),
+                                })
+                              }
+                              aria-label={`Видалити ${item.name} з каталогу`}
+                              title="Видалити компонент із каталогу (FR02)"
+                              className="forge-btn !px-2 !py-1.5 hover:!border-red-500/40 hover:!text-[var(--status-conflict)]"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                            <button
+                              type="button"
                               onClick={() => toggleCompare(item.id)}
                               aria-label={`Порівняти ${item.name}`}
                               aria-pressed={isCompared}
@@ -895,6 +947,21 @@ export const WorkspaceView: React.FC = () => {
             </div>
           )}
         </div>
+        <CatalogCrudModal
+          modal={catalogModal}
+          onClose={() => setCatalogModal(null)}
+          onCatalogChanged={async (toastUk, switchCategory) => {
+            const refreshed = await reloadCatalog();
+            if (!refreshed.ok) {
+              return refreshed;
+            }
+            if (switchCategory && switchCategory !== filters.category) {
+              updateFilters({ category: switchCategory });
+            }
+            showToast(toastUk);
+            return { ok: true };
+          }}
+        />
       </section>
 
       {/* RIGHT COLUMN: Docked 3D Preview + Editable Build, FR09/FR10 Offline Budget & CSV Prices + Diagnostics */}

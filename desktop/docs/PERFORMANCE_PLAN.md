@@ -28,12 +28,16 @@
 - **Середовище:** Electron 45.5.0 (`dist/` production bundle, **строго ULTRA**: HalfFloat 4× MSAA + `UnrealBloomPass` + 2048×2048 `PCFSoftShadowMap` + PMREM Studio HDRI), повна флагманська 8-компонентна збірка (Ryzen 9 7950X + ROG Strix RTX 4090 + Lian Li O11 EVO + ARCTIC AIO 360 + 64GB DDR5).
 
 ### 3.1 Дискретний GPU (NVIDIA GeForce RTX 2070 8GB, OpenGL 4.5.0)
-| Сцена | Viewport / Canvas | Середній FPS | Frame Time (avg) | Frame Time (p95) | Draw Calls | Трикутники | Помилки консолі |
-|---|---|---:|---:|---:|---:|---:|---:|
-| Studio — Hero (`01 Obsidian`) | 1440×900 (`1440×815 @1x`) | **142 FPS** | **7.1 ms** | **7.0 ms** | **246** | 94 328 | 0 |
-| Studio — Exploded + Interior (скло знято) | 1440×900 (`1440×815 @1x`) | **139 FPS** | **7.2 ms** | **7.0 ms** | **216** | 91 592 | 0 |
-| Studio — Hero (`01 Obsidian`, Full HD) | 1920×1080 (`1920×995 @1x`) | **144 FPS** | **7.0 ms** | **7.0 ms** | **246** | 94 328 | 0 |
-| Studio — Exploded + Interior (Full HD) | 1920×1080 (`1920×995 @1x`) | **144 FPS** | **6.9 ms** | **7.0 ms** | **216** | 91 592 | 0 |
+| Сцена | Viewport / Canvas | Режим VSync | Середній FPS | Frame Time (avg) | Frame Time (p95) | Draw Calls | Трикутники | Помилки консолі |
+|---|---|---|---:|---:|---:|---:|---:|---:|
+| Studio — Hero (`01 Obsidian`) | 1440×900 (`1440×815 @1x`) | 144 Hz | **142 FPS** | **7.1 ms** | **7.0 ms** | **246** | 94 328 | 0 |
+| Studio — Exploded + Interior (скло знято) | 1440×900 (`1440×815 @1x`) | 144 Hz | **139 FPS** | **7.2 ms** | **7.0 ms** | **216** | 91 592 | 0 |
+| Studio — Hero (`01 Obsidian`, Full HD) | 1920×1080 (`1920×995 @1x`) | 144 Hz | **144 FPS** | **7.0 ms** | **7.0 ms** | **246** | 94 328 | 0 |
+| Studio — Exploded + Interior (Full HD) | 1920×1080 (`1920×995 @1x`) | 144 Hz | **144 FPS** | **6.9 ms** | **7.0 ms** | **216** | 91 592 | 0 |
+| Studio — Continuous Orbit + Exploded View | 1440×900 (`1440×815 @1x`) | 60 Hz X11 | **60.1 FPS** | **16.65 ms** | **16.80 ms** | **190** | 85 128 | 0 |
+| Workspace — Split View (перемикання категорій) | 1440×900 (`1440×815 @1x`) | 60 Hz X11 | **60.1 FPS** | **16.65 ms** | **16.80 ms** | **232** | 91 968 | 0 |
+| Studio — Continuous Orbit + Exploded (Full HD) | 1920×1080 (`1853×926 @1x`) | 60 Hz X11 | **60.1 FPS** | **16.65 ms** | **16.80 ms** | **238** | 93 392 | 0 |
+| Workspace — Split View (Full HD) | 1920×1080 (`1853×926 @1x`) | 60 Hz X11 | **60.3 FPS** | **16.58 ms** | **16.80 ms** | **232** | 91 968 | 0 |
 
 ### 3.2 Нижня межа / Програмний CPU fallback без GPU (`SwiftShader Vulkan 1.3.0`)
 | Сцена | Viewport / Canvas | Середній FPS | Frame Time (avg) | Frame Time (p95) | Draw Calls | Трикутники | Помилки консолі |
@@ -41,7 +45,8 @@
 | Studio — Hero (CPU SwiftShader) | 1280×720 (`1280×635 @1x`) | **2 FPS** | **584.7 ms** | **766.6 ms** | **246** | 94 328 | 0 |
 | Studio — Exploded + Interior (CPU SwiftShader) | 1280×720 (`1280×635 @1x`) | **2 FPS** | **606.9 ms** | **866.7 ms** | **216** | 91 592 | 0 |
 
-### 3.3 Висновки та обмеження заміру (чесна фіксація NFR01)
-- На дискретному GPU класу RTX 2070 (1080p, 144 Hz) Ultra-сцена стабільно впирається у частоту оновлення дисплея (**144 FPS, p95 7.0 ms** — у >2.3× швидше за бюджет 16.6 ms для 60 FPS) із нулем помилок консолі.
+### 3.3 Висновки та перевірка доступності (NFR01 + NFR05)
+- На дискретному GPU класу RTX 2070 (1080p, 144 Hz / 60 Hz VSync) Ultra-сцена стабільно тримає частоту оновлення дисплея (**144 FPS / p95 7.0 ms** у 144 Hz; **60.1–60.3 FPS / p95 16.80 ms** під час безперервного Orbit + Exploded та Workspace Split View у 60 Hz) із нулем помилок консолі.
 - На чисто програмному рендері без апаратного GPU (SwiftShader CPU) Ultra 4× MSAA + Bloom очікувано дає **~2 FPS** (~585–607 ms/кадр), проте інтерфейс не падає, телеметрія коректно звітує фактичний час кадру, а перемикач доступності **«Зменшений рух»** (`reducedMotion`) переводить 3D-рендер у режим on-demand (перемальовування лише при взаємодії) без зміни Ultra-якості.
+- **NFR05 (живий аудит Electron 45.5.0, 2026-12-03):** нативні клавіатурні події (`Alt+1/2`, `Escape`, `Enter`, `Tab`/`Shift+Tab` — 18/18 унікальних елементів у Studio та 20/20 у Workspace, 0 пасток фокуса, 100% `:focus-visible` мають `outline: 2px solid`), WCAG 2.1 AA контраст перевірено на **248** видимих текстових вузлах (Studio min `5.72:1`, Workspace/Guide min `4.72:1`, **0 порушень** < 4.5:1).
 - Окремі виміри на еталонному Windows-обладнанні з інтегрованим GPU (Intel Iris Xe / AMD Radeon iGPU) мають бути доповнені після збірки Windows portable zip на цільовій машині Windows — дані для Windows iGPU **не фабрикуються**.

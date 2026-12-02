@@ -42,23 +42,26 @@ export function parseStartupLine(line: string): { port?: number; failure?: strin
   return null;
 }
 
-/** Only relative API paths: no scheme/host, no traversal, no fragments, nothing outside /api/v1/. */
+/**
+ * Only relative API paths: no scheme/host, no traversal (also percent-encoded), nothing outside /api/v1/.
+ * The string is also normalized the way `fetch` will, and the normalized path must still be inside /api/v1/.
+ */
 export function isAllowedApiPath(p: unknown): p is string {
   if (typeof p !== 'string' || !p.startsWith('/api/v1/') || p.length > 2048) return false;
-  const lower = p.toLowerCase();
-  if (
-    lower.includes('..') ||
-    lower.includes('%2e') ||
-    lower.includes('%2f') ||
-    lower.includes('%5c') ||
-    lower.includes('\\') ||
-    lower.includes('//') ||
-    lower.includes('#') ||
-    /[\u0000-\u001f]/.test(p)
-  ) {
+  if (p.includes('\\') || /[\u0000-\u001f]/.test(p) || p.includes('#')) return false;
+  // Traversal tricks matter in the path only. A query value may legitimately contain an encoded slash or dot
+  // (for example q=DDR4%20%2F%20DDR5 for the glossary term "BIOS / UEFI"), so those checks stop at the "?".
+  const queryStart = p.indexOf('?');
+  const pathPart = queryStart < 0 ? p : p.slice(0, queryStart);
+  if (pathPart.includes('..') || pathPart.includes('//') || /%(2e|2f|5c|00|0a|0d)/i.test(pathPart)) return false;
+  if (/%(00|0a|0d)/i.test(p)) return false; // no encoded NUL/CR/LF anywhere
+  try {
+    const base = 'http://127.0.0.1';
+    const url = new URL(p, base);
+    return url.origin === base && url.pathname.startsWith('/api/v1/') && !url.pathname.includes('..');
+  } catch {
     return false;
   }
-  return true;
 }
 
 /** Where the packaged portable build keeps the runtime and the API jar, with dev fallbacks. */

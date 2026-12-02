@@ -30,9 +30,9 @@ import type {
 } from '../types/ui';
 import {
   createEmptyBuild,
+  DEFAULT_BUILD_NAME,
   entriesToSlots,
   parseBuildJson,
-  pickStarterSlotsFromCatalog,
   serializeBuildJson,
   slotsToEntries,
 } from '../data/buildSchema';
@@ -85,6 +85,7 @@ export interface ForgeStateContextValue {
   retryJavaConnection: () => void;
 
   catalog: ComponentDto[];
+  reloadCatalog: () => Promise<{ ok: true } | { ok: false; errorUk: string }>;
   build: PCBuildDto;
   validation: BuildValidationDto | null;
   validationErrorUk: string | null;
@@ -172,6 +173,10 @@ const DEFAULT_SCENE_CONTROLS: SceneControlsState = {
 };
 
 const ForgeContext = createContext<ForgeStateContextValue | null>(null);
+
+function isUntouchedDraft(build: PCBuildDto, name = build.name): boolean {
+  return build.revision === 0 && build.entries.length === 0 && name === DEFAULT_BUILD_NAME;
+}
 
 function loadInitialBudget(): number | null {
   if (typeof window === 'undefined') return null;
@@ -428,6 +433,17 @@ export const ForgeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     setConnectionAttempt((n) => n + 1);
   }, []);
 
+  const reloadCatalog = useCallback(async (): Promise<
+    { ok: true } | { ok: false; errorUk: string }
+  > => {
+    const res = await loadJavaCatalog();
+    if (!res.ok) return { ok: false, errorUk: res.errorUk };
+    setCatalog(res.items);
+    const validIds = new Set(res.items.map((c) => c.id));
+    setCompareIds((prev) => prev.filter((id) => validIds.has(id)));
+    return { ok: true };
+  }, []);
+
   useEffect(() => {
     if (!toast) return;
     const t = setTimeout(() => setToast(null), 3200);
@@ -499,31 +515,36 @@ export const ForgeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         setLocalPrices(javaPricesRes.records);
       }
 
-      // Populate initial starter build BEFORE setting javaApiState='ready' so Effect #2 never creates an empty orphan build (P1-3)
       const current = buildRef.current;
-      if (current.revision === 0 && current.entries.length === 0 && items.length > 0) {
+      if (isUntouchedDraft(current) && items.length > 0) {
         const recRes = await requestJavaRecommendation('BALANCED', null, controller.signal);
         if (controller.signal.aborted) return;
-        const starterEntries =
-          recRes.ok && recRes.data.entries.length > 0
-            ? recRes.data.entries
-            : slotsToEntries(pickStarterSlotsFromCatalog(items, 'balanced'));
-        const starterSlots = entriesToSlots(starterEntries);
-        const nowIso = new Date().toISOString();
-        const starterName = 'Стартова збірка FORGE';
-        setCommittedBuildName(starterName);
-        setBuild((prev) => {
-          if (prev.revision !== 0 || prev.entries.length !== 0) return prev;
-          return {
-            ...prev,
-            id: 'build-forge-starter-01',
-            name: starterName,
-            updatedAt: nowIso,
-            slots: starterSlots,
-            entries: starterEntries,
-            manualPrices: pruneManualPrices(prev.manualPrices, starterEntries),
-          };
-        });
+        if (!isUntouchedDraft(buildRef.current)) {
+          setJavaApiState('ready');
+          setJavaApiErrorUk(null);
+          return;
+        }
+        if (recRes.ok && recRes.data.entries.length > 0) {
+          const starterEntries = recRes.data.entries;
+          const starterSlots = entriesToSlots(starterEntries);
+          const nowIso = new Date().toISOString();
+          const starterName = 'Стартова збірка FORGE';
+          setCommittedBuildName(starterName);
+          setBuild((prev) => {
+            if (!isUntouchedDraft(prev)) return prev;
+            return {
+              ...prev,
+              id: 'build-forge-starter-01',
+              name: starterName,
+              updatedAt: nowIso,
+              slots: starterSlots,
+              entries: starterEntries,
+              manualPrices: pruneManualPrices(prev.manualPrices, starterEntries),
+            };
+          });
+        } else {
+          showToast('Стартову збірку не підібрано. Додайте компоненти або повторіть підбір у гіді.');
+        }
       }
 
       setJavaApiState('ready');
@@ -531,7 +552,7 @@ export const ForgeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     })();
 
     return () => controller.abort();
-  }, [connectionAttempt]);
+  }, [connectionAttempt, showToast]);
 
   // Memoize build sync payload: includes entries, committed name, and manualPrices (serialized via queue — P1-4),
   // excluding UI-only budgetUah and draft name keystrokes.
@@ -554,9 +575,12 @@ export const ForgeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     [build.id, committedBuildName, buildEntriesSignature, manualPricesSignature],
   );
 
+  // The untouched startup draft is local until the user adds parts or commits a name.
+  const hasBuildToSync = !isUntouchedDraft(build, committedBuildName);
+
   // 2. Sync active build with local Java Core and receive authoritative CompatibilityReport
   useEffect(() => {
-    if (javaApiState !== 'ready' || catalog.length === 0) {
+    if (javaApiState !== 'ready' || catalog.length === 0 || !hasBuildToSync) {
       setValidation(null);
       setValidationErrorUk(null);
       setRemoteSyncState(null);
@@ -590,7 +614,7 @@ export const ForgeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       },
     );
     return () => controller.abort();
-  }, [syncBuildSnapshot, catalog, javaApiState]);
+  }, [syncBuildSnapshot, catalog, javaApiState, hasBuildToSync]);
 
   // 3. Query Java SearchService What-If (`compatibleWith=<remoteBuildId>`) for active category
   useEffect(() => {
@@ -803,7 +827,7 @@ export const ForgeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   const commitBuildName = useCallback(() => {
     const trimmed = buildRef.current.name.trim().slice(0, 120);
-    const nextName = trimmed.length > 0 ? trimmed : 'Нова збірка FORGE';
+    const nextName = trimmed.length > 0 ? trimmed : DEFAULT_BUILD_NAME;
     setCommittedBuildName(nextName);
     setBuild((prev) => {
       if (nextName === prev.name) return prev;
@@ -1010,6 +1034,7 @@ export const ForgeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       javaApiErrorUk,
       retryJavaConnection,
       catalog,
+      reloadCatalog,
       build,
       validation,
       validationErrorUk,
@@ -1065,6 +1090,7 @@ export const ForgeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       javaApiErrorUk,
       retryJavaConnection,
       catalog,
+      reloadCatalog,
       build,
       validation,
       validationErrorUk,
