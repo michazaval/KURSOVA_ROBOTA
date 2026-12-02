@@ -39,6 +39,7 @@ class DesktopApiIntegrationTest {
     static void props(DynamicPropertyRegistry registry) {
         registry.add("forge.data-dir", () -> dataDir.resolve("run-" + System.nanoTime()).toString());
         registry.add("forge.api-token", () -> TOKEN);
+        registry.add("forge.catalog-seed", () -> "/seed/catalog.sample.json");
     }
 
     @Value("${local.server.port}")
