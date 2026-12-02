@@ -185,6 +185,42 @@ class LocalPriceTest {
     }
 
     @Test
+    void futureDatedRowsAreRejectedWithTimeZoneTolerance() { // review round 8 P2-2
+        LocalPriceStore store = LocalPriceStore.inMemory(List.of());
+        assertThrows(DataFormatException.class, () -> store.importCsv(csv("t-cpu-am5;5;S;;2099-01-01"), IDS::contains));
+        DataFormatException e = assertThrows(DataFormatException.class,
+                () -> PriceCsv.parse(csv("t-cpu-am5;5;S;;2026-12-04"), null, false, LocalDate.of(2026, 12, 2)));
+        assertTrue(e.getMessage().contains("line 2") && e.getMessage().contains("future"), e.getMessage());
+        assertEquals(1, PriceCsv.parse(csv("t-cpu-am5;5;S;;2026-12-03"), null, false, LocalDate.of(2026, 12, 2)).size(), "tomorrow is tolerated");
+        assertThrows(DataFormatException.class, () -> LocalPriceStore.open(Optional.of(csv("t-cpu-am5;5;S;https://test.invalid/x;2099-01-01")),
+                Path.of("none.csv"), CLOCK));
+    }
+
+    @Test
+    void corruptedUserPriceFileRecoversFromBackupInsteadOfStoppingTheApp(@TempDir Path dir) throws IOException { // review round 8 P2-1
+        Path file = dir.resolve("prices-user.csv");
+        LocalPriceStore first = LocalPriceStore.open(Optional.empty(), file, CLOCK);
+        first.importCsv(csv("t-cpu-am5;9000;shop-a;;2026-11-30"), IDS::contains);
+        first.importCsv(csv("t-mb-am5;7000;shop-a;;2026-11-30"), IDS::contains); // second write creates the .bak of the first
+        Files.writeString(file, "garbage", StandardCharsets.UTF_8);
+
+        LocalPriceStore recovered = LocalPriceStore.open(Optional.empty(), file, CLOCK);
+        assertTrue(recovered.recoveryNote().isPresent());
+        assertEquals(1, recovered.rowCount(), "last good backup holds the first import");
+        assertEquals(1, recovered.localPrices("t-cpu-am5").size());
+        try (var files = Files.list(dir)) {
+            assertTrue(files.anyMatch(p -> p.getFileName().toString().startsWith("prices-user.csv.corrupt-")));
+        }
+        assertDoesNotThrow(() -> PriceCsv.parse(Files.readAllBytes(file), null, false));
+
+        Files.writeString(file, "garbage", StandardCharsets.UTF_8);
+        Files.writeString(ua.forge.core.persistence.AtomicFiles.backupOf(file), "also garbage", StandardCharsets.UTF_8);
+        LocalPriceStore none = LocalPriceStore.open(Optional.empty(), file, CLOCK);
+        assertTrue(none.recoveryNote().isPresent());
+        assertEquals(0, none.rowCount(), "no valid copy: start without user prices, never fail");
+    }
+
+    @Test
     void importedPricesSurviveRestart(@TempDir Path dir) {
         Path file = dir.resolve("prices-user.csv");
         LocalPriceStore first = LocalPriceStore.open(Optional.empty(), file);

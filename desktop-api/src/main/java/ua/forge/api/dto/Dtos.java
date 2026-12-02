@@ -17,7 +17,7 @@ public final class Dtos {
     }
 
     public record HealthResponse(String service, String status, String apiVersion, int catalogSize, String catalogRecoveryNote,
-                                 List<String> buildLoadProblems) {
+                                 String priceRecoveryNote, List<String> buildLoadProblems) {
     }
 
     public record SearchResponse(List<Component> items, int total) {

@@ -32,6 +32,14 @@ public final class PriceCsv {
      * @param urlRequired true for the shipped file, false for user CSVs
      */
     public static List<LocalPrice> parse(byte[] bytes, Predicate<String> knownId, boolean urlRequired) {
+        return parse(bytes, knownId, urlRequired, LocalDate.now(java.time.ZoneOffset.UTC));
+    }
+
+    /**
+     * @param today reference date; an {@code observedAt} later than {@code today + 1 day} (time-zone tolerance) is
+     *              rejected, because under "latest observedAt wins" one future-dated typo would shadow real prices forever
+     */
+    public static List<LocalPrice> parse(byte[] bytes, Predicate<String> knownId, boolean urlRequired, LocalDate today) {
         if (bytes == null || bytes.length == 0) {
             throw new DataFormatException("price file is empty");
         }
@@ -61,7 +69,7 @@ public final class PriceCsv {
             if (rows.size() >= MAX_ROWS) {
                 throw new DataFormatException("more than " + MAX_ROWS + " rows");
             }
-            rows.add(row(i + 1, line, knownId, urlRequired));
+            rows.add(row(i + 1, line, knownId, urlRequired, today));
         }
         if (rows.isEmpty()) {
             throw new DataFormatException("price file has no rows");
@@ -69,7 +77,7 @@ public final class PriceCsv {
         return rows;
     }
 
-    private static LocalPrice row(int lineNo, String line, Predicate<String> knownId, boolean urlRequired) {
+    private static LocalPrice row(int lineNo, String line, Predicate<String> knownId, boolean urlRequired, LocalDate today) {
         String[] cells = line.split(";", -1);
         if (cells.length != 5) {
             throw new DataFormatException("line " + lineNo + ": expected 5 columns separated by ';', found " + cells.length);
@@ -87,6 +95,9 @@ public final class PriceCsv {
                 throw new DataFormatException("line " + lineNo + ": priceUah must be a positive number with at most 2 decimals");
             }
             LocalDate date = LocalDate.parse(cells[4].strip());
+            if (date.isAfter(today.plusDays(1))) {
+                throw new DataFormatException("line " + lineNo + ": observedAt " + date + " is in the future");
+            }
             return new LocalPrice(id, new BigDecimal(number), cells[2], cells[3].isBlank() ? null : cells[3].strip(), date);
         } catch (DateTimeParseException e) {
             throw new DataFormatException("line " + lineNo + ": observedAt must be an ISO date (YYYY-MM-DD)");

@@ -22,7 +22,7 @@ Sample data for the frontend: [data/samples](../../data/samples) (demo fixtures,
 ## Endpoints (`/api/v1`)
 | Method | Path | Notes |
 |---|---|---|
-| GET | `/health` | local API only: `service` (`forge-desktop-api`), `status`, `apiVersion`, `catalogSize`, `catalogRecoveryNote` (non-null after backup recovery), `buildLoadProblems` |
+| GET | `/health` | local API only: `service` (`forge-desktop-api`), `status`, `apiVersion`, `catalogSize`, `catalogRecoveryNote` and `priceRecoveryNote` (non-null after backup recovery of the catalog / user price file), `buildLoadProblems` |
 | GET | `/catalog/components` | `q`, `category`, repeated `range=attr:min:max` (bound may be empty), repeated `eq=attr:value`, `sort` (`name` or spec attribute), `desc`, `compatibleWith=<buildId>`, `limit` ≤ 500 → `{items, total}` |
 | GET/PUT/DELETE | `/catalog/components/{id}` | PUT body id must match path; category cannot change |
 | POST | `/catalog/components` | 201; strict parsing, unknown fields rejected |
@@ -81,7 +81,7 @@ Sample data for the frontend: [data/samples](../../data/samples) (demo fixtures,
   "може бути неактуальною" when the flag is set.
 - **CSV format** (`POST /prices/import`, body `text/csv`): UTF-8 (BOM allowed), header exactly `componentId;priceUah;seller;url;observedAt`,
   `;` separator, `.` or `,` decimal separator (≤ 2 decimals, positive), `observedAt` ISO date, `componentId` must exist in the catalog,
-  `url` optional (https only; required in the shipped file). Max 4 MB / 20 000 rows. Any bad row rejects the whole file (400
+  `url` optional (https only; required in the shipped file), `observedAt` not later than tomorrow (UTC, time-zone tolerance). Seller names are case-sensitive and quotes are literal (no CSV quoting). Content-Type must be `text/csv`. Max 4 MB / 20 000 rows. Any bad row rejects the whole file (400
   `invalid-document`, message names the line) and leaves memory and `<dataDir>/prices-user.csv` untouched.
 - Shipped price file: optional classpath resource `seed/prices.csv` built from `data/prices/prices.csv` (data PR by Codex);
   without it the app starts with zero price records (budget UNKNOWN, no totals).
@@ -131,7 +131,7 @@ The release makes no outgoing network calls. `ua.forge.core.network` (frozen `Se
 | query `compatibleWithBuildId` | `compatibleWith` |
 | `/recommendations/build` (`gaming`, `workstation`, `balanced`) | `POST /recommendations` with `GAMING`/`WORKSTATION`/`BALANCED` |
 | fixed port 18742, no token | `FORGE_API_PORT` (or 0 + `FORGE_API_READY port=`), header `X-Forge-Token` from main process |
-| assistant chat/apply | FR11, planned (hour 48–72); apply will require `expectedRevision` |
+| assistant chat/apply | bonus B2 (not in the offline release): `/assistant/**` answers 501; apply will require `expectedRevision` |
 | `model3d`, `tierUk`, `summaryUk` | UI-side presentation data, derived from category/specs; not part of the Java contract |
 
 ## Storage

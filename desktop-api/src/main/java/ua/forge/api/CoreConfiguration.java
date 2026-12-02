@@ -53,8 +53,8 @@ public class CoreConfiguration {
      * optional) plus user CSV imports persisted in the data directory. Manual prices live in the builds.
      */
     @Bean
-    LocalPriceStore priceBook(ForgeProperties props) {
-        return LocalPriceStore.open(resource(PRICES_RESOURCE), props.dataDir().resolve("prices-user.csv"));
+    LocalPriceStore priceBook(ForgeProperties props, Clock clock) {
+        return LocalPriceStore.open(resource(PRICES_RESOURCE), props.dataDir().resolve("prices-user.csv"), clock);
     }
 
     @Bean

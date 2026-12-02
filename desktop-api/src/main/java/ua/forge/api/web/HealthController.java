@@ -15,7 +15,10 @@ public class HealthController {
     private final JsonCatalogRepository catalog;
     private final JsonBuildRepository builds;
 
-    public HealthController(JsonCatalogRepository catalog, JsonBuildRepository builds) {
+    private final ua.forge.core.price.LocalPriceStore prices;
+
+    public HealthController(JsonCatalogRepository catalog, JsonBuildRepository builds, ua.forge.core.price.LocalPriceStore prices) {
+        this.prices = prices;
         this.catalog = catalog;
         this.builds = builds;
     }
@@ -23,6 +26,7 @@ public class HealthController {
     @GetMapping("/health")
     public HealthResponse health() {
         return new HealthResponse("forge-desktop-api", "UP", API_VERSION, catalog.findAll().size(), catalog.recoveryNote().orElse(null),
+                prices.recoveryNote().orElse(null),
                 builds.loadProblems());
     }
 }

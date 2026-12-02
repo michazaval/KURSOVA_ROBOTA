@@ -24,11 +24,16 @@ public final class LocalPriceStore implements PriceBook {
     private final Path userFile;
     private final Map<String, LocalPrice> shipped;
     private volatile Map<String, LocalPrice> user;
+    private final java.time.Clock clock;
+    private final String recoveryNote;
 
-    private LocalPriceStore(Path userFile, Map<String, LocalPrice> shipped, Map<String, LocalPrice> user) {
+    private LocalPriceStore(Path userFile, Map<String, LocalPrice> shipped, Map<String, LocalPrice> user,
+                            java.time.Clock clock, String recoveryNote) {
         this.userFile = userFile;
         this.shipped = shipped;
         this.user = user;
+        this.clock = clock;
+        this.recoveryNote = recoveryNote;
     }
 
     /**
@@ -36,15 +41,57 @@ public final class LocalPriceStore implements PriceBook {
      * @param userFile   persisted user imports; created on first import
      */
     public static LocalPriceStore open(Optional<byte[]> shippedCsv, Path userFile) {
-        Map<String, LocalPrice> shipped = shippedCsv.map(b -> index(PriceCsv.parse(b, null, true))).orElseGet(Map::of);
-        Map<String, LocalPrice> user = Files.exists(userFile)
-                ? index(PriceCsv.parse(read(userFile), null, false)) : Map.of();
-        return new LocalPriceStore(userFile, shipped, user);
+        return open(shippedCsv, userFile, java.time.Clock.systemUTC());
+    }
+
+    /**
+     * A damaged user price file never stops the application: it is moved aside as {@code .corrupt-<ts>}, the
+     * {@code .bak} copy is used when valid (otherwise no user prices), and {@link #recoveryNote()} says so.
+     * A damaged shipped file is a packaging defect and still fails fast.
+     */
+    public static LocalPriceStore open(Optional<byte[]> shippedCsv, Path userFile, java.time.Clock clock) {
+        java.time.LocalDate today = java.time.LocalDate.now(clock);
+        Map<String, LocalPrice> shipped = shippedCsv.map(b -> index(PriceCsv.parse(b, null, true, today))).orElseGet(Map::of);
+        Map<String, LocalPrice> user = Map.of();
+        String note = null;
+        if (Files.exists(userFile)) {
+            try {
+                user = index(PriceCsv.parse(read(userFile), null, false, today));
+            } catch (DataFormatException primary) {
+                Path backup = AtomicFiles.backupOf(userFile);
+                Path quarantine = userFile.resolveSibling(userFile.getFileName() + ".corrupt-" + clock.millis());
+                try {
+                    Files.move(userFile, quarantine, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+                } catch (java.io.IOException e) {
+                    throw new ua.forge.core.persistence.StorageException("cannot quarantine " + userFile, e);
+                }
+                String source = "no user prices";
+                if (Files.exists(backup)) {
+                    try {
+                        user = index(PriceCsv.parse(read(backup), null, false, today));
+                        source = "the last backup";
+                    } catch (DataFormatException ignored) {
+                        // backup is damaged as well: continue without user prices
+                    }
+                }
+                note = "Price file was corrupted (" + primary.getMessage() + "); restored from " + source
+                        + ", original kept as " + quarantine.getFileName();
+                if (!user.isEmpty()) {
+                    AtomicFiles.write(userFile, PriceCsv.write(new ArrayList<>(user.values())), false);
+                }
+            }
+        }
+        return new LocalPriceStore(userFile, shipped, user, clock, note);
     }
 
     /** In-memory store for tests and tools. */
     public static LocalPriceStore inMemory(List<LocalPrice> prices) {
-        return new LocalPriceStore(null, index(prices), Map.of());
+        return new LocalPriceStore(null, index(prices), Map.of(), java.time.Clock.systemUTC(), null);
+    }
+
+    /** Non-empty when startup had to recover the user price file; the UI should tell the user. */
+    public Optional<String> recoveryNote() {
+        return Optional.ofNullable(recoveryNote);
     }
 
     @Override
@@ -80,7 +127,7 @@ public final class LocalPriceStore implements PriceBook {
      * @throws DataFormatException on any invalid row; prior prices stay intact
      */
     public synchronized int importCsv(byte[] csv, Predicate<String> knownComponentId) {
-        List<LocalPrice> rows = PriceCsv.parse(csv, knownComponentId, false);
+        List<LocalPrice> rows = PriceCsv.parse(csv, knownComponentId, false, java.time.LocalDate.now(clock));
         Map<String, LocalPrice> next = new HashMap<>(user);
         for (LocalPrice row : rows) {
             next.merge(key(row), row, (old, incoming) -> incoming.observedAt().isBefore(old.observedAt()) ? old : incoming);

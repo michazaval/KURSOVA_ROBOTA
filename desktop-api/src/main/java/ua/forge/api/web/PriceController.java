@@ -1,6 +1,5 @@
 package ua.forge.api.web;
 
-import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -65,7 +64,7 @@ public class PriceController {
      * Imports a user CSV ({@code componentId;priceUah;seller;url;observedAt}); all-or-nothing. A later
      * {@code observedAt} replaces an older row of the same component and seller.
      */
-    @PostMapping(value = "/import", consumes = {"text/csv", MediaType.TEXT_PLAIN_VALUE, MediaType.APPLICATION_OCTET_STREAM_VALUE})
+    @PostMapping(value = "/import", consumes = "text/csv")
     public PriceImportResponse importCsv(@RequestBody byte[] body) {
         int imported = store.importCsv(body, id -> catalog.findById(id).isPresent());
         return new PriceImportResponse(imported, store.rowCount());

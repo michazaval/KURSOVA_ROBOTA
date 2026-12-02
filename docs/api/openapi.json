@@ -5,7 +5,7 @@
     "version" : "v0"
   },
   "servers" : [ {
-    "url" : "http://127.0.0.1:43761",
+    "url" : "http://127.0.0.1:34313",
     "description" : "Generated server url"
   } ],
   "paths" : {
@@ -318,18 +318,6 @@
         "requestBody" : {
           "content" : {
             "text/csv" : {
-              "schema" : {
-                "type" : "string",
-                "format" : "byte"
-              }
-            },
-            "text/plain" : {
-              "schema" : {
-                "type" : "string",
-                "format" : "byte"
-              }
-            },
-            "application/octet-stream" : {
               "schema" : {
                 "type" : "string",
                 "format" : "byte"
@@ -2215,6 +2203,9 @@
             "format" : "int32"
           },
           "catalogRecoveryNote" : {
+            "type" : "string"
+          },
+          "priceRecoveryNote" : {
             "type" : "string"
           },
           "buildLoadProblems" : {
