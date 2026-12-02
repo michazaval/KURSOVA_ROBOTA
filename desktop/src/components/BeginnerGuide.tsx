@@ -169,7 +169,9 @@ export const BeginnerGuide: React.FC = () => {
                   >
                     {lastResult.budgetVerified
                       ? 'бюджет перевірено'
-                      : 'бюджет не перевірено — немає цін'}
+                      : lastResult.unpricedCandidateIds.length < lastResult.entries.length
+                        ? 'бюджет перевірено частково'
+                        : 'бюджет не перевірено — немає цін'}
                   </span>
                 </div>
                 {lastResult.unpricedCandidateIds.length > 0 && (

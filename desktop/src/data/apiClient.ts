@@ -637,39 +637,113 @@ export async function importJavaPricesCsv(
   rawCsv: string,
 ): Promise<{ ok: true; imported: number } | { ok: false; errorUk: string }> {
   try {
-    const res = await invokeJavaBridge({
+    const imp = await invokeJavaBridge({
       method: 'POST',
       path: '/api/v1/prices/import',
       body: rawCsv,
       contentType: 'text/csv',
     });
-    if (!res) {
+    if (!imp) {
       return { ok: false, errorUk: 'Локальний Java API недоступний.' };
     }
-    if (!res.ok) {
+    if (!imp.ok) {
       try {
-        const problem = JSON.parse(res.bodyText) as { detail?: unknown };
+        const problem = JSON.parse(imp.bodyText) as { detail?: unknown };
         if (typeof problem.detail === 'string' && problem.detail.trim().length > 0) {
           return { ok: false, errorUk: problem.detail };
         }
       } catch {
         // Fallback below
       }
-      return { ok: false, errorUk: `Java API відхилив CSV-файл цін (HTTP ${res.status}).` };
+      return { ok: false, errorUk: `Java API відхилив CSV-файл цін (HTTP ${imp.status}).` };
     }
-    const data = JSON.parse(res.bodyText) as { imported?: unknown };
+    const data = JSON.parse(imp.bodyText) as { imported?: unknown };
     return { ok: true, imported: typeof data.imported === 'number' ? data.imported : 0 };
   } catch {
     return { ok: false, errorUk: 'Помилка передачі CSV-файлу цін до Java API.' };
   }
 }
 
-const javaSyncedBuildMap = new Map<string, string>();
+/**
+ * Syncs a user-entered manual price to Claude PR #6 `PUT / DELETE /api/v1/builds/{id}/manual-prices/{componentId}` (FR09).
+ */
+export async function syncManualPriceToJava(
+  remoteBuildId: string,
+  componentId: string,
+  priceUah: number | null,
+): Promise<boolean> {
+  try {
+    const path = `/api/v1/builds/${encodeURIComponent(remoteBuildId)}/manual-prices/${encodeURIComponent(componentId)}`;
+    const res =
+      priceUah === null
+        ? await invokeJavaBridge({ method: 'DELETE', path })
+        : await invokeJavaBridge({
+            method: 'PUT',
+            path,
+            body: { priceUah: Math.round(priceUah * 100) / 100 },
+          });
+    return Boolean(res?.ok);
+  } catch {
+    return false;
+  }
+}
+
+const STORAGE_KEY_REMOTE_BUILD_MAP = 'forge.remoteBuildMap.v1';
+
+function loadPersistedBuildMap(): Map<string, string> {
+  const map = new Map<string, string>();
+  if (typeof window === 'undefined') return map;
+  try {
+    const raw = window.localStorage.getItem(STORAGE_KEY_REMOTE_BUILD_MAP);
+    if (!raw) return map;
+    const obj = JSON.parse(raw) as unknown;
+    if (obj && typeof obj === 'object' && !Array.isArray(obj)) {
+      for (const [k, v] of Object.entries(obj as Record<string, unknown>)) {
+        if (typeof v === 'string' && v.trim().length > 0) map.set(k, v);
+      }
+    }
+  } catch {
+    // Ignore storage errors
+  }
+  return map;
+}
+
+function persistBuildMap(map: Map<string, string>): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(
+      STORAGE_KEY_REMOTE_BUILD_MAP,
+      JSON.stringify(Object.fromEntries(map.entries())),
+    );
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+const javaSyncedBuildMap = loadPersistedBuildMap();
 const javaSyncQueues = new Map<string, Promise<void>>();
+
+function setRemoteBuildMapping(localId: string, remoteId: string): void {
+  javaSyncedBuildMap.set(localId, remoteId);
+  persistBuildMap(javaSyncedBuildMap);
+}
+
+function deleteRemoteBuildMapping(localId: string): void {
+  if (javaSyncedBuildMap.delete(localId)) {
+    persistBuildMap(javaSyncedBuildMap);
+  }
+}
 
 export function resetJavaSyncCacheForTests(): void {
   javaSyncedBuildMap.clear();
   javaSyncQueues.clear();
+  if (typeof window !== 'undefined') {
+    try {
+      window.localStorage.removeItem(STORAGE_KEY_REMOTE_BUILD_MAP);
+    } catch {
+      // Ignore
+    }
+  }
 }
 
 export interface ParsedBuildView {
@@ -763,7 +837,7 @@ async function runSerializedBuildSync(
     const safeBuildName = build.name.trim().slice(0, 120) || 'Нова збірка FORGE';
 
     if (existingRes.status === 404) {
-      javaSyncedBuildMap.delete(build.id);
+      deleteRemoteBuildMapping(build.id);
       const created = await proxy({
         method: 'POST',
         path: '/api/v1/builds',
@@ -781,7 +855,7 @@ async function runSerializedBuildSync(
       serverRevision = createdView.build.revision;
       serverEntries = createdView.build.entries;
       latestCompatibility = createdView.compatibility;
-      javaSyncedBuildMap.set(build.id, remoteId);
+      setRemoteBuildMapping(build.id, remoteId);
       if (externalSignal?.aborted) return { ok: false, errorUk: 'Синхронізацію скасовано.' };
     } else if (existingRes.ok) {
       const existingView = parseBuildView(JSON.parse(existingRes.bodyText));
@@ -794,7 +868,7 @@ async function runSerializedBuildSync(
       serverEntries = existingView.build.entries;
       latestCompatibility = existingView.compatibility;
     } else {
-      if (shouldClearRemoteMapping(existingRes.status)) javaSyncedBuildMap.delete(build.id);
+      if (shouldClearRemoteMapping(existingRes.status)) deleteRemoteBuildMapping(build.id);
       return { ok: false, errorUk: `Помилка читання збірки з Java API (HTTP ${existingRes.status}).` };
     }
 
@@ -810,7 +884,7 @@ async function runSerializedBuildSync(
         body: { name: safeBuildName, expectedRevision: serverRevision },
       });
       if (!patch.ok) {
-        if (shouldClearRemoteMapping(patch.status)) javaSyncedBuildMap.delete(build.id);
+        if (shouldClearRemoteMapping(patch.status)) deleteRemoteBuildMapping(build.id);
         return { ok: false, errorUk: `Помилка оновлення назви збірки (HTTP ${patch.status}).` };
       }
       const patchView = parseBuildView(JSON.parse(patch.bodyText));
@@ -829,7 +903,7 @@ async function runSerializedBuildSync(
           path: `/api/v1/builds/${encodeURIComponent(remoteId)}/items/${encodeURIComponent(compId)}?expectedRevision=${serverRevision}`,
         });
         if (!del.ok) {
-          if (shouldClearRemoteMapping(del.status)) javaSyncedBuildMap.delete(build.id);
+          if (shouldClearRemoteMapping(del.status)) deleteRemoteBuildMapping(build.id);
           return { ok: false, errorUk: `Помилка видалення компонента (HTTP ${del.status}).` };
         }
         const delView = parseBuildView(JSON.parse(del.bodyText));
@@ -851,7 +925,7 @@ async function runSerializedBuildSync(
           body: { quantity: qty, expectedRevision: serverRevision },
         });
         if (!put.ok) {
-          if (shouldClearRemoteMapping(put.status)) javaSyncedBuildMap.delete(build.id);
+          if (shouldClearRemoteMapping(put.status)) deleteRemoteBuildMapping(build.id);
           return { ok: false, errorUk: `Помилка оновлення кількості (HTTP ${put.status}).` };
         }
         const putView = parseBuildView(JSON.parse(put.bodyText));
@@ -873,7 +947,7 @@ async function runSerializedBuildSync(
           body: { componentId: compId, quantity: qty, expectedRevision: serverRevision },
         });
         if (!add.ok) {
-          if (shouldClearRemoteMapping(add.status)) javaSyncedBuildMap.delete(build.id);
+          if (shouldClearRemoteMapping(add.status)) deleteRemoteBuildMapping(build.id);
           return { ok: false, errorUk: `Помилка додавання компонента (HTTP ${add.status}).` };
         }
         const addView = parseBuildView(JSON.parse(add.bodyText));
@@ -888,7 +962,7 @@ async function runSerializedBuildSync(
           body: { quantity: qty, expectedRevision: serverRevision },
         });
         if (!put.ok) {
-          if (shouldClearRemoteMapping(put.status)) javaSyncedBuildMap.delete(build.id);
+          if (shouldClearRemoteMapping(put.status)) deleteRemoteBuildMapping(build.id);
           return { ok: false, errorUk: `Помилка оновлення кількості (HTTP ${put.status}).` };
         }
         const putView = parseBuildView(JSON.parse(put.bodyText));

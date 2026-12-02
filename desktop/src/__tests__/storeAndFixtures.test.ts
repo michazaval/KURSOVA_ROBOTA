@@ -198,36 +198,48 @@ describe('FR10 Local Price CSV Parser, Merge Rules & 30-Day Age Flag', () => {
     expect(shippedStrict.ok).toBe(false);
   });
 
-  it('atomically rejects malformed CSV (bad separator, unknown ID, negative price, bad calendar date, unsafe URL)', () => {
-    expect(parsePriceCsv('componentId,priceUah,seller,url,observedAt\na,1,b,,2026-12-01', VALID_IDS).ok).toBe(
+  it('atomically rejects malformed CSV (bad separator, unknown ID, negative price, datetime/future date, unsafe URL)', () => {
+    const fixedNow = Date.parse('2026-12-02T12:00:00Z');
+    expect(parsePriceCsv('componentId,priceUah,seller,url,observedAt\na,1,b,,2026-12-01', VALID_IDS, { nowMs: fixedNow }).ok).toBe(
       false,
     );
     expect(
-      parsePriceCsv(`${LOCAL_PRICE_HEADER}\nunknown-id;5000;Shop;;2026-12-01`, VALID_IDS).ok,
+      parsePriceCsv(`${LOCAL_PRICE_HEADER}\nunknown-id;5000;Shop;;2026-12-01`, VALID_IDS, { nowMs: fixedNow }).ok,
     ).toBe(false);
     expect(
-      parsePriceCsv(`${LOCAL_PRICE_HEADER}\ncpu-ryzen-7-7800x3d;-500;Shop;;2026-12-01`, VALID_IDS)
+      parsePriceCsv(`${LOCAL_PRICE_HEADER}\ncpu-ryzen-7-7800x3d;-500;Shop;;2026-12-01`, VALID_IDS, { nowMs: fixedNow })
         .ok,
     ).toBe(false);
     expect(
-      parsePriceCsv(`${LOCAL_PRICE_HEADER}\ncpu-ryzen-7-7800x3d;15000;Shop;;2026-02-30`, VALID_IDS)
+      parsePriceCsv(`${LOCAL_PRICE_HEADER}\ncpu-ryzen-7-7800x3d;15000;Shop;;2026-02-30`, VALID_IDS, { nowMs: fixedNow })
+        .ok,
+    ).toBe(false);
+    // Rejects ISO datetime (PriceCsv.java uses strict LocalDate YYYY-MM-DD) & future dates (> today + 1 day)
+    expect(
+      parsePriceCsv(`${LOCAL_PRICE_HEADER}\ncpu-ryzen-7-7800x3d;15000;Shop;;2026-12-01T10:00:00Z`, VALID_IDS, { nowMs: fixedNow })
+        .ok,
+    ).toBe(false);
+    expect(
+      parsePriceCsv(`${LOCAL_PRICE_HEADER}\ncpu-ryzen-7-7800x3d;15000;Shop;;2026-12-10`, VALID_IDS, { nowMs: fixedNow })
         .ok,
     ).toBe(false);
     expect(
       parsePriceCsv(
         `${LOCAL_PRICE_HEADER}\ncpu-ryzen-7-7800x3d;15000;Shop;javascript:alert(1);2026-12-01`,
         VALID_IDS,
+        { nowMs: fixedNow },
       ).ok,
     ).toBe(false);
     expect(
       parsePriceCsv(
         `${LOCAL_PRICE_HEADER}\ncpu-ryzen-7-7800x3d;15000;Shop;https://user:pass@shop.ua/p;2026-12-01`,
         VALID_IDS,
+        { nowMs: fixedNow },
       ).ok,
     ).toBe(false);
   });
 
-  it('merges same (componentId, seller) by latest observedAt and picks lowest price across sellers', () => {
+  it('merges same (componentId, seller) case-sensitively by latest observedAt and picks lowest price across sellers', () => {
     const existing: LocalPriceRecord[] = [
       {
         componentId: 'cpu-ryzen-7-7800x3d',
@@ -245,10 +257,11 @@ describe('FR10 Local Price CSV Parser, Merge Rules & 30-Day Age Flag', () => {
       },
     ];
     const incoming: LocalPriceRecord[] = [
+      // Exact case-sensitive seller match replaces older Rozetka row (LocalPriceStore.java contract)
       {
         componentId: 'cpu-ryzen-7-7800x3d',
         priceUah: 19500,
-        seller: 'rozetka',
+        seller: 'Rozetka',
         url: 'https://rozetka.com.ua/new',
         observedAt: '2026-12-01',
       },
@@ -261,10 +274,12 @@ describe('FR10 Local Price CSV Parser, Merge Rules & 30-Day Age Flag', () => {
     expect(best?.priceUah).toBe(18200);
   });
 
-  it('flags prices older than 30 days accurately', () => {
-    const now = Date.parse('2026-12-02T12:00:00Z');
-    expect(isPriceOlderThan30Days('2026-11-10', now)).toBe(false);
-    expect(isPriceOlderThan30Days('2026-10-15', now)).toBe(true);
+  it('flags prices older than 30 UTC calendar days accurately (ResolvedPrice.java)', () => {
+    const now = Date.parse('2026-12-02T23:59:59Z');
+    // 2026-11-02 is exactly 30 days before 2026-12-02 -> NOT outdated
+    expect(isPriceOlderThan30Days('2026-11-02', now)).toBe(false);
+    // 2026-11-01 is 31 days before 2026-12-02 -> outdated
+    expect(isPriceOlderThan30Days('2026-11-01', now)).toBe(true);
   });
 });
 

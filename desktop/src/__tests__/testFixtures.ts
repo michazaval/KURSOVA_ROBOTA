@@ -1,5 +1,6 @@
 import { parseJavaComponentToDto } from '../data/apiClient';
-import type { ComponentDto } from '../types/domain';
+import { mergeLocalPriceRecords, parsePriceCsv, selectBestLocalPrice } from '../data/localPrices';
+import type { ComponentDto, LocalPriceRecord } from '../types/domain';
 
 /**
  * Test-only fixtures aligned 1-to-1 with Claude PR #6 (`data/samples/catalog.sample.json` &
@@ -280,7 +281,9 @@ export function createMockJavaBridge(options?: {
   let available = options?.available ?? true;
   const items = options?.catalogItems ?? RAW_JAVA_CATALOG_ITEMS;
   const byId = new Map<string, Record<string, unknown>>(items.map((i) => [String(i.id), i]));
+  const validIds = new Set(byId.keys());
   const builds = new Map<string, MockBuildRecord>();
+  let storedPrices: LocalPriceRecord[] = [];
 
   const evaluateBuild = (rec: MockBuildRecord) => {
     const resolved = rec.entries
@@ -422,18 +425,47 @@ export function createMockJavaBridge(options?: {
     }
 
     if (method === 'GET' && pathname === '/api/v1/prices') {
+      const best: Record<string, unknown> = {};
+      const seen = new Set(storedPrices.map((p) => p.componentId));
+      for (const cid of seen) {
+        const b = selectBestLocalPrice(storedPrices, cid);
+        if (b) {
+          best[cid] = {
+            unitPriceUah: b.priceUah,
+            source: 'LOCAL',
+            asOf: `${b.observedAt}T00:00:00Z`,
+            availability: null,
+            merchant: b.seller,
+            productUrl: b.url,
+            possiblyOutdated: false,
+          };
+        }
+      }
       return {
         status: 200,
         contentType: 'application/json',
-        body: JSON.stringify({ rows: 0, pricedComponents: 0, best: {} }),
+        body: JSON.stringify({
+          rows: storedPrices.length,
+          pricedComponents: Object.keys(best).length,
+          best,
+        }),
       };
     }
 
     if (method === 'POST' && pathname === '/api/v1/prices/import') {
+      const parsed = parsePriceCsv(req.body ?? '', validIds, { requireUrl: false });
+      if (!parsed.ok) {
+        return {
+          status: 400,
+          contentType: 'application/problem+json',
+          body: JSON.stringify({ status: 400, code: 'invalid-document', detail: parsed.errorUk }),
+        };
+      }
+      storedPrices = mergeLocalPriceRecords(storedPrices, parsed.records);
       return {
         status: 200,
         contentType: 'application/json',
-        body: JSON.stringify({ imported: 1, totalRows: 1 }),
+        body: JSON.stringify({ imported: parsed.records.length, totalRows: storedPrices.length }),
       };
     }
 
@@ -562,9 +594,14 @@ export function createMockJavaBridge(options?: {
       }
       const comp = byId.get(body.componentId);
       if (!comp) return { status: 400, body: '{}', contentType: 'application/json' };
+      const cat = String(comp.category);
+      const isSingleSlot = ['CPU', 'MOTHERBOARD', 'PSU', 'CASE', 'COOLER'].includes(cat);
+      if (isSingleSlot) {
+        rec.entries = rec.entries.filter((e) => e.category !== cat);
+      }
       rec.entries.push({
         componentId: body.componentId,
-        category: String(comp.category),
+        category: cat,
         quantity: body.quantity ?? 1,
       });
       rec.revision += 1;
@@ -605,6 +642,19 @@ export function createMockJavaBridge(options?: {
           body: JSON.stringify(makeView(rec)),
         };
       }
+    }
+
+    const manualMatch = pathname.match(/^\/api\/v1\/builds\/([^/]+)\/manual-prices\/([^/]+)$/);
+    if (manualMatch && (method === 'PUT' || method === 'DELETE')) {
+      const id = decodeURIComponent(manualMatch[1]);
+      const rec = builds.get(id);
+      if (!rec) return { status: 404, body: '{}', contentType: 'application/json' };
+      rec.revision += 1;
+      return {
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify(makeView(rec)),
+      };
     }
 
     const compatMatch = pathname.match(/^\/api\/v1\/builds\/([^/]+)\/compatibility$/);

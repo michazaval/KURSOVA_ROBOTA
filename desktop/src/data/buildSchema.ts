@@ -369,6 +369,11 @@ export function parseBuildJson(
       : 0;
   const nowIso = new Date().toISOString();
 
+  const createdAt =
+    typeof b.createdAt === 'string' && !Number.isNaN(Date.parse(b.createdAt))
+      ? b.createdAt
+      : nowIso;
+
   return {
     ok: true,
     build: {
@@ -376,7 +381,7 @@ export function parseBuildJson(
       id,
       name,
       revision,
-      createdAt: typeof b.createdAt === 'string' ? b.createdAt : nowIso,
+      createdAt,
       updatedAt: nowIso,
       slots: entriesToSlots(cleanEntries),
       entries: cleanEntries,

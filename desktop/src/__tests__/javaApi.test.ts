@@ -61,4 +61,45 @@ describe('javaApi bridge', () => {
     await expect(startJavaApi({ command: 'definitely-not-a-binary-xyz', args: [] }, 5000)).rejects.toThrow(/Cannot start/);
     await expect(startJavaApi({ command: process.execPath, args: ['-e', 'setTimeout(()=>{},5000)'] }, 300)).rejects.toThrow(/did not start/);
   });
+
+  it('sends exact UTF-8 Content-Length, enforces FORGE_NETWORK_ENABLED=false, and notifies onExit after ready', async () => {
+    const script = `
+      const http = require('node:http');
+      const server = http.createServer((req, res) => {
+        const chunks = [];
+        req.on('data', (c) => chunks.push(c));
+        req.on('end', () => {
+          res.setHeader('content-type', 'application/json');
+          res.end(JSON.stringify({
+            contentLength: req.headers['content-length'],
+            networkEnabled: process.env.FORGE_NETWORK_ENABLED,
+            receivedBody: Buffer.concat(chunks).toString('utf8'),
+          }));
+          if (req.url === '/api/v1/crash') setTimeout(() => process.exit(7), 20);
+        });
+      }).listen(0, '127.0.0.1', () => console.log('FORGE_API_READY port=' + server.address().port));
+    `;
+    let exitCode: number | null | undefined;
+    const api = await startJavaApi(
+      { command: process.execPath, args: ['-e', script] },
+      10_000,
+      (code) => {
+        exitCode = code;
+      },
+    );
+    try {
+      const payload = JSON.stringify({ name: 'Збірка ПК' });
+      const res = await api.request({ method: 'POST', path: '/api/v1/builds', body: payload });
+      const parsed = JSON.parse(res.body);
+      expect(parsed.networkEnabled).toBe('false');
+      expect(parsed.contentLength).toBe(String(Buffer.byteLength(payload, 'utf8')));
+      expect(parsed.receivedBody).toBe(payload);
+
+      await api.request({ method: 'POST', path: '/api/v1/crash', body: '{}' });
+      await new Promise((r) => setTimeout(r, 150));
+      expect(exitCode).toBe(7);
+    } finally {
+      api.stop();
+    }
+  });
 });

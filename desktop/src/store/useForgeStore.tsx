@@ -36,7 +36,7 @@ import {
   serializeBuildJson,
   slotsToEntries,
 } from '../data/buildSchema';
-import { mergeLocalPriceRecords, parsePriceCsv } from '../data/localPrices';
+import { MAX_PRICE_UAH, mergeLocalPriceRecords, parsePriceCsv } from '../data/localPrices';
 import { evaluateOfflineBudget, resolveEffectiveComponentPrice } from '../data/budget';
 import {
   fetchJavaCompatibleIds,
@@ -46,6 +46,7 @@ import {
   probeLocalJavaCore,
   requestJavaRecommendation,
   syncBuildAndFetchCompatibility,
+  syncManualPriceToJava,
 } from '../data/apiClient';
 
 const STORAGE_KEY_BUILD = 'forge.build.v1';
@@ -88,8 +89,9 @@ export interface ForgeStateContextValue {
   validation: BuildValidationDto | null;
   validationErrorUk: string | null;
   localPrices: LocalPriceRecord[];
-  importPricesCsv: (raw: string) => { ok: true; count: number } | { ok: false; errorUk: string };
-  clearLocalPrices: () => void;
+  importPricesCsv: (
+    raw: string,
+  ) => Promise<{ ok: true; count: number } | { ok: false; errorUk: string }>;
   budgetEvaluation: BudgetEvaluationDto;
   selectedSlot: ComponentCategory;
   setSelectedSlot: (slot: ComponentCategory) => void;
@@ -415,9 +417,11 @@ export const ForgeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   const [catalog, setCatalog] = useState<ComponentDto[]>([]);
   const [build, setBuild] = useState<PCBuildDto>(loadInitialBuild);
+  const buildRef = useRef<PCBuildDto>(build);
+  buildRef.current = build;
   // Committed non-blank name prevents live-keystroke HTTP 400 rename churn (P0-2)
   const [committedBuildName, setCommittedBuildName] = useState<string>(() => {
-    const init = loadInitialBuild().name.trim().slice(0, 120);
+    const init = build.name.trim().slice(0, 120);
     return init.length > 0 ? init : 'Нова збірка FORGE';
   });
   const [localPrices, setLocalPrices] = useState<LocalPriceRecord[]>(loadInitialLocalPrices);
@@ -529,22 +533,19 @@ export const ForgeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
       const items = catalogRes.items;
       setCatalog(items);
-      setJavaApiState('ready');
-      setJavaApiErrorUk(null);
 
       // Load shipped / persisted LOCAL prices from Java `GET /api/v1/prices` (FR10)
       const javaPrices = await loadJavaLocalPrices(controller.signal);
-      if (!controller.signal.aborted && javaPrices.length > 0) {
+      if (controller.signal.aborted) return;
+      if (javaPrices.length > 0) {
         setLocalPrices((prev) => mergeLocalPriceRecords(prev, javaPrices));
       }
 
-      // Populate initial starter build from Java POST /api/v1/recommendations (FR09) ONLY if unmodified empty
-      const recRes = await requestJavaRecommendation('BALANCED', null, controller.signal);
-      if (controller.signal.aborted) return;
-
-      setBuild((prev) => {
-        const isUnmodifiedEmpty = prev.revision === 0 && prev.entries.length === 0;
-        if (!isUnmodifiedEmpty || items.length === 0) return prev;
+      // Populate initial starter build BEFORE setting javaApiState='ready' so Effect #2 never creates an empty orphan build (P1-3)
+      const current = buildRef.current;
+      if (current.revision === 0 && current.entries.length === 0 && items.length > 0) {
+        const recRes = await requestJavaRecommendation('BALANCED', null, controller.signal);
+        if (controller.signal.aborted) return;
         const starterEntries =
           recRes.ok && recRes.data.entries.length > 0
             ? recRes.data.entries
@@ -553,16 +554,22 @@ export const ForgeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         const nowIso = new Date().toISOString();
         const starterName = 'Стартова збірка FORGE';
         setCommittedBuildName(starterName);
-        return {
-          ...prev,
-          id: 'build-forge-starter-01',
-          name: starterName,
-          updatedAt: nowIso,
-          slots: starterSlots,
-          entries: starterEntries,
-          manualPrices: pruneManualPrices(prev.manualPrices, starterEntries),
-        };
-      });
+        setBuild((prev) => {
+          if (prev.revision !== 0 || prev.entries.length !== 0) return prev;
+          return {
+            ...prev,
+            id: 'build-forge-starter-01',
+            name: starterName,
+            updatedAt: nowIso,
+            slots: starterSlots,
+            entries: starterEntries,
+            manualPrices: pruneManualPrices(prev.manualPrices, starterEntries),
+          };
+        });
+      }
+
+      setJavaApiState('ready');
+      setJavaApiErrorUk(null);
     })();
 
     return () => controller.abort();
@@ -766,10 +773,10 @@ export const ForgeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   }, []);
 
   const commitBuildName = useCallback(() => {
+    const trimmed = buildRef.current.name.trim().slice(0, 120);
+    const nextName = trimmed.length > 0 ? trimmed : 'Нова збірка FORGE';
+    setCommittedBuildName(nextName);
     setBuild((prev) => {
-      const trimmed = prev.name.trim().slice(0, 120);
-      const nextName = trimmed.length > 0 ? trimmed : 'Нова збірка FORGE';
-      setCommittedBuildName(nextName);
       if (nextName === prev.name) return prev;
       return {
         ...prev,
@@ -782,7 +789,7 @@ export const ForgeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   const setBudgetUah = useCallback((budgetUah: number | null) => {
     const clean =
-      budgetUah !== null && Number.isFinite(budgetUah) && budgetUah > 0
+      budgetUah !== null && Number.isFinite(budgetUah) && budgetUah > 0 && budgetUah <= MAX_PRICE_UAH
         ? Math.round(budgetUah * 100) / 100
         : null;
     setBuild((prev) => ({
@@ -792,47 +799,69 @@ export const ForgeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     }));
   }, []);
 
-  const setManualPrice = useCallback((componentId: string, priceUah: number | null) => {
-    setBuild((prev) => {
-      const inBuild = prev.entries.some((e) => e.componentId === componentId);
-      const nextManual = { ...prev.manualPrices };
-      if (!inBuild || priceUah === null || !Number.isFinite(priceUah) || priceUah <= 0) {
-        delete nextManual[componentId];
-      } else {
-        // Preserve up to 2 kopiyka decimal places (Claude Money.java & CONTRACT.md)
-        nextManual[componentId] = {
-          priceUah: Math.round(priceUah * 100) / 100,
-          enteredAt: new Date().toISOString(),
+  const setManualPrice = useCallback(
+    (componentId: string, priceUah: number | null) => {
+      const inBuild = buildRef.current.entries.some((e) => e.componentId === componentId);
+      const validPrice =
+        inBuild &&
+        priceUah !== null &&
+        Number.isFinite(priceUah) &&
+        priceUah > 0 &&
+        priceUah <= MAX_PRICE_UAH
+          ? Math.round(priceUah * 100) / 100
+          : null;
+
+      setBuild((prev) => {
+        const nextManual = { ...prev.manualPrices };
+        if (validPrice === null) {
+          delete nextManual[componentId];
+        } else {
+          // Preserve up to 2 kopiyka decimal places (Claude Money.java & CONTRACT.md)
+          nextManual[componentId] = {
+            priceUah: validPrice,
+            enteredAt: new Date().toISOString(),
+          };
+        }
+        return {
+          ...prev,
+          manualPrices: nextManual,
+          updatedAt: new Date().toISOString(),
         };
+      });
+
+      if (inBuild && remoteSyncState?.remoteBuildId) {
+        void syncManualPriceToJava(remoteSyncState.remoteBuildId, componentId, validPrice);
       }
-      return {
-        ...prev,
-        manualPrices: nextManual,
-        updatedAt: new Date().toISOString(),
-      };
-    });
-  }, []);
+    },
+    [remoteSyncState],
+  );
 
   const importPricesCsv = useCallback(
-    (raw: string): { ok: true; count: number } | { ok: false; errorUk: string } => {
+    async (
+      raw: string,
+    ): Promise<{ ok: true; count: number } | { ok: false; errorUk: string }> => {
       const validIds = new Set(catalog.map((c) => c.id));
       const parsed = parsePriceCsv(raw, validIds, { requireUrl: false });
       if (!parsed.ok) {
         return parsed;
       }
-      setLocalPrices((prev) => mergeLocalPriceRecords(prev, parsed.records));
-      // Sync user CSV into Java LocalPriceStore (`POST /api/v1/prices/import`, FR10)
-      void importJavaPricesCsv(raw);
+      // Atomic cross-tier import (P1-1): await Java `POST /api/v1/prices/import` BEFORE mutating UI state
+      const javaRes = await importJavaPricesCsv(raw);
+      if (!javaRes.ok) {
+        return { ok: false, errorUk: javaRes.errorUk };
+      }
+      const authoritativeJavaPrices = await loadJavaLocalPrices();
+      setLocalPrices((prev) =>
+        mergeLocalPriceRecords(
+          prev,
+          authoritativeJavaPrices.length > 0 ? authoritativeJavaPrices : parsed.records,
+        ),
+      );
       showToast(`Імпортовано цін: ${parsed.records.length} записів`);
       return { ok: true, count: parsed.records.length };
     },
     [catalog, showToast],
   );
-
-  const clearLocalPrices = useCallback(() => {
-    setLocalPrices([]);
-    showToast('Локальний список цін очищено');
-  }, [showToast]);
 
   const updateFilters = useCallback((patch: Partial<CatalogFilters>) => {
     setFilters((prev) => ({ ...prev, ...patch }));
@@ -950,7 +979,6 @@ export const ForgeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       validationErrorUk,
       localPrices,
       importPricesCsv,
-      clearLocalPrices,
       budgetEvaluation,
       selectedSlot,
       setSelectedSlot,
@@ -1003,7 +1031,6 @@ export const ForgeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       validationErrorUk,
       localPrices,
       importPricesCsv,
-      clearLocalPrices,
       budgetEvaluation,
       selectedSlot,
       setSelectedSlot,

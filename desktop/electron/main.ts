@@ -4,6 +4,7 @@ import { app, BrowserWindow, ipcMain, session, shell } from 'electron';
 import {
   isAllowedApiPath,
   resolveLaunch,
+  START_TIMEOUT_MS,
   startJavaApi,
   type ApiRequest,
   type JavaApi,
@@ -31,14 +32,23 @@ async function ensureJavaApiStarted(): Promise<void> {
   javaStartPromise = (async () => {
     try {
       const dataDir = process.env.FORGE_DATA_DIR ?? path.join(app.getPath('userData'), 'data');
-      javaApi = await startJavaApi(
+      const launched = await startJavaApi(
         resolveLaunch({
           appDir: path.dirname(app.getPath('exe')),
           dataDir,
           env: process.env,
           platform: process.platform,
         }),
+        START_TIMEOUT_MS,
+        (code) => {
+          // Clear stale reference on unexpected exit so in-app Retry can respawn Java (P1-2)
+          if (javaApi === launched) {
+            javaApi = undefined;
+            javaStartError = `Локальний Java-сервіс несподівано завершився (код ${code ?? 'unknown'}).`;
+          }
+        },
       );
+      javaApi = launched;
       javaStartError = null;
     } catch (err) {
       javaApi = undefined;
@@ -152,14 +162,16 @@ app.whenReady().then(async () => {
     callback(false);
   });
 
-  // Start local Java desktop-api (bundled JRE + jar in portable zip, or FORGE_API_JAR / java on PATH in dev)
-  if (!isSmokeTest || smokeWithJava) {
+  // Start local Java desktop-api: non-blocking in interactive mode so Obsidian connecting screen shows immediately (P2-3)
+  if (smokeWithJava) {
     await ensureJavaApiStarted();
-    if (smokeWithJava && !javaApi) {
+    if (!javaApi) {
       console.error(`FORGE_ELECTRON_SMOKE_FAIL java_start_error=${javaStartError ?? 'unknown'}`);
       app.exit(1);
       return;
     }
+  } else if (!isSmokeTest) {
+    void ensureJavaApiStarted();
   }
 
   /**

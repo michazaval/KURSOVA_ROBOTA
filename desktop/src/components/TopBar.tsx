@@ -14,7 +14,7 @@ import { useForge } from '../store/useForgeStore';
 import { ForgeWordmark } from './Icons';
 
 const MAX_JSON_IMPORT_BYTES = 1024 * 1024; // 1 MB guard against oversized JSON reads
-const MAX_CSV_IMPORT_BYTES = 2 * 1024 * 1024; // 2 MB guard for FR10 CSV price files
+const MAX_CSV_IMPORT_BYTES = 4 * 1024 * 1024; // 4 MB limit matching Claude PR #6 PriceCsv.java
 
 export const TopBar: React.FC = () => {
   const {
@@ -70,11 +70,11 @@ export const TopBar: React.FC = () => {
     e.target.value = '';
     if (!file) return;
     if (file.size > MAX_CSV_IMPORT_BYTES) {
-      showToast('Файл завеликий: максимальний розмір CSV-файлу цін — 2 МБ.');
+      showToast('Файл завеликий: максимальний розмір CSV-файлу цін — 4 МБ.');
       return;
     }
     const raw = await file.text();
-    const res = importPricesCsv(raw);
+    const res = await importPricesCsv(raw);
     if (!res.ok) {
       showToast(res.errorUk);
     }

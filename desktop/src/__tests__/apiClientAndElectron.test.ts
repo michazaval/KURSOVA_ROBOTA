@@ -199,7 +199,9 @@ describe('Claude PR #6 Java Contract Alignment (Offline-Local Only)', () => {
     expect(prices).toHaveLength(1);
     expect(prices[0].priceUah).toBe(18499.5);
     expect(prices[0].observedAt).toBe('2026-12-01');
-    const imp = await importJavaPricesCsv('componentId;priceUah;seller;url;observedAt\n');
+    const imp = await importJavaPricesCsv(
+      'componentId;priceUah;seller;url;observedAt\ncpu-ryzen-7-7800x3d;18499.50;Rozetka;;2026-12-01',
+    );
     expect(imp.ok).toBe(true);
 
     expect(parseJavaComponentToDto({ id: 'bad', category: 'INVALID' })).toBeNull();

@@ -123,7 +123,11 @@ async function readTextCapped(res: Response, maxBytes: number): Promise<string> 
   return new TextDecoder('utf-8').decode(merged);
 }
 
-export function startJavaApi(spec: LaunchSpec, timeoutMs = START_TIMEOUT_MS): Promise<JavaApi> {
+export function startJavaApi(
+  spec: LaunchSpec,
+  timeoutMs = START_TIMEOUT_MS,
+  onExit?: (code: number | null) => void,
+): Promise<JavaApi> {
   const token = randomBytes(32).toString('hex');
   return new Promise<JavaApi>((resolve, reject) => {
     const child: ChildProcess = spawn(spec.command, spec.args, {
@@ -173,6 +177,10 @@ export function startJavaApi(spec: LaunchSpec, timeoutMs = START_TIMEOUT_MS): Pr
           settled = true;
           clearTimeout(timer);
           child.removeAllListeners('exit');
+          // Propagate post-ready unexpected exit so Electron main clears stale handle & allows Retry (P1-2)
+          child.once('exit', (code) => {
+            onExit?.(code);
+          });
           resolve(createApi(child, parsed.port, token));
         }
       }
@@ -191,20 +199,19 @@ function createApi(child: ChildProcess, port: number, token: string): JavaApi {
       if (!ALLOWED_METHODS.has(req.method)) throw new Error('method not allowed');
       if (!isAllowedApiPath(req.path)) throw new Error('path not allowed');
       const body = req.body;
-      const bodyBytes = body !== undefined ? Buffer.byteLength(body, 'utf8') : 0;
-      if (bodyBytes > MAX_REQUEST_BYTES) throw new Error('body too large');
+      const bodyBuf = body !== undefined ? Buffer.from(body, 'utf8') : undefined;
+      if (bodyBuf && bodyBuf.byteLength > MAX_REQUEST_BYTES) throw new Error('body too large');
       const headers: Record<string, string> = {
         'X-Forge-Token': token,
         Accept: 'application/json',
       };
-      if (body !== undefined) {
+      if (bodyBuf !== undefined) {
         headers['Content-Type'] = req.contentType ?? 'application/json';
-        headers['Content-Length'] = String(bodyBytes);
       }
       const res = await fetch(`http://127.0.0.1:${port}${req.path}`, {
         method: req.method,
         headers,
-        body: body ?? undefined,
+        body: bodyBuf,
         redirect: 'error',
         signal: AbortSignal.timeout(30_000),
       });

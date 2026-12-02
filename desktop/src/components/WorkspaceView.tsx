@@ -1,4 +1,4 @@
-import React, { Suspense, lazy, useMemo, useRef } from 'react';
+import React, { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowUpDown,
   Check,
@@ -24,7 +24,7 @@ import { CategoryIcon } from './Icons';
 import { DiagnosticsPanel, SEVERITY_STYLE } from './DiagnosticsPanel';
 
 const ForgeViewport3D = lazy(() => import('../scene/ForgeViewport3D'));
-const MAX_CSV_IMPORT_BYTES = 2 * 1024 * 1024;
+const MAX_CSV_IMPORT_BYTES = 4 * 1024 * 1024;
 
 const STORAGE_INTERFACE_LABELS: Record<StorageInterface, string> = {
   NVME_M2: 'NVMe M.2',
@@ -66,7 +66,6 @@ export const WorkspaceView: React.FC = () => {
     validation,
     localPrices,
     importPricesCsv,
-    clearLocalPrices,
     budgetEvaluation,
     filters,
     updateFilters,
@@ -88,6 +87,18 @@ export const WorkspaceView: React.FC = () => {
   } = useForge();
 
   const csvInputRef = useRef<HTMLInputElement | null>(null);
+  const activeSlotComponentId = build.slots[filters.category];
+  const savedManualPrice = activeSlotComponentId
+    ? build.manualPrices[activeSlotComponentId]?.priceUah
+    : undefined;
+  // Decoupled draft string prevents mid-keystroke deletion when typing "0.50" or "12." (P1-4)
+  const [manualDraft, setManualDraft] = useState<string>(() =>
+    savedManualPrice !== undefined ? String(savedManualPrice) : '',
+  );
+
+  useEffect(() => {
+    setManualDraft(savedManualPrice !== undefined ? String(savedManualPrice) : '');
+  }, [activeSlotComponentId, savedManualPrice]);
 
   const compareItems = useMemo(
     () =>
@@ -124,11 +135,11 @@ export const WorkspaceView: React.FC = () => {
     e.target.value = '';
     if (!file) return;
     if (file.size > MAX_CSV_IMPORT_BYTES) {
-      showToast('Файл завеликий: максимальний розмір CSV-файлу цін — 2 МБ.');
+      showToast('Файл завеликий: максимальний розмір CSV-файлу цін — 4 МБ.');
       return;
     }
     const raw = await file.text();
-    const res = importPricesCsv(raw);
+    const res = await importPricesCsv(raw);
     if (!res.ok) {
       showToast(res.errorUk);
     }
@@ -956,7 +967,7 @@ export const WorkspaceView: React.FC = () => {
               />
             </div>
 
-            {build.slots[filters.category] ? (
+            {activeSlotComponentId ? (
               <div className="flex flex-col gap-1">
                 <label
                   className="truncate text-[9.5px] font-medium tracking-[0.08em] uppercase text-[var(--text-muted)]"
@@ -966,20 +977,42 @@ export const WorkspaceView: React.FC = () => {
                 </label>
                 <input
                   id="forge-manual-price-input"
-                  type="number"
-                  min={0}
-                  step="0.01"
+                  type="text"
+                  inputMode="decimal"
                   aria-label={`Ручна ціна для ${CATEGORY_META[filters.category].labelUk}`}
                   placeholder="Ввести ₴"
-                  value={build.manualPrices[build.slots[filters.category]!]?.priceUah ?? ''}
-                  onChange={(e) =>
-                    setManualPrice(
-                      build.slots[filters.category]!,
-                      e.target.value ? Number(e.target.value) : null,
-                    )
-                  }
+                  value={manualDraft}
+                  onChange={(e) => {
+                    const raw = e.target.value;
+                    setManualDraft(raw);
+                    const trimmed = raw.trim().replace(',', '.');
+                    if (trimmed === '') {
+                      setManualPrice(activeSlotComponentId, null);
+                      return;
+                    }
+                    if (/^\d+(?:\.\d{1,2})?$/.test(trimmed)) {
+                      const num = Number(trimmed);
+                      if (Number.isFinite(num) && num > 0) {
+                        setManualPrice(activeSlotComponentId, num);
+                      }
+                    }
+                  }}
+                  onBlur={() => {
+                    const trimmed = manualDraft.trim().replace(',', '.');
+                    if (trimmed === '') {
+                      setManualPrice(activeSlotComponentId, null);
+                      setManualDraft('');
+                      return;
+                    }
+                    const num = Number(trimmed);
+                    if (Number.isFinite(num) && num > 0) {
+                      setManualPrice(activeSlotComponentId, num);
+                    } else {
+                      setManualDraft(savedManualPrice !== undefined ? String(savedManualPrice) : '');
+                    }
+                  }}
                   className="w-full rounded-[8px] border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 py-1 font-mono text-[11px] text-[var(--text-primary)]"
-                  title="Внести ручну ціну (FR09: переважає локальний файл цін, зберігається в JSON)"
+                  title="Внести ручну ціну (FR09: до 2 знаків після коми, переважає локальний файл цін)"
                 />
               </div>
             ) : (
@@ -1036,27 +1069,13 @@ export const WorkspaceView: React.FC = () => {
             <span className="font-mono">
               Локальних цін: {localPrices.length}
             </span>
-            <div className="flex items-center gap-1.5">
-              <button
-                type="button"
-                onClick={() => csvInputRef.current?.click()}
-                className="underline-offset-2 hover:text-[var(--text-primary)] hover:underline"
-              >
-                Імпорт CSV
-              </button>
-              {localPrices.length > 0 && (
-                <>
-                  <span>·</span>
-                  <button
-                    type="button"
-                    onClick={clearLocalPrices}
-                    className="underline-offset-2 hover:text-[var(--status-conflict)] hover:underline"
-                  >
-                    Очистити
-                  </button>
-                </>
-              )}
-            </div>
+            <button
+              type="button"
+              onClick={() => csvInputRef.current?.click()}
+              className="underline-offset-2 hover:text-[var(--text-primary)] hover:underline"
+            >
+              Імпорт CSV
+            </button>
           </div>
 
           <input

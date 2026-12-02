@@ -226,7 +226,7 @@ export const StudioView: React.FC = () => {
                 .reduce((sum, e) => sum + e.quantity, 0);
               const isSelected = selectedSlot === cat;
               const sev = slotSeverityMap.get(cat);
-              const dotColor = !validation
+              const dotColor = !validation || !sev
                 ? 'var(--status-na)'
                 : sev === 'CONFLICT'
                   ? 'var(--status-conflict)'
@@ -274,7 +274,7 @@ export const StudioView: React.FC = () => {
                           <span
                             className="h-1.5 w-1.5 shrink-0 rounded-full"
                             style={{ backgroundColor: dotColor }}
-                            title={validation ? (sev ?? 'PASS') : 'Очікування Java Core'}
+                            title={validation ? (sev ?? 'N/A') : 'Очікування Java Core'}
                           />
                         ) : build.slots[cat] ? (
                           <span
