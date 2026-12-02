@@ -69,9 +69,13 @@ public final class CompatibleFirstStrategy implements RecommendationStrategy {
                     .allMatch(e -> s.resolver.resolve(e.componentId(), null).isPresent()) && !proposal.isEmpty();
         }
         if (request.budgetUah() != null && !budgetVerified) {
-            notes.add(budget != null && budget.pricesAvailable()
-                    ? "Бюджет перевірено лише частково: для частини компонентів немає цін."
-                    : "Бюджет не перевірено — немає даних про ціни. Введіть ціни вручну або підключіться до сервера.");
+            if (budget != null && budget.pricesAvailable()) {
+                notes.add("Бюджет перевірено лише частково: для частини компонентів немає цін.");
+            } else if (!s.catalogHasPrices()) {
+                notes.add("Бюджет не перевірено — немає даних про ціни. Введіть ціни вручну або підключіться до сервера.");
+            } else if (!proposal.isEmpty()) {
+                notes.add("Бюджет не перевірено: для запропонованих компонентів немає цін.");
+            }
         }
         return new RecommendationResult(request.purpose(), proposal.getEntries(), s.candidatesOf(proposal), report,
                 budget, budgetVerified, new ArrayList<>(s.unpricedKept), notes);
@@ -123,14 +127,11 @@ public final class CompatibleFirstStrategy implements RecommendationStrategy {
                 failure.putIfAbsent(category, catalog.findByCategory(category).isEmpty() ? "empty" : "incompatible");
                 return false;
             }
-            BigDecimal laterReserve = BigDecimal.ZERO;
-            for (int i = index + 1; i < ORDER.size(); i++) {
-                laterReserve = laterReserve.add(reserve.get(ORDER.get(i)));
-            }
             int tried = 0;
-            for (Component candidate : ranked) {
+            for (int pos = 0; pos < ranked.size(); pos++) {
+                Component candidate = ranked.get(pos);
                 if (tried == MAX_ALTERNATIVES || steps >= MAX_STEPS) {
-                    limitReached |= steps >= MAX_STEPS;
+                    limitReached = true; // untried candidates remain
                     break;
                 }
                 Optional<ResolvedPrice> price = resolver.resolve(candidate.getId(), null);
@@ -138,18 +139,23 @@ public final class CompatibleFirstStrategy implements RecommendationStrategy {
                     unpricedKept.add(candidate.getId());
                 }
                 BigDecimal after = price.map(p -> spent.add(p.unitPriceUah())).orElse(spent);
+                PCBuild next = build.copy();
+                next.add(candidate, 1, Instant.EPOCH);
                 if (request.budgetUah() != null && price.isPresent()
-                        && after.add(laterReserve).compareTo(request.budgetUah()) > 0) {
+                        && after.add(laterReserve(index, next)).compareTo(request.budgetUah()) > 0) {
                     failure.putIfAbsent(category, "budget");
                     continue;
                 }
-                tried++;
+                int stepsBefore = steps;
                 steps++;
-                PCBuild next = build.copy();
-                next.add(candidate, 1, Instant.EPOCH);
                 candidatesAtChoice.put(category, ranked.stream().limit(MAX_ALTERNATIVES).map(Component::getId).toList());
                 if (fill(index + 1, next, after)) {
                     return true;
+                }
+                // A candidate whose subtree failed without any further placement (e.g. a CPU with no compatible
+                // board) is a cheap dead end and does not use up one of the MAX_ALTERNATIVES slots.
+                if (steps > stepsBefore + 1) {
+                    tried++;
                 }
             }
             failure.putIfAbsent(category, "after-choices");
@@ -186,6 +192,23 @@ public final class CompatibleFirstStrategy implements RecommendationStrategy {
                 }
             }
             return worst;
+        }
+
+        /** Cheapest known prices of the categories after {@code index} that the build will actually need. */
+        BigDecimal laterReserve(int index, PCBuild next) {
+            BigDecimal sum = BigDecimal.ZERO;
+            for (int i = index + 1; i < ORDER.size(); i++) {
+                ComponentCategory later = ORDER.get(i);
+                if (needed(later, request.purpose(), next)) {
+                    sum = sum.add(reserve.get(later));
+                }
+            }
+            return sum;
+        }
+
+        boolean catalogHasPrices() {
+            return ORDER.stream().flatMap(c -> catalog.findByCategory(c).stream())
+                    .anyMatch(c -> resolver.resolve(c.getId(), null).isPresent());
         }
 
         BigDecimal cheapestKnownOrZero(ComponentCategory category) {
@@ -234,7 +257,8 @@ public final class CompatibleFirstStrategy implements RecommendationStrategy {
                 });
             }
             if (limitReached) {
-                notes.add("Пошук обмежено " + MAX_STEPS + " варіантами; повна збірка може існувати серед неперевірених.");
+                notes.add("Пошук обмежено (до " + MAX_ALTERNATIVES + " варіантів на категорію, " + MAX_STEPS
+                        + " кроків); повна збірка може існувати серед неперевірених варіантів.");
             }
             return notes;
         }

@@ -89,6 +89,58 @@ class RecommendationSearchTest {
     }
 
     @Test
+    void reserveIgnoresCategoriesThatWillBeSkipped() { // round-6 P1
+        List<Component> parts = new ArrayList<>();
+        parts.add(new Processor("t-cpu-igpu", "iGPU CPU", "T", null, null, null, "AM5", 6, 12, 5.0, 65,
+                Set.of(MemoryType.DDR5), true, null, null));
+        for (Component c : Fixtures.compatibleAm5Parts()) {
+            if (c.category() != ComponentCategory.CPU) {
+                parts.add(c);
+            }
+        }
+        TestPriceBook book = new TestPriceBook().cached(stale("t-cpu-igpu", "6000")).cached(stale("t-gpu-mid", "20000"));
+        for (Component c : parts) {
+            if (c.category() != ComponentCategory.CPU && c.category() != ComponentCategory.GPU) {
+                book.cached(stale(c.getId(), "3000"));
+            }
+        }
+        RecommendationResult r = strategy(parts).recommend(new RecommendationRequest(Purpose.BALANCED, new BigDecimal("30000")), book);
+        assertTrue(r.compatibility().complete(), ids(r) + " " + r.notes());
+        assertTrue(r.entries().stream().noneMatch(e -> e.category() == ComponentCategory.GPU));
+        assertEquals(BudgetStatus.FITS, r.budget().status());
+        assertEquals(new BigDecimal("24000.00"), r.budget().knownTotalUah());
+        assertTrue(r.notes().stream().noneMatch(n -> n.contains("немає даних про ціни")), r.notes().toString());
+    }
+
+    @Test
+    void deadEndCpusDoNotExhaustTheAlternativeCap() { // round-6 P2
+        List<Component> parts = new ArrayList<>(Fixtures.compatibleAm5Parts());
+        for (int i = 0; i < 6; i++) {
+            parts.add(new Processor("t-cpu-am4-" + i, "AM4 " + i, "T", null, null, null, "AM4", 8, 16, 9.0 - i * 0.1, 105,
+                    Set.of(MemoryType.DDR4, MemoryType.DDR5), true, null, null));
+        }
+        RecommendationResult r = strategy(parts).recommend(new RecommendationRequest(Purpose.GAMING, null), PriceBook.EMPTY);
+        assertTrue(r.compatibility().complete(), ids(r) + " " + r.notes());
+        assertEquals("t-cpu-am5", r.entries().getFirst().componentId());
+    }
+
+    @Test
+    void missingCategoryIsExplainedAndSearchStaysBounded() {
+        List<Component> parts = new ArrayList<>(Fixtures.compatibleAm5Parts());
+        parts.removeIf(c -> c.category() == ComponentCategory.PSU);
+        for (int i = 0; i < 7; i++) {
+            parts.add(new Motherboard("t-mb-x" + i, "Board " + i, "T", null, null, null, "AM5", "X", FormFactor.ATX,
+                    MemoryType.DDR5, 4, 192, 2, 4, 0, Set.of("t-cpu-am5")));
+        }
+        long t0 = System.nanoTime();
+        RecommendationResult r = strategy(parts).recommend(new RecommendationRequest(Purpose.GAMING, null), PriceBook.EMPTY);
+        long ms = (System.nanoTime() - t0) / 1_000_000;
+        assertFalse(r.compatibility().complete());
+        assertTrue(r.notes().stream().anyMatch(n -> n.contains("немає компонентів категорії «Блок живлення»")), r.notes().toString());
+        assertTrue(ms < 10_000, "bounded search took " + ms + " ms");
+    }
+
+    @Test
     void candidateOrderIsStable() { // P2-5
         RecommendationResult r = strategy(Fixtures.catalog()).recommend(new RecommendationRequest(Purpose.GAMING, null), PriceBook.EMPTY);
         List<ComponentCategory> keys = List.copyOf(r.candidates().keySet());
