@@ -1338,6 +1338,7 @@ export function parseBuildJson(
 
   const validIds = new Set(catalog.map((c) => c.id));
   const seenIds = new Set<string>();
+  const categoryQtyTotals: Partial<Record<ComponentCategory, number>> = {};
   const cleanEntries: BuildEntryDto[] = [];
 
   if (Array.isArray(b.entries)) {
@@ -1371,12 +1372,14 @@ export function parseBuildJson(
         };
       }
       const maxQty = CATEGORY_MAX_QTY[cat];
-      if (qty > maxQty) {
+      const nextCatTotal = (categoryQtyTotals[cat] ?? 0) + qty;
+      if (nextCatTotal > maxQty) {
         return {
           ok: false,
-          errorUk: `Категорія ${cat} допускає кількість не більше ${maxQty} (отримано ${qty}).`,
+          errorUk: `Категорія ${cat} допускає сумарну кількість не більше ${maxQty} (отримано ${nextCatTotal}).`,
         };
       }
+      categoryQtyTotals[cat] = nextCatTotal;
       const comp = catalog.find((c) => c.id === compId);
       if (comp && comp.category !== cat) {
         return { ok: false, errorUk: `Компонент "${compId}" не належить до категорії ${cat}.` };

@@ -346,8 +346,14 @@ export const ForgeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   const [health, setHealth] = useState<ServiceHealthDto>(INITIAL_HEALTH);
   const [remoteValidation, setRemoteValidation] = useState<BuildValidationDto | null>(null);
-  const [syncedRemoteBuildId, setSyncedRemoteBuildId] = useState<string | null>(null);
-  const [javaCompatibleIds, setJavaCompatibleIds] = useState<Set<string> | null>(null);
+  const [remoteSyncState, setRemoteSyncState] = useState<{
+    remoteBuildId: string;
+    seq: number;
+  } | null>(null);
+  const [javaCompatibleState, setJavaCompatibleState] = useState<{
+    category: ComponentCategory;
+    ids: Set<string>;
+  } | null>(null);
   const [copilotOpen, setCopilotOpen] = useState<boolean>(false);
   const [guideOpen, setGuideOpen] = useState<boolean>(false);
   const [toast, setToast] = useState<string | null>(null);
@@ -397,33 +403,49 @@ export const ForgeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   useEffect(() => {
     if (!health.localJavaAvailable) {
       setRemoteValidation(null);
-      setSyncedRemoteBuildId(null);
-      setJavaCompatibleIds(null);
+      setRemoteSyncState(null);
+      setJavaCompatibleState(null);
       return;
     }
     const controller = new AbortController();
     void fetchBuildCompatibilityWithFallback(build, catalog, true, controller.signal).then((res) => {
       if (!controller.signal.aborted) {
         setRemoteValidation(res.validation);
-        setSyncedRemoteBuildId(res.remoteBuildId);
+        setRemoteSyncState((prev) =>
+          res.remoteBuildId
+            ? { remoteBuildId: res.remoteBuildId, seq: (prev?.seq ?? 0) + 1 }
+            : null,
+        );
       }
     });
     return () => controller.abort();
   }, [build, catalog, health.localJavaAvailable]);
 
   useEffect(() => {
-    if (!health.localJavaAvailable || !syncedRemoteBuildId) {
-      setJavaCompatibleIds(null);
+    if (!health.localJavaAvailable || !remoteSyncState) {
+      setJavaCompatibleState(null);
       return;
     }
+    // Clear previous category/revision IDs immediately so stale badges never flash on switch
+    setJavaCompatibleState(null);
     const controller = new AbortController();
-    void fetchJavaCompatibleIds(filters, syncedRemoteBuildId, controller.signal).then((ids) => {
-      if (!controller.signal.aborted) {
-        setJavaCompatibleIds(ids);
+    const targetCategory = filters.category;
+    void fetchJavaCompatibleIds(
+      targetCategory,
+      remoteSyncState.remoteBuildId,
+      controller.signal,
+    ).then((ids) => {
+      if (!controller.signal.aborted && ids !== null) {
+        setJavaCompatibleState({ category: targetCategory, ids });
       }
     });
     return () => controller.abort();
-  }, [health.localJavaAvailable, syncedRemoteBuildId, filters]);
+  }, [health.localJavaAvailable, remoteSyncState, filters.category]);
+
+  const javaCompatibleIds =
+    javaCompatibleState && javaCompatibleState.category === filters.category
+      ? javaCompatibleState.ids
+      : null;
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -462,23 +484,28 @@ export const ForgeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     (category: ComponentCategory, componentId: string | null) => {
       setBuild((prev) => {
         const nextSlots: BuildSlots = { ...prev.slots, [category]: componentId };
-        // Update entries incrementally so multi-quantity and secondary MEMORY/STORAGE entries are preserved (FR04)
+        // Update entries incrementally while preserving quantity>1 and ensuring componentId uniqueness (FR04)
         const existingIdx = prev.entries.findIndex((e) => e.category === category);
         const nextEntries = [...prev.entries];
         if (componentId === null) {
-          // Remove all entries of this category so secondary entries are never left orphaned (P2-7)
           for (let i = nextEntries.length - 1; i >= 0; i -= 1) {
             if (nextEntries[i].category === category) nextEntries.splice(i, 1);
           }
-        } else if (existingIdx !== -1) {
-          const cur = nextEntries[existingIdx];
-          nextEntries[existingIdx] = {
-            componentId,
-            category,
-            quantity: cur.componentId === componentId ? cur.quantity : 1,
-          };
         } else {
-          nextEntries.push({ componentId, category, quantity: 1 });
+          const dupIdx = nextEntries.findIndex((e) => e.componentId === componentId);
+          if (dupIdx !== -1) {
+            // Component already present (possibly as a secondary multi-unit entry): promote cleanly without duplicating ID
+            const preserved = nextEntries[dupIdx];
+            if (existingIdx !== -1 && dupIdx !== existingIdx) {
+              nextEntries.splice(dupIdx, 1);
+              const adjustedPrimary = dupIdx < existingIdx ? existingIdx - 1 : existingIdx;
+              nextEntries[adjustedPrimary] = preserved;
+            }
+          } else if (existingIdx !== -1) {
+            nextEntries[existingIdx] = { componentId, category, quantity: 1 };
+          } else {
+            nextEntries.push({ componentId, category, quantity: 1 });
+          }
         }
         return {
           ...prev,

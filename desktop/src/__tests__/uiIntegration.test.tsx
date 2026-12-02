@@ -138,6 +138,48 @@ describe('FORGE Obsidian UI, Shared State, FR07, FR09 & FR11 Integration', () =>
     expect(cpuEntry?.componentId).toBe('demo-cpu-am5-8c');
   });
 
+  it('selecting a secondary entry in a multi-unit category promotes it without duplicating componentId (FR04)', () => {
+    window.localStorage.setItem('forge.reducedMotion.v1', 'true');
+    window.localStorage.setItem(
+      'forge.build.v1',
+      JSON.stringify({
+        schemaVersion: 1,
+        build: {
+          id: 'multi-storage-build',
+          name: 'Dual SSD Rig',
+          revision: 1,
+          entries: [
+            { componentId: 'ssd-990pro-2tb', category: 'STORAGE', quantity: 1 },
+            { componentId: 'ssd-kc3000-1tb', category: 'STORAGE', quantity: 2 },
+          ],
+          budgetUah: null,
+          manualPrices: {},
+        },
+      }),
+    );
+    renderApp();
+
+    // Switch to Workspace -> Storage -> click secondary ssd-kc3000-1tb
+    fireEvent.keyDown(window, { key: '2', altKey: true });
+    fireEvent.click(screen.getByRole('button', { name: /^Накопичувач/ }));
+    const kcRow = screen.getByText(/Kingston KC3000/i).closest('tr')!;
+    fireEvent.click(kcRow.querySelector('button:last-child')!);
+
+    const rawSaved = window.localStorage.getItem('forge.build.v1')!;
+    const saved = JSON.parse(rawSaved) as {
+      build: { entries: Array<{ componentId: string; category: string; quantity: number }> };
+    };
+    const ids = saved.build.entries.map((e) => e.componentId);
+    expect(new Set(ids).size).toBe(ids.length); // Zero duplicates!
+    const kcEntry = saved.build.entries.find((e) => e.componentId === 'ssd-kc3000-1tb');
+    expect(kcEntry?.quantity).toBe(2); // Quantity preserved!
+
+    // Unmount and remount -> build MUST NOT be wiped on reload
+    cleanup();
+    renderApp();
+    expect(screen.getByDisplayValue('Dual SSD Rig')).toBeInTheDocument();
+  });
+
   it('shows exact UNKNOWN badge (never PASS) for Ryzen 9 9900X in Workspace table', () => {
     window.localStorage.setItem('forge.reducedMotion.v1', 'true');
     renderApp();

@@ -166,6 +166,19 @@ describe('Build JSON schemaVersion 1 Roundtrip & Corruption Safety (FR04 + PR #6
         DEMO_CATALOG,
       ).ok,
     ).toBe(false);
+    // Cumulative quantity across multiple entries of same category MUST also respect maxQuantity (5 + 4 > 8)
+    expect(
+      parseBuildJson(
+        JSON.stringify({
+          schemaVersion: 1,
+          entries: [
+            { componentId: 'ram-ddr5-32-6000', category: 'MEMORY', quantity: 5 },
+            { componentId: 'ram-ddr5-64-6000', category: 'MEMORY', quantity: 4 },
+          ],
+        }),
+        DEMO_CATALOG,
+      ).ok,
+    ).toBe(false);
     expect(
       parseBuildJson(
         JSON.stringify({

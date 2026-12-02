@@ -83,12 +83,17 @@ export const WorkspaceView: React.FC = () => {
   );
 
   // Authoritative Java What-If compatibility (`compatibleWith=<buildId>`) when connected;
-  // labeled offline preview fallback when Java Core is unavailable.
+  // preserves UNKNOWN/WARNING distinctions for compatible candidates while never overriding Java CONFLICT.
   const candidateSeverities = useMemo(() => {
     const map = new Map<string, ReturnType<typeof evaluateCandidateSeverityInPreview>>();
     for (const item of filteredCatalog) {
       if (javaCompatibleIds !== null) {
-        map.set(item.id, javaCompatibleIds.has(item.id) ? 'PASS' : 'CONFLICT');
+        if (!javaCompatibleIds.has(item.id)) {
+          map.set(item.id, 'CONFLICT');
+        } else {
+          const preview = evaluateCandidateSeverityInPreview(item, build.slots, catalog);
+          map.set(item.id, preview === 'UNKNOWN' || preview === 'WARNING' ? preview : 'PASS');
+        }
       } else {
         map.set(item.id, evaluateCandidateSeverityInPreview(item, build.slots, catalog));
       }
@@ -947,6 +952,11 @@ export const WorkspaceView: React.FC = () => {
                 ? formatUah(budgetEvaluation.knownTotalUah)
                 : 'Ціна невідома'}
             </div>
+            {budgetEvaluation.knownTotalUah > 0 && budgetEvaluation.unpricedLineCount > 0 && (
+              <div className="mt-0.5 font-mono text-[9.5px] text-[var(--text-muted)]">
+                +{budgetEvaluation.unpricedLineCount} поз. без ціни
+              </div>
+            )}
           </div>
           <div className="px-4 py-3">
             <div className="text-[10px] font-medium tracking-[0.08em] uppercase text-[var(--text-muted)]">

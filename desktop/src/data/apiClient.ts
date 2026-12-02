@@ -223,6 +223,7 @@ export function parseJavaComponentToDto(raw: unknown): ComponentDto | null {
     case 'CPU': {
       specs.socket = asNonEmptyString(obj.socket);
       specs.cores = asFiniteNumber(obj.cores);
+      specs.boostGhz = asFiniteNumber(obj.boostClockGhz);
       specs.tdpW = asFiniteNumber(obj.tdpW);
       specs.maxPowerW = asFiniteNumber(obj.maxPowerW);
       break;
@@ -333,6 +334,7 @@ export function parseClaudeCompatibilityReport(
   payload: unknown,
   slots: BuildSlots,
   catalog: ComponentDto[],
+  entries?: PCBuildDto['entries'],
 ): BuildValidationDto | null {
   if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return null;
   const obj = payload as Record<string, unknown>;
@@ -361,6 +363,11 @@ export function parseClaudeCompatibilityReport(
   }
 
   const idToSlot = new Map<string, ComponentCategory>();
+  if (entries) {
+    for (const e of entries) {
+      idToSlot.set(e.componentId, e.category);
+    }
+  }
   for (const cat of CATEGORY_ORDER) {
     const id = slots[cat];
     if (id) idToSlot.set(id, cat);
@@ -573,6 +580,7 @@ export async function loadCatalog(
 }
 
 const javaSyncedBuildMap = new Map<string, string>();
+const javaSyncQueues = new Map<string, Promise<void>>();
 
 export interface ParsedBuildView {
   build: {
@@ -614,13 +622,11 @@ export interface SyncCompatibilityResult {
   remoteBuildId: string | null;
 }
 
-/**
- * Syncs the active frontend build into Claude PR #6 `desktop-api` parsing authentic `BuildView`
- * wrappers on every call (`POST /api/v1/builds`, `GET /api/v1/builds/{id}`, `/items` with `expectedRevision`).
- * Aborts and falls back immediately on any failed mutation (`400`/`404`/`409`) so compatibility
- * is never fetched against a desynchronized server build.
- */
-export async function fetchBuildCompatibilityWithFallback(
+function shouldClearRemoteMapping(status: number): boolean {
+  return status === 400 || status === 404 || status === 409;
+}
+
+async function runSerializedBuildSync(
   build: PCBuildDto,
   catalog: ComponentDto[],
   localJavaAvailable: boolean,
@@ -671,7 +677,7 @@ export async function fetchBuildCompatibilityWithFallback(
       serverEntries = existingView.build.entries;
       latestCompatibility = existingView.compatibility;
     } else {
-      if (existingRes.status === 409) javaSyncedBuildMap.delete(build.id);
+      if (shouldClearRemoteMapping(existingRes.status)) javaSyncedBuildMap.delete(build.id);
       return fallback();
     }
 
@@ -687,7 +693,7 @@ export async function fetchBuildCompatibilityWithFallback(
           path: `/api/v1/builds/${encodeURIComponent(remoteId)}/items/${encodeURIComponent(compId)}?expectedRevision=${serverRevision}`,
         });
         if (!del.ok) {
-          if (del.status === 404 || del.status === 409) javaSyncedBuildMap.delete(build.id);
+          if (shouldClearRemoteMapping(del.status)) javaSyncedBuildMap.delete(build.id);
           return fallback();
         }
         const delView = parseBuildView(JSON.parse(del.bodyText));
@@ -708,7 +714,7 @@ export async function fetchBuildCompatibilityWithFallback(
           body: { componentId: compId, quantity: qty, expectedRevision: serverRevision },
         });
         if (!add.ok) {
-          if (add.status === 404 || add.status === 409) javaSyncedBuildMap.delete(build.id);
+          if (shouldClearRemoteMapping(add.status)) javaSyncedBuildMap.delete(build.id);
           return fallback();
         }
         const addView = parseBuildView(JSON.parse(add.bodyText));
@@ -723,7 +729,7 @@ export async function fetchBuildCompatibilityWithFallback(
           body: { quantity: qty, expectedRevision: serverRevision },
         });
         if (!put.ok) {
-          if (put.status === 404 || put.status === 409) javaSyncedBuildMap.delete(build.id);
+          if (shouldClearRemoteMapping(put.status)) javaSyncedBuildMap.delete(build.id);
           return fallback();
         }
         const putView = parseBuildView(JSON.parse(put.bodyText));
@@ -735,7 +741,12 @@ export async function fetchBuildCompatibilityWithFallback(
     }
 
     if (mutated && latestCompatibility) {
-      const mapped = parseClaudeCompatibilityReport(latestCompatibility, build.slots, catalog);
+      const mapped = parseClaudeCompatibilityReport(
+        latestCompatibility,
+        build.slots,
+        catalog,
+        build.entries,
+      );
       if (mapped) return { validation: mapped, remoteBuildId: remoteId };
     }
 
@@ -745,7 +756,7 @@ export async function fetchBuildCompatibilityWithFallback(
     });
     if (compatRes.ok && !externalSignal?.aborted) {
       const raw: unknown = JSON.parse(compatRes.bodyText);
-      const mapped = parseClaudeCompatibilityReport(raw, build.slots, catalog);
+      const mapped = parseClaudeCompatibilityReport(raw, build.slots, catalog, build.entries);
       if (mapped) return { validation: mapped, remoteBuildId: remoteId };
     }
   } catch {
@@ -755,18 +766,71 @@ export async function fetchBuildCompatibilityWithFallback(
 }
 
 /**
- * Queries Claude PR #6 `GET /api/v1/catalog/components?...&compatibleWith=<remoteBuildId>`
- * via `buildCatalogSearchQuery()` so Java `SearchService.WhatIf` drives candidate compatibility.
+ * Serialized per-build sync into Claude PR #6 `desktop-api` parsing authentic `BuildView`
+ * wrappers (`POST /api/v1/builds`, `GET /api/v1/builds/{id}`, `/items` with `expectedRevision`).
+ * Serializing per `build.id` prevents overlapping IPC mutations from causing `409 stale-build` races.
+ */
+export async function fetchBuildCompatibilityWithFallback(
+  build: PCBuildDto,
+  catalog: ComponentDto[],
+  localJavaAvailable: boolean,
+  externalSignal?: AbortSignal,
+): Promise<SyncCompatibilityResult> {
+  const prev = javaSyncQueues.get(build.id) ?? Promise.resolve();
+  let result: SyncCompatibilityResult = {
+    validation: evaluateDemoFixturePreview(build.slots, catalog),
+    remoteBuildId: null,
+  };
+  const next = prev.then(async () => {
+    if (externalSignal?.aborted) return;
+    result = await runSerializedBuildSync(build, catalog, localJavaAvailable, externalSignal);
+  });
+  javaSyncQueues.set(build.id, next);
+  try {
+    await next;
+  } finally {
+    if (javaSyncQueues.get(build.id) === next) {
+      javaSyncQueues.delete(build.id);
+    }
+  }
+  return result;
+}
+
+/**
+ * Queries Claude PR #6 `GET /api/v1/catalog/components?category=...&compatibleWith=<remoteBuildId>`
+ * via `buildCatalogSearchQuery()` (without client-only text search fields) so Java `SearchService.WhatIf`
+ * drives candidate compatibility accurately across the entire category.
  */
 export async function fetchJavaCompatibleIds(
-  filters: CatalogFilters,
+  category: ComponentCategory,
   remoteBuildId: string,
   externalSignal?: AbortSignal,
 ): Promise<Set<string> | null> {
   const proxy = typeof window !== 'undefined' ? window.forgeBridge?.localApiRequest : undefined;
   if (!proxy || externalSignal?.aborted) return null;
   try {
-    const qs = buildCatalogSearchQuery({ ...filters, compatibleOnly: true }, remoteBuildId);
+    const baseCategoryFilters: CatalogFilters = {
+      category,
+      query: '',
+      socketFilter: 'ALL',
+      maxTdpW: null,
+      minM2Slots: null,
+      maxLengthMm: null,
+      minVramGb: null,
+      memoryTypeFilter: 'ALL',
+      minRamCapacityGb: null,
+      minStorageCapacityGb: null,
+      minReadSpeedMb: null,
+      minWattageW: null,
+      atx31Only: false,
+      minGpuClearanceMm: null,
+      minRadiatorMm: null,
+      coolerTypeFilter: 'ALL',
+      maxCoolerHeightMm: null,
+      compatibleOnly: true,
+      sortBy: 'name_asc',
+    };
+    const qs = buildCatalogSearchQuery(baseCategoryFilters, remoteBuildId);
     const res = await proxy({
       method: 'GET',
       path: `/api/v1/catalog/components?${qs}&limit=500`,

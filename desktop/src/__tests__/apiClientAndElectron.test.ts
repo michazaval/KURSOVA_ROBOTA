@@ -581,14 +581,47 @@ describe('Claude PR #6 API Contract Query Builder, Flat Component Adapter, Compa
     expect(calls.some((c) => c.method === 'POST' && c.path === '/api/v1/builds/srv-build-1/items')).toBe(true);
 
     // Verify Java What-If compatibleWith query
-    const compatIds = await fetchJavaCompatibleIds(
-      { ...DEFAULT_FILTERS, category: 'GPU' },
-      'srv-build-1',
-    );
+    const compatIds = await fetchJavaCompatibleIds('GPU', 'srv-build-1');
     expect(compatIds?.has('gpu-4080s-proart')).toBe(true);
     expect(
       calls.some((c) => c.path.includes('compatibleWith=srv-build-1')),
     ).toBe(true);
+
+    // Verify overlapping sync calls on same build.id are serialized cleanly (no concurrent expectedRevision race)
+    let inFlight = 0;
+    let maxInFlight = 0;
+    window.forgeBridge.localApiRequest = vi.fn().mockImplementation(async (req) => {
+      inFlight += 1;
+      maxInFlight = Math.max(maxInFlight, inFlight);
+      await new Promise((r) => setTimeout(r, 15));
+      inFlight -= 1;
+      if (req.method === 'GET' && req.path.startsWith('/api/v1/builds/')) {
+        return {
+          ok: true,
+          status: 200,
+          bodyText: JSON.stringify({
+            build: { id: 'serial-srv', revision: 1, entries: [] },
+            compatibility: makeCompat('PASS'),
+          }),
+          contentType: 'application/json',
+        };
+      }
+      return {
+        ok: true,
+        status: 200,
+        bodyText: JSON.stringify({
+          build: { id: 'serial-srv', revision: 2, entries: [{ componentId: 'cpu-r7-7800x3d', quantity: 1 }] },
+          compatibility: makeCompat('PASS'),
+        }),
+        contentType: 'application/json',
+      };
+    });
+    const bSerial = { ...DEFAULT_DEMO_BUILD, id: 'serial-build', entries: [DEFAULT_DEMO_BUILD.entries[0]] };
+    await Promise.all([
+      fetchBuildCompatibilityWithFallback(bSerial, DEMO_CATALOG, true),
+      fetchBuildCompatibilityWithFallback(bSerial, DEMO_CATALOG, true),
+    ]);
+    expect(maxInFlight).toBe(1);
 
     // Failed item mutation (409 stale-build) MUST abort and fall back without fetching /compatibility
     const abortCalls: string[] = [];

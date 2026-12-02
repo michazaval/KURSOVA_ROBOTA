@@ -41,9 +41,36 @@ async function readTextCapped(res: Response, maxBytes: number): Promise<string |
   if (Number.isFinite(contentLength) && contentLength > maxBytes) {
     return null;
   }
-  const buf = await res.arrayBuffer();
-  if (buf.byteLength > maxBytes) return null;
-  return new TextDecoder('utf-8').decode(buf);
+  if (!res.body) {
+    const buf = await res.arrayBuffer();
+    if (buf.byteLength > maxBytes) return null;
+    return new TextDecoder('utf-8').decode(buf);
+  }
+  const reader = res.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (!value) continue;
+      total += value.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel();
+        return null;
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  const merged = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    merged.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return new TextDecoder('utf-8').decode(merged);
 }
 
 function createMainWindow(): BrowserWindow {
@@ -235,12 +262,14 @@ app.whenReady().then(() => {
       }
 
       const allowBody = method !== 'GET' && method !== 'DELETE';
-      const bodyStr =
-        allowBody && req?.body !== undefined && req?.body !== null
-          ? typeof req.body === 'string'
-            ? req.body
-            : JSON.stringify(req.body)
-          : undefined;
+      let bodyStr: string | undefined;
+      if (allowBody && req?.body !== undefined && req?.body !== null) {
+        try {
+          bodyStr = typeof req.body === 'string' ? req.body : JSON.stringify(req.body);
+        } catch {
+          return { ok: false, status: 400, bodyText: '{"code":"validation"}', contentType: 'application/json' };
+        }
+      }
 
       if (bodyStr && Buffer.byteLength(bodyStr, 'utf8') > MAX_LOCAL_RESPONSE_BYTES) {
         return { ok: false, status: 413, bodyText: '{"code":"payload-too-large"}', contentType: 'application/json' };
