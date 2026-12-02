@@ -89,13 +89,13 @@ export const ForgeViewport3D: React.FC<ForgeViewport3DProps> = ({
 
   const conflictSlots = useMemo(() => {
     const set = new Set<ComponentCategory>();
-    for (const issue of validation.issues) {
+    for (const issue of validation?.issues ?? []) {
       if (issue.severity === 'CONFLICT') {
         issue.affectedSlots.forEach((s) => set.add(s));
       }
     }
     return set;
-  }, [validation.issues]);
+  }, [validation]);
   conflictSlotsRef.current = conflictSlots;
 
   const resolvedComponents = useMemo(() => {
@@ -489,8 +489,6 @@ export const ForgeViewport3D: React.FC<ForgeViewport3DProps> = ({
             }
           }
         }
-
-        assembled.airflowGroup.visible = sc.showAirflow;
       }
 
       renderer.info.reset();

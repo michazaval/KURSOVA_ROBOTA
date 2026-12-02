@@ -1,21 +1,20 @@
 import React, { useRef } from 'react';
 import {
   Activity,
-  Bot,
   Compass,
   Download,
+  FileSpreadsheet,
   GraduationCap,
   Layers,
   SlidersHorizontal,
   Upload,
-  Wifi,
-  WifiOff,
   Wrench,
 } from 'lucide-react';
 import { useForge } from '../store/useForgeStore';
 import { ForgeWordmark } from './Icons';
 
-const MAX_IMPORT_BYTES = 1024 * 1024; // 1 MB guard against oversized file reads
+const MAX_JSON_IMPORT_BYTES = 1024 * 1024; // 1 MB guard against oversized JSON reads
+const MAX_CSV_IMPORT_BYTES = 2 * 1024 * 1024; // 2 MB guard for FR10 CSV price files
 
 export const TopBar: React.FC = () => {
   const {
@@ -25,18 +24,19 @@ export const TopBar: React.FC = () => {
     setExperience,
     reducedMotion,
     setReducedMotion,
-    health,
-    copilotOpen,
-    setCopilotOpen,
+    javaApiState,
     guideOpen,
     setGuideOpen,
     exportBuildJson,
     importBuildJson,
+    importPricesCsv,
     showToast,
     build,
   } = useForge();
 
-  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const jsonInputRef = useRef<HTMLInputElement | null>(null);
+  const csvInputRef = useRef<HTMLInputElement | null>(null);
+  const isReady = javaApiState === 'ready';
 
   const handleExport = () => {
     const json = exportBuildJson();
@@ -50,16 +50,31 @@ export const TopBar: React.FC = () => {
     showToast('Збірку експортовано у JSON (schemaVersion: 1)');
   };
 
-  const handleImportFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleImportJson = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
-    if (file.size > MAX_IMPORT_BYTES) {
+    if (file.size > MAX_JSON_IMPORT_BYTES) {
       showToast('Файл завеликий: максимальний розмір JSON-збірки — 1 МБ.');
       return;
     }
     const raw = await file.text();
     const res = importBuildJson(raw);
+    if (!res.ok) {
+      showToast(res.errorUk);
+    }
+  };
+
+  const handleImportCsv = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    if (file.size > MAX_CSV_IMPORT_BYTES) {
+      showToast('Файл завеликий: максимальний розмір CSV-файлу цін — 2 МБ.');
+      return;
+    }
+    const raw = await file.text();
+    const res = importPricesCsv(raw);
     if (!res.ok) {
       showToast(res.errorUk);
     }
@@ -107,10 +122,11 @@ export const TopBar: React.FC = () => {
         </button>
       </nav>
 
-      {/* Right: Quiet Grouped Utility Actions + Honest Connectivity Pill */}
+      {/* Right: Quiet Grouped Offline Utility Actions (PRD v1.2 — zero Copilot, zero ONLINE/OFFLINE) */}
       <div className="flex items-center justify-end gap-2">
         <button
           type="button"
+          disabled={!isReady}
           onClick={() => {
             const next = experience === 'beginner' ? 'expert' : 'beginner';
             setExperience(next);
@@ -137,6 +153,7 @@ export const TopBar: React.FC = () => {
 
         <button
           type="button"
+          disabled={!isReady}
           onClick={() => setGuideOpen(!guideOpen)}
           aria-label="Відкрити офлайн-гід та глосарій"
           aria-pressed={guideOpen}
@@ -152,6 +169,18 @@ export const TopBar: React.FC = () => {
         <div className="flex items-center gap-1">
           <button
             type="button"
+            disabled={!isReady}
+            onClick={() => csvInputRef.current?.click()}
+            aria-label="Імпорт цін з CSV"
+            className="forge-btn !px-2.5"
+            title="Імпорт локальних цін з CSV (FR10: componentId;priceUah;seller;url;observedAt)"
+          >
+            <FileSpreadsheet className="h-3.5 w-3.5" strokeWidth={1.7} />
+            <span className="hidden sm:inline">Ціни CSV</span>
+          </button>
+          <button
+            type="button"
+            disabled={!isReady}
             onClick={handleExport}
             aria-label="Експорт збірки у JSON"
             className="forge-btn !px-2.5"
@@ -162,7 +191,8 @@ export const TopBar: React.FC = () => {
           </button>
           <button
             type="button"
-            onClick={() => fileInputRef.current?.click()}
+            disabled={!isReady}
+            onClick={() => jsonInputRef.current?.click()}
             aria-label="Імпорт збірки з JSON"
             className="forge-btn !px-2.5"
             title="Імпорт збірки з JSON (до 1 МБ)"
@@ -170,13 +200,22 @@ export const TopBar: React.FC = () => {
             <Upload className="h-3.5 w-3.5" strokeWidth={1.7} />
           </button>
         </div>
+
         <input
-          ref={fileInputRef}
+          ref={csvInputRef}
+          type="file"
+          accept=".csv,text/csv"
+          aria-label="Вибір CSV-файлу цін"
+          className="hidden"
+          onChange={handleImportCsv}
+        />
+        <input
+          ref={jsonInputRef}
           type="file"
           accept="application/json,.json"
           aria-label="Вибір JSON-файлу збірки"
           className="hidden"
-          onChange={handleImportFile}
+          onChange={handleImportJson}
         />
 
         <button
@@ -190,53 +229,6 @@ export const TopBar: React.FC = () => {
           <Activity className="h-3.5 w-3.5" strokeWidth={1.7} />
           <span className="hidden xl:inline">{reducedMotion ? 'Рух: мін.' : 'Рух'}</span>
         </button>
-
-        <button
-          type="button"
-          onClick={() => setCopilotOpen(!copilotOpen)}
-          aria-label="Відкрити FORGE Copilot"
-          aria-pressed={copilotOpen}
-          className={`forge-btn !px-2.5 ${copilotOpen ? 'forge-btn-accent' : ''}`}
-          title="FORGE Copilot (серверний Qwen)"
-        >
-          <Bot className="h-3.5 w-3.5" strokeWidth={1.7} />
-          <span className="hidden sm:inline">Copilot</span>
-        </button>
-
-        <div
-          title={health.detailUk}
-          className="flex items-center gap-1.5 rounded-[var(--radius-pill)] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 py-1"
-        >
-          {health.networkMode === 'ONLINE' ? (
-            <Wifi className="h-3 w-3 text-[var(--status-pass)]" strokeWidth={2} />
-          ) : (
-            <WifiOff className="h-3 w-3 text-[var(--text-muted)]" strokeWidth={2} />
-          )}
-          <span
-            className={`font-mono text-[10px] font-medium tracking-[0.12em] ${
-              health.networkMode === 'ONLINE'
-                ? 'text-[var(--status-pass)]'
-                : health.offlineReason === 'incompatible'
-                  ? 'text-[var(--status-warning)]'
-                  : 'text-[var(--text-secondary)]'
-            }`}
-          >
-            {health.networkMode}
-          </span>
-          {health.offlineReason === 'incompatible' && (
-            <span className="font-mono text-[9px] text-[var(--status-warning)]">· оновіть</span>
-          )}
-          {health.networkMode === 'ONLINE' && health.remoteStatus === 'degraded' && (
-            <span className="font-mono text-[9px] text-[var(--status-warning)]">
-              ·{' '}
-              {health.marketService === 'down' && health.copilotService === 'down'
-                ? 'ринок/Copilot ↓'
-                : health.marketService === 'down'
-                  ? 'ринок ↓'
-                  : 'Copilot ↓'}
-            </span>
-          )}
-        </div>
       </div>
     </header>
   );

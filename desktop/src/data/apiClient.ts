@@ -8,20 +8,14 @@ import type {
   ModelArchetype3D,
   PCBuildDto,
   RuleSeverity,
-  ServiceHealthDto,
 } from '../types/domain';
 import { CATEGORY_ORDER } from '../types/domain';
 import type { CatalogFilters } from '../types/ui';
-import { DEMO_CATALOG, evaluateDemoFixturePreview } from './demoFixtures';
-import {
-  buildCombinedHealth,
-  DEFAULT_REMOTE_SERVER_URL,
-  probeRemoteServerHealth,
-} from './connectivity';
 
-export const HEALTH_TIMEOUT_MS = 3000;
-export const INITIAL_RETRY_MS = 4000;
-export const MAX_RETRY_MS = 60000;
+/**
+ * Pure offline local Java `desktop-api` client aligned 1-to-1 with Claude PR #6 (`docs/api/CONTRACT.md`
+ * & `openapi.json`) and PRD v1.2 (zero external network calls, zero DEMO_FIXTURE fallback in release).
+ */
 
 const VALID_CATEGORIES = new Set<string>(CATEGORY_ORDER);
 const VALID_SEVERITIES = new Set<string>([
@@ -31,23 +25,11 @@ const VALID_SEVERITIES = new Set<string>([
   'UNKNOWN',
   'NOT_APPLICABLE',
 ]);
-const VALID_FRESHNESS = new Set<string>(['LIVE', 'STALE', 'UNAVAILABLE', 'DEMO_FIXTURE']);
+const VALID_FRESHNESS = new Set<string>(['LOCAL', 'LIVE', 'STALE', 'UNAVAILABLE']);
 
 declare global {
   interface Window {
     forgeBridge?: {
-      getRemoteServerUrl?: () => Promise<string>;
-      probeRemoteHealth?: () => Promise<{
-        reachable: boolean;
-        status: number;
-        contentType: string | null;
-        bodyText: string;
-        isRedirect: boolean;
-      }>;
-      copilotChat?: (payload: {
-        prompt: string;
-        slots: Record<string, string | null>;
-      }) => Promise<{ ok: boolean; status: number; bodyText: string }>;
       localApiRequest?: (req: {
         method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
         path: string;
@@ -59,15 +41,9 @@ declare global {
   }
 }
 
-export function normalizeApiBaseUrl(rawUrl: string): string {
-  return rawUrl.trim().replace(/\/+$/, '');
-}
-
 /**
  * Builds query string strictly aligned with Claude PR #6 (`openapi.json` & `Component.putSpecs()`):
  * `GET /api/v1/catalog/components?q=&category=&range=attr:min:max&eq=attr:value&sort=&desc=&compatibleWith=`
- * Only emits attribute keys actually populated by Java `Component.putSpecs()` so Java `AttributeFilter`
- * never returns false negatives.
  */
 export function buildCatalogSearchQuery(filters: CatalogFilters, buildId?: string): string {
   const params = new URLSearchParams();
@@ -111,7 +87,8 @@ export function buildCatalogSearchQuery(filters: CatalogFilters, buildId?: strin
   }
   if (filters.category === 'COOLER') {
     if (filters.coolerTypeFilter !== 'ALL') {
-      const javaCoolerType = filters.coolerTypeFilter === 'AIO_360' ? 'AIO' : filters.coolerTypeFilter;
+      const javaCoolerType =
+        filters.coolerTypeFilter === 'AIO_360' ? 'AIO' : filters.coolerTypeFilter;
       params.append('eq', `coolerType:${javaCoolerType}`);
     }
     if (filters.maxCoolerHeightMm !== null) {
@@ -212,7 +189,13 @@ export function parseJavaComponentToDto(raw: unknown): ComponentDto | null {
   const name = asNonEmptyString(obj.name);
   const manufacturer = asNonEmptyString(obj.manufacturer);
   const category = obj.category;
-  if (!id || !name || !manufacturer || typeof category !== 'string' || !VALID_CATEGORIES.has(category)) {
+  if (
+    !id ||
+    !name ||
+    !manufacturer ||
+    typeof category !== 'string' ||
+    !VALID_CATEGORIES.has(category)
+  ) {
     return null;
   }
   const cat = category as ComponentCategory;
@@ -234,7 +217,7 @@ export function parseJavaComponentToDto(raw: unknown): ComponentDto | null {
       if (ff === 'ATX' || ff === 'MICRO_ATX' || ff === 'MINI_ITX' || ff === 'E_ATX') {
         specs.formFactor = ff;
       }
-      if (obj.memoryType === 'DDR5' || obj.memoryType === 'DDR4') {
+      if (obj.memoryType === 'DDR5' || obj.memoryType === 'DDR4' || obj.memoryType === 'DDR3') {
         specs.memoryType = obj.memoryType;
       }
       specs.m2Slots = asFiniteNumber(obj.m2Slots);
@@ -244,7 +227,7 @@ export function parseJavaComponentToDto(raw: unknown): ComponentDto | null {
       break;
     }
     case 'MEMORY': {
-      if (obj.memoryType === 'DDR5' || obj.memoryType === 'DDR4') {
+      if (obj.memoryType === 'DDR5' || obj.memoryType === 'DDR4' || obj.memoryType === 'DDR3') {
         specs.memoryType = obj.memoryType;
       }
       const modules = asFiniteNumber(obj.modules);
@@ -310,7 +293,7 @@ export function parseJavaComponentToDto(raw: unknown): ComponentDto | null {
     verification,
     sourceUrl: asNonEmptyString(obj.sourceUrl) ?? null,
     tierUk: `${manufacturer} · ${verification}`,
-    summaryUk: `${manufacturer} (${cat}) — специфікації з Java Core`,
+    summaryUk: `${manufacturer} (${cat})`,
     model3d: deriveModel3D(cat, specs),
     specs,
     offer: {
@@ -325,16 +308,28 @@ export function parseJavaComponentToDto(raw: unknown): ComponentDto | null {
   };
 }
 
+function estimateFallbackPowerW(entries: PCBuildDto['entries'], catalog: ComponentDto[]): number {
+  const byId = new Map(catalog.map((c) => [c.id, c]));
+  let total = 0;
+  for (const e of entries) {
+    const c = byId.get(e.componentId);
+    if (!c) continue;
+    const draw = c.specs.maxPowerW ?? c.specs.tdpW ?? (c.category === 'MOTHERBOARD' ? 50 : c.category === 'STORAGE' ? 10 : c.category === 'MEMORY' ? 10 : c.category === 'COOLER' ? 10 : 0);
+    total += draw * e.quantity;
+  }
+  return total;
+}
+
 /**
  * Validates Claude PR #6 `CompatibilityReport`:
- * `{ overall, complete, missingCategories, results[{ruleId, status, message, affectedIds, evidence}], unverifiedComponentIds, verifiedCompatible }`
- * Strictly enforces `verifiedCompatible === (overall === 'PASS' && complete && unverifiedComponentIds.length === 0)`.
+ * Strictly enforces `verifiedCompatible === (overall === 'PASS' && complete && unverifiedComponentIds.length === 0)`
+ * and reads authoritative Java `PowerRule` `evidence.estimatedDrawW`.
  */
 export function parseClaudeCompatibilityReport(
   payload: unknown,
   slots: BuildSlots,
   catalog: ComponentDto[],
-  entries?: PCBuildDto['entries'],
+  entries: PCBuildDto['entries'] = [],
 ): BuildValidationDto | null {
   if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return null;
   const obj = payload as Record<string, unknown>;
@@ -363,10 +358,8 @@ export function parseClaudeCompatibilityReport(
   }
 
   const idToSlot = new Map<string, ComponentCategory>();
-  if (entries) {
-    for (const e of entries) {
-      idToSlot.set(e.componentId, e.category);
-    }
+  for (const e of entries) {
+    idToSlot.set(e.componentId, e.category);
   }
   for (const cat of CATEGORY_ORDER) {
     const id = slots[cat];
@@ -387,7 +380,12 @@ export function parseClaudeCompatibilityReport(
     ) {
       return null;
     }
-    if (r.ruleId === 'power' && r.evidence && typeof r.evidence === 'object' && !Array.isArray(r.evidence)) {
+    if (
+      r.ruleId === 'power' &&
+      r.evidence &&
+      typeof r.evidence === 'object' &&
+      !Array.isArray(r.evidence)
+    ) {
       const ev = r.evidence as Record<string, unknown>;
       const rawDraw = ev.estimatedDrawW ?? ev['estimatedDrawW(known)'];
       const parsedDraw = typeof rawDraw === 'number' ? rawDraw : Number(rawDraw);
@@ -414,13 +412,12 @@ export function parseClaudeCompatibilityReport(
     });
   }
 
-  const previewMeta = evaluateDemoFixturePreview(slots, catalog);
   const overallStatus = obj.overall as RuleSeverity;
   const strictlyVerifiedCompatible =
     overallStatus === 'PASS' && obj.complete && unverifiedComponentIds.length === 0;
-  const estimatedPowerW = javaPowerDrawW ?? previewMeta.estimatedPowerW;
+  const estimatedPowerW = javaPowerDrawW ?? estimateFallbackPowerW(entries, catalog);
   const recommendedPsuW =
-    javaPowerDrawW !== null ? Math.ceil((javaPowerDrawW * 1.25) / 50) * 50 : previewMeta.recommendedPsuW;
+    estimatedPowerW > 0 ? Math.ceil((estimatedPowerW * 1.25) / 50) * 50 : 0;
 
   return {
     overallStatus,
@@ -430,26 +427,10 @@ export function parseClaudeCompatibilityReport(
     unverifiedComponentIds,
     estimatedPowerW,
     recommendedPsuW,
-    totalPriceUah: previewMeta.totalPriceUah,
-    missingPriceCount: previewMeta.missingPriceCount,
     issues,
     authority: 'JAVA_API',
     evaluatedAt: new Date().toISOString(),
   };
-}
-
-export async function resolveRemoteServerUrl(): Promise<string> {
-  if (typeof window !== 'undefined' && window.forgeBridge?.getRemoteServerUrl) {
-    try {
-      const url = await window.forgeBridge.getRemoteServerUrl();
-      if (url) return normalizeApiBaseUrl(url);
-    } catch {
-      // Fallback
-    }
-  }
-  const envUrl = (import.meta as unknown as { env?: Record<string, string | undefined> }).env
-    ?.VITE_FORGE_REMOTE_URL;
-  return normalizeApiBaseUrl(envUrl ?? DEFAULT_REMOTE_SERVER_URL);
 }
 
 export async function openSafeExternalUrl(
@@ -477,17 +458,17 @@ export async function openSafeExternalUrl(
 
 /**
  * Probes Claude's local desktop-api health (`GET /api/v1/health`) via Electron IPC proxy.
- * Per PR #6 `HealthController.java` & `openapi.json`, `apiVersion` is serialized as string `"1"`
- * (also accepts integer `1` for forward tolerance).
+ * Per PR #6 `HealthController.java`, requires `status === "UP"` and `apiVersion === "1"` (or `1`).
  */
-export async function probeLocalJavaCore(): Promise<boolean> {
+export async function probeLocalJavaCore(externalSignal?: AbortSignal): Promise<boolean> {
+  if (externalSignal?.aborted) return false;
   if (typeof window !== 'undefined' && window.forgeBridge?.localApiRequest) {
     try {
       const res = await window.forgeBridge.localApiRequest({
         method: 'GET',
         path: '/api/v1/health',
       });
-      if (!res.ok) return false;
+      if (!res.ok || externalSignal?.aborted) return false;
       const data = JSON.parse(res.bodyText) as { status?: unknown; apiVersion?: unknown };
       const validVersion = data.apiVersion === '1' || data.apiVersion === 1;
       return data.status === 'UP' && validVersion;
@@ -498,93 +479,71 @@ export async function probeLocalJavaCore(): Promise<boolean> {
   return false;
 }
 
-export async function probeServiceHealth(remoteOrigin?: string): Promise<ServiceHealthDto> {
-  const targetRemote = remoteOrigin
-    ? normalizeApiBaseUrl(remoteOrigin)
-    : await resolveRemoteServerUrl();
-  const [localOk, remote] = await Promise.all([
-    probeLocalJavaCore(),
-    probeRemoteServerHealth(targetRemote),
-  ]);
-  return buildCombinedHealth(localOk, remote, null);
-}
-
-export function startNonBlockingHealthMonitor(
-  onUpdate: (health: ServiceHealthDto) => void,
-): () => void {
-  let stopped = false;
-  let retryDelayMs = INITIAL_RETRY_MS;
-  let timer: ReturnType<typeof setTimeout> | null = null;
-
-  const tick = async () => {
-    if (stopped) return;
-    const health = await probeServiceHealth();
-    if (stopped) return;
-
-    if (health.retriesStopped) {
-      onUpdate({ ...health, retryInSeconds: null });
-      return;
-    }
-
-    if (health.networkMode === 'ONLINE') {
-      retryDelayMs = INITIAL_RETRY_MS;
-      onUpdate({ ...health, retryInSeconds: 30 });
-      timer = setTimeout(() => void tick(), 30000);
-    } else {
-      const nextSeconds = Math.round(retryDelayMs / 1000);
-      onUpdate({ ...health, retryInSeconds: nextSeconds });
-      timer = setTimeout(() => void tick(), retryDelayMs);
-      retryDelayMs = Math.min(retryDelayMs * 2, MAX_RETRY_MS);
-    }
-  };
-
-  void tick();
-
-  return () => {
-    stopped = true;
-    if (timer) clearTimeout(timer);
-  };
-}
-
-export async function loadCatalog(
-  localJavaAvailable: boolean,
+/**
+ * Loads authoritative catalog from local Java `desktop-api` (`GET /api/v1/catalog/components?limit=500`).
+ * Per PRD v1.2 / Issue #2: NEVER falls back to demo data; returns explicit error state when unavailable.
+ */
+export async function loadJavaCatalog(
   externalSignal?: AbortSignal,
-): Promise<ComponentDto[]> {
-  if (localJavaAvailable && !externalSignal?.aborted && window.forgeBridge?.localApiRequest) {
-    try {
-      const res = await window.forgeBridge.localApiRequest({
-        method: 'GET',
-        path: '/api/v1/catalog/components?limit=500',
-      });
-      if (res.ok && !externalSignal?.aborted) {
-        const raw: unknown = JSON.parse(res.bodyText);
-        const list =
-          raw && typeof raw === 'object' && Array.isArray((raw as { items?: unknown }).items)
-            ? (raw as { items: unknown[] }).items
-            : null;
-        if (list && list.length > 0) {
-          const mapped: ComponentDto[] = [];
-          for (const item of list) {
-            const dto = parseJavaComponentToDto(item);
-            if (!dto) return DEMO_CATALOG;
-            mapped.push(dto);
-          }
-          return mapped;
-        }
-      }
-    } catch {
-      // Non-blocking fallback to labeled demo fixtures
-    }
+): Promise<{ ok: true; items: ComponentDto[] } | { ok: false; errorUk: string }> {
+  const proxy = typeof window !== 'undefined' ? window.forgeBridge?.localApiRequest : undefined;
+  if (!proxy) {
+    return {
+      ok: false,
+      errorUk: 'Міст Electron (forgeBridge) недоступний — запустіть застосунок FORGE через Electron.',
+    };
   }
-  return DEMO_CATALOG;
+  if (externalSignal?.aborted) {
+    return { ok: false, errorUk: 'Завантаження каталогу скасовано.' };
+  }
+  try {
+    const res = await proxy({
+      method: 'GET',
+      path: '/api/v1/catalog/components?limit=500',
+    });
+    if (!res.ok) {
+      return {
+        ok: false,
+        errorUk: `Локальний Java API повернув помилку HTTP ${res.status || 'network'} при завантаженні каталогу.`,
+      };
+    }
+    const raw: unknown = JSON.parse(res.bodyText);
+    const list =
+      raw && typeof raw === 'object' && Array.isArray((raw as { items?: unknown }).items)
+        ? (raw as { items: unknown[] }).items
+        : null;
+    if (!list) {
+      return { ok: false, errorUk: 'Отримано некоректний формат каталогу від Java API.' };
+    }
+    const mapped: ComponentDto[] = [];
+    for (const item of list) {
+      const dto = parseJavaComponentToDto(item);
+      if (!dto) {
+        return { ok: false, errorUk: 'Пошкоджений запис компонента у відповіді Java API.' };
+      }
+      mapped.push(dto);
+    }
+    return { ok: true, items: mapped };
+  } catch {
+    return {
+      ok: false,
+      errorUk: 'Не вдалося підключитися до локального сервісу Java Core (desktop-api).',
+    };
+  }
 }
 
 const javaSyncedBuildMap = new Map<string, string>();
 const javaSyncQueues = new Map<string, Promise<void>>();
 
+export function resetJavaSyncCacheForTests(): void {
+  javaSyncedBuildMap.clear();
+  javaSyncQueues.clear();
+}
+
 export interface ParsedBuildView {
   build: {
     id: string;
+    name?: string;
     revision: number;
     entries: Array<{ componentId: string; quantity: number }>;
   };
@@ -592,8 +551,7 @@ export interface ParsedBuildView {
 }
 
 /**
- * Strictly parses Claude PR #6 `BuildView` (`{ build: PCBuild, compatibility: CompatibilityReport }`)
- * returned by `POST /api/v1/builds`, `GET /api/v1/builds/{id}`, and `/items` mutations.
+ * Strictly parses Claude PR #6 `BuildView` (`{ build: PCBuild, compatibility: CompatibilityReport }`).
  */
 export function parseBuildView(raw: unknown): ParsedBuildView | null {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
@@ -612,15 +570,19 @@ export function parseBuildView(raw: unknown): ParsedBuildView | null {
     }
   }
   return {
-    build: { id: b.id, revision: b.revision, entries },
+    build: {
+      id: b.id,
+      name: typeof b.name === 'string' ? b.name : undefined,
+      revision: b.revision,
+      entries,
+    },
     compatibility: root.compatibility,
   };
 }
 
-export interface SyncCompatibilityResult {
-  validation: BuildValidationDto;
-  remoteBuildId: string | null;
-}
+export type SyncCompatibilityResult =
+  | { ok: true; validation: BuildValidationDto; remoteBuildId: string }
+  | { ok: false; errorUk: string };
 
 function shouldClearRemoteMapping(status: number): boolean {
   return status === 400 || status === 404 || status === 409;
@@ -629,17 +591,20 @@ function shouldClearRemoteMapping(status: number): boolean {
 async function runSerializedBuildSync(
   build: PCBuildDto,
   catalog: ComponentDto[],
-  localJavaAvailable: boolean,
   externalSignal?: AbortSignal,
 ): Promise<SyncCompatibilityResult> {
-  const fallback = (): SyncCompatibilityResult => ({
-    validation: evaluateDemoFixturePreview(build.slots, catalog),
-    remoteBuildId: null,
-  });
-
   const proxy = typeof window !== 'undefined' ? window.forgeBridge?.localApiRequest : undefined;
-  if (!localJavaAvailable || externalSignal?.aborted || !proxy) {
-    return fallback();
+  if (!proxy || externalSignal?.aborted) {
+    return { ok: false, errorUk: 'Локальний Java API недоступний.' };
+  }
+
+  const catalogIds = new Set(catalog.map((c) => c.id));
+  const unknownEntry = build.entries.find((e) => !catalogIds.has(e.componentId));
+  if (unknownEntry) {
+    return {
+      ok: false,
+      errorUk: `Компонент "${unknownEntry.componentId}" відсутній у завантаженому каталозі Java — приберіть його зі слота для перевірки сумісності.`,
+    };
   }
 
   try {
@@ -648,9 +613,10 @@ async function runSerializedBuildSync(
       method: 'GET',
       path: `/api/v1/builds/${encodeURIComponent(remoteId)}`,
     });
-    if (externalSignal?.aborted) return fallback();
+    if (externalSignal?.aborted) return { ok: false, errorUk: 'Синхронізацію скасовано.' };
 
     let serverRevision = 0;
+    let serverName: string | undefined;
     let serverEntries: Array<{ componentId: string; quantity: number }> = [];
     let latestCompatibility: unknown = null;
 
@@ -661,51 +627,102 @@ async function runSerializedBuildSync(
         path: '/api/v1/builds',
         body: { name: build.name },
       });
-      if (!created.ok || externalSignal?.aborted) return fallback();
+      if (!created.ok) {
+        return { ok: false, errorUk: `Не вдалося створити збірку в Java API (HTTP ${created.status}).` };
+      }
       const createdView = parseBuildView(JSON.parse(created.bodyText));
-      if (!createdView) return fallback();
+      if (!createdView) {
+        return { ok: false, errorUk: 'Некоректна відповідь BuildView при створенні збірки.' };
+      }
       remoteId = createdView.build.id;
+      serverName = createdView.build.name;
       serverRevision = createdView.build.revision;
       serverEntries = createdView.build.entries;
       latestCompatibility = createdView.compatibility;
       javaSyncedBuildMap.set(build.id, remoteId);
+      if (externalSignal?.aborted) return { ok: false, errorUk: 'Синхронізацію скасовано.' };
     } else if (existingRes.ok) {
       const existingView = parseBuildView(JSON.parse(existingRes.bodyText));
-      if (!existingView) return fallback();
+      if (!existingView) {
+        return { ok: false, errorUk: 'Некоректна відповідь BuildView від Java API.' };
+      }
       remoteId = existingView.build.id;
+      serverName = existingView.build.name;
       serverRevision = existingView.build.revision;
       serverEntries = existingView.build.entries;
       latestCompatibility = existingView.compatibility;
     } else {
       if (shouldClearRemoteMapping(existingRes.status)) javaSyncedBuildMap.delete(build.id);
-      return fallback();
+      return { ok: false, errorUk: `Помилка читання збірки з Java API (HTTP ${existingRes.status}).` };
     }
 
     const desiredMap = new Map(build.entries.map((e) => [e.componentId, e.quantity]));
     const serverMap = new Map(serverEntries.map((e) => [e.componentId, e.quantity]));
     let mutated = false;
 
+    if (serverName !== undefined && serverName !== build.name) {
+      if (externalSignal?.aborted) return { ok: false, errorUk: 'Синхронізацію скасовано.' };
+      const patch = await proxy({
+        method: 'PATCH',
+        path: `/api/v1/builds/${encodeURIComponent(remoteId)}`,
+        body: { name: build.name, expectedRevision: serverRevision },
+      });
+      if (!patch.ok) {
+        if (shouldClearRemoteMapping(patch.status)) javaSyncedBuildMap.delete(build.id);
+        return { ok: false, errorUk: `Помилка оновлення назви збірки (HTTP ${patch.status}).` };
+      }
+      const patchView = parseBuildView(JSON.parse(patch.bodyText));
+      if (!patchView) return { ok: false, errorUk: 'Некоректна відповідь BuildView після PATCH.' };
+      serverRevision = patchView.build.revision;
+      latestCompatibility = patchView.compatibility;
+      mutated = true;
+    }
+
+    // 1. Delete removed items first
     for (const [compId] of serverMap) {
       if (!desiredMap.has(compId)) {
-        if (externalSignal?.aborted) return fallback();
+        if (externalSignal?.aborted) return { ok: false, errorUk: 'Синхронізацію скасовано.' };
         const del = await proxy({
           method: 'DELETE',
           path: `/api/v1/builds/${encodeURIComponent(remoteId)}/items/${encodeURIComponent(compId)}?expectedRevision=${serverRevision}`,
         });
         if (!del.ok) {
           if (shouldClearRemoteMapping(del.status)) javaSyncedBuildMap.delete(build.id);
-          return fallback();
+          return { ok: false, errorUk: `Помилка видалення компонента (HTTP ${del.status}).` };
         }
         const delView = parseBuildView(JSON.parse(del.bodyText));
-        if (!delView) return fallback();
+        if (!delView) return { ok: false, errorUk: 'Некоректна відповідь BuildView після DELETE.' };
         serverRevision = delView.build.revision;
         latestCompatibility = delView.compatibility;
         mutated = true;
       }
     }
 
+    // 2. Apply quantity decreases before additions/increases
     for (const [compId, qty] of desiredMap) {
-      if (externalSignal?.aborted) return fallback();
+      const prevQty = serverMap.get(compId);
+      if (prevQty !== undefined && qty < prevQty) {
+        if (externalSignal?.aborted) return { ok: false, errorUk: 'Синхронізацію скасовано.' };
+        const put = await proxy({
+          method: 'PUT',
+          path: `/api/v1/builds/${encodeURIComponent(remoteId)}/items/${encodeURIComponent(compId)}`,
+          body: { quantity: qty, expectedRevision: serverRevision },
+        });
+        if (!put.ok) {
+          if (shouldClearRemoteMapping(put.status)) javaSyncedBuildMap.delete(build.id);
+          return { ok: false, errorUk: `Помилка оновлення кількості (HTTP ${put.status}).` };
+        }
+        const putView = parseBuildView(JSON.parse(put.bodyText));
+        if (!putView) return { ok: false, errorUk: 'Некоректна відповідь BuildView після PUT.' };
+        serverRevision = putView.build.revision;
+        latestCompatibility = putView.compatibility;
+        mutated = true;
+      }
+    }
+
+    // 3. Apply new additions and quantity increases
+    for (const [compId, qty] of desiredMap) {
+      if (externalSignal?.aborted) return { ok: false, errorUk: 'Синхронізацію скасовано.' };
       const prevQty = serverMap.get(compId);
       if (prevQty === undefined) {
         const add = await proxy({
@@ -715,14 +732,14 @@ async function runSerializedBuildSync(
         });
         if (!add.ok) {
           if (shouldClearRemoteMapping(add.status)) javaSyncedBuildMap.delete(build.id);
-          return fallback();
+          return { ok: false, errorUk: `Помилка додавання компонента (HTTP ${add.status}).` };
         }
         const addView = parseBuildView(JSON.parse(add.bodyText));
-        if (!addView) return fallback();
+        if (!addView) return { ok: false, errorUk: 'Некоректна відповідь BuildView після POST.' };
         serverRevision = addView.build.revision;
         latestCompatibility = addView.compatibility;
         mutated = true;
-      } else if (prevQty !== qty) {
+      } else if (qty > prevQty) {
         const put = await proxy({
           method: 'PUT',
           path: `/api/v1/builds/${encodeURIComponent(remoteId)}/items/${encodeURIComponent(compId)}`,
@@ -730,10 +747,10 @@ async function runSerializedBuildSync(
         });
         if (!put.ok) {
           if (shouldClearRemoteMapping(put.status)) javaSyncedBuildMap.delete(build.id);
-          return fallback();
+          return { ok: false, errorUk: `Помилка оновлення кількості (HTTP ${put.status}).` };
         }
         const putView = parseBuildView(JSON.parse(put.bodyText));
-        if (!putView) return fallback();
+        if (!putView) return { ok: false, errorUk: 'Некоректна відповідь BuildView після PUT.' };
         serverRevision = putView.build.revision;
         latestCompatibility = putView.compatibility;
         mutated = true;
@@ -747,7 +764,7 @@ async function runSerializedBuildSync(
         catalog,
         build.entries,
       );
-      if (mapped) return { validation: mapped, remoteBuildId: remoteId };
+      if (mapped) return { ok: true, validation: mapped, remoteBuildId: remoteId };
     }
 
     const compatRes = await proxy({
@@ -757,33 +774,27 @@ async function runSerializedBuildSync(
     if (compatRes.ok && !externalSignal?.aborted) {
       const raw: unknown = JSON.parse(compatRes.bodyText);
       const mapped = parseClaudeCompatibilityReport(raw, build.slots, catalog, build.entries);
-      if (mapped) return { validation: mapped, remoteBuildId: remoteId };
+      if (mapped) return { ok: true, validation: mapped, remoteBuildId: remoteId };
     }
+    return { ok: false, errorUk: 'Не вдалося отримати звіт сумісності від Java API.' };
   } catch {
-    // Non-blocking fallback (FR12a)
+    return { ok: false, errorUk: 'Збій обміну з локальним сервісом Java Core.' };
   }
-  return fallback();
 }
 
 /**
- * Serialized per-build sync into Claude PR #6 `desktop-api` parsing authentic `BuildView`
- * wrappers (`POST /api/v1/builds`, `GET /api/v1/builds/{id}`, `/items` with `expectedRevision`).
- * Serializing per `build.id` prevents overlapping IPC mutations from causing `409 stale-build` races.
+ * Serialized per-build sync into Claude PR #6 `desktop-api` parsing authentic `BuildView` wrappers.
  */
-export async function fetchBuildCompatibilityWithFallback(
+export async function syncBuildAndFetchCompatibility(
   build: PCBuildDto,
   catalog: ComponentDto[],
-  localJavaAvailable: boolean,
   externalSignal?: AbortSignal,
 ): Promise<SyncCompatibilityResult> {
   const prev = javaSyncQueues.get(build.id) ?? Promise.resolve();
-  let result: SyncCompatibilityResult = {
-    validation: evaluateDemoFixturePreview(build.slots, catalog),
-    remoteBuildId: null,
-  };
+  let result: SyncCompatibilityResult = { ok: false, errorUk: 'Синхронізацію скасовано.' };
   const next = prev.then(async () => {
     if (externalSignal?.aborted) return;
-    result = await runSerializedBuildSync(build, catalog, localJavaAvailable, externalSignal);
+    result = await runSerializedBuildSync(build, catalog, externalSignal);
   });
   javaSyncQueues.set(build.id, next);
   try {
@@ -798,8 +809,7 @@ export async function fetchBuildCompatibilityWithFallback(
 
 /**
  * Queries Claude PR #6 `GET /api/v1/catalog/components?category=...&compatibleWith=<remoteBuildId>`
- * via `buildCatalogSearchQuery()` (without client-only text search fields) so Java `SearchService.WhatIf`
- * drives candidate compatibility accurately across the entire category.
+ * via `buildCatalogSearchQuery()` so Java `SearchService.WhatIf` drives candidate compatibility.
  */
 export async function fetchJavaCompatibleIds(
   category: ComponentCategory,
@@ -851,66 +861,5 @@ export async function fetchJavaCompatibleIds(
     return ids;
   } catch {
     return null;
-  }
-}
-
-export async function requestCopilotReply(
-  prompt: string,
-  slots: BuildSlots,
-  signal: AbortSignal,
-): Promise<{ ok: true; replyUk: string } | { ok: false; errorUk: string }> {
-  try {
-    if (typeof window !== 'undefined' && window.forgeBridge?.copilotChat) {
-      if (signal.aborted) {
-        return { ok: false, errorUk: 'Запит до Copilot скасовано користувачем.' };
-      }
-      const proxied = await window.forgeBridge.copilotChat({ prompt, slots });
-      if (signal.aborted) {
-        return { ok: false, errorUk: 'Запит до Copilot скасовано користувачем.' };
-      }
-      if (!proxied.ok) {
-        return {
-          ok: false,
-          errorUk: `Сервер Copilot повернув помилку HTTP ${proxied.status || 'network'}.`,
-        };
-      }
-      const payload = JSON.parse(proxied.bodyText) as { replyUk?: unknown; reply?: unknown };
-      const text =
-        typeof payload.replyUk === 'string'
-          ? payload.replyUk
-          : typeof payload.reply === 'string'
-            ? payload.reply
-            : null;
-      return text
-        ? { ok: true, replyUk: text }
-        : { ok: false, errorUk: 'Отримано некоректну відповідь від сервера Copilot.' };
-    }
-
-    const remoteOrigin = await resolveRemoteServerUrl();
-    const res = await fetch(`${remoteOrigin}/api/v1/assistant/chat`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-      body: JSON.stringify({ prompt, slots }),
-      signal,
-    });
-    if (!res.ok) {
-      return { ok: false, errorUk: `Сервер Copilot повернув помилку HTTP ${res.status}.` };
-    }
-    const payload = (await res.json()) as { replyUk?: unknown; reply?: unknown };
-    const text =
-      typeof payload.replyUk === 'string'
-        ? payload.replyUk
-        : typeof payload.reply === 'string'
-          ? payload.reply
-          : null;
-    if (!text) {
-      return { ok: false, errorUk: 'Отримано некоректну відповідь від сервера Copilot.' };
-    }
-    return { ok: true, replyUk: text };
-  } catch (err) {
-    if (err instanceof DOMException && err.name === 'AbortError') {
-      return { ok: false, errorUk: 'Запит до Copilot скасовано користувачем.' };
-    }
-    return { ok: false, errorUk: 'Не вдалося з’єднатися із серверним Copilot.' };
   }
 }

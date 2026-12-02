@@ -1,12 +1,43 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { BookOpen, Check, Compass, X } from 'lucide-react';
-import { BEGINNER_PRESETS, GLOSSARY_ENTRIES } from '../data/demoFixtures';
+import { GLOSSARY_ENTRIES, pickStarterSlotsFromCatalog } from '../data/buildSchema';
 import { useForge } from '../store/useForgeStore';
 
 export const BeginnerGuide: React.FC = () => {
-  const { guideOpen, setGuideOpen, applyPresetSlots, setExperience, setLayout } = useForge();
+  const { guideOpen, setGuideOpen, catalog, applyPresetSlots, setExperience, setLayout } =
+    useForge();
   const [tab, setTab] = useState<'presets' | 'glossary'>('presets');
   const [appliedId, setAppliedId] = useState<string | null>(null);
+
+  const guidedProfiles = useMemo(
+    () => [
+      {
+        id: 'profile-balanced',
+        titleUk: 'Збалансована 1440p / Навчання',
+        subtitleUk: 'Повітряне охолодження · Оптимальне енергоспоживання',
+        explanationUk:
+          'Підбирає узгоджену зв’язку CPU, плати, ОЗП, компактного повітряного кулера та корпусу з наявного локального каталогу.',
+        slots: pickStarterSlotsFromCatalog(catalog, 'balanced'),
+      },
+      {
+        id: 'profile-creator',
+        titleUk: 'Робоча станція / 3D та Монтаж',
+        subtitleUk: 'Багатоядерний CPU · Розширений обсяг ОЗП та SSD',
+        explanationUk:
+          'Орієнтована на компіляцію, рендеринг та роботу з великими проєктами: максимум ядер, ОЗП та надійне живлення.',
+        slots: pickStarterSlotsFromCatalog(catalog, 'creator'),
+      },
+      {
+        id: 'profile-flagship',
+        titleUk: 'Флагман 4K / Максимальна продуктивність',
+        subtitleUk: 'Топова відеокарта · СВО · Запасний БЖ',
+        explanationUk:
+          'Максимальна продуктивність із перевіркою фізичних габаритів відеокарти та запасу потужності блока живлення в Java Core.',
+        slots: pickStarterSlotsFromCatalog(catalog, 'flagship'),
+      },
+    ],
+    [catalog],
+  );
 
   if (!guideOpen) return null;
 
@@ -23,7 +54,7 @@ export const BeginnerGuide: React.FC = () => {
               Офлайн-гід складання ПК
             </h2>
             <p className="font-mono text-[10px] text-[var(--text-muted)]">
-              FR08 · Працює без інтернету
+              FR08 · Працює повністю офлайн
             </p>
           </div>
         </div>
@@ -68,28 +99,23 @@ export const BeginnerGuide: React.FC = () => {
         {tab === 'presets' ? (
           <div className="flex flex-col gap-3">
             <p className="text-xs leading-relaxed text-[var(--text-secondary)]">
-              Оберіть сценарій — система завантажить узгоджену базову конфігурацію, оновить 3D-сцену
-              та пояснить логіку підбору.
+              Оберіть сценарій — система автоматично підбере базову конфігурацію з актуального
+              каталогу Java Core та оновить 3D-сцену.
             </p>
-            {BEGINNER_PRESETS.map((preset) => {
+            {guidedProfiles.map((preset) => {
               const isApplied = appliedId === preset.id;
               return (
                 <div
                   key={preset.id}
                   className="forge-surface flex flex-col gap-2 p-3 transition-colors hover:border-[var(--border-strong)]"
                 >
-                  <div className="flex items-start justify-between gap-2">
-                    <div>
-                      <div className="text-xs font-semibold text-[var(--text-primary)]">
-                        {preset.titleUk}
-                      </div>
-                      <div className="text-[11px] text-[var(--text-secondary)]">
-                        {preset.subtitleUk}
-                      </div>
+                  <div>
+                    <div className="text-xs font-semibold text-[var(--text-primary)]">
+                      {preset.titleUk}
                     </div>
-                    <span className="shrink-0 font-mono text-[10px] text-[var(--accent)]">
-                      {preset.budgetRangeUk}
-                    </span>
+                    <div className="text-[11px] text-[var(--text-secondary)]">
+                      {preset.subtitleUk}
+                    </div>
                   </div>
                   <p className="text-[11px] leading-relaxed text-[var(--text-muted)]">
                     {preset.explanationUk}

@@ -13,8 +13,8 @@ import type {
   BuildValidationDto,
   ComponentCategory,
   ComponentDto,
+  LocalPriceRecord,
   PCBuildDto,
-  ServiceHealthDto,
 } from '../types/domain';
 import type {
   CameraPreset,
@@ -25,24 +25,26 @@ import type {
   SceneControlsState,
 } from '../types/ui';
 import {
-  DEFAULT_DEMO_BUILD,
-  DEMO_CATALOG,
-  evaluateCandidateSeverityInPreview,
-  evaluateDemoFixturePreview,
+  createEmptyBuild,
   parseBuildJson,
+  pickStarterSlotsFromCatalog,
   serializeBuildJson,
   slotsToEntries,
-} from '../data/demoFixtures';
+} from '../data/buildSchema';
+import { mergeLocalPriceRecords, parsePriceCsv } from '../data/localPrices';
 import { evaluateOfflineBudget, resolveEffectiveComponentPrice } from '../data/budget';
 import {
-  fetchBuildCompatibilityWithFallback,
   fetchJavaCompatibleIds,
-  loadCatalog,
-  startNonBlockingHealthMonitor,
+  loadJavaCatalog,
+  probeLocalJavaCore,
+  syncBuildAndFetchCompatibility,
 } from '../data/apiClient';
 
 const STORAGE_KEY_BUILD = 'forge.build.v1';
+const STORAGE_KEY_LOCAL_PRICES = 'forge.localPrices.v1';
 const STORAGE_KEY_REDUCED_MOTION = 'forge.reducedMotion.v1';
+
+export type JavaApiState = 'connecting' | 'ready' | 'unavailable';
 
 export interface ForgeStateContextValue {
   layout: LayoutMode;
@@ -54,9 +56,17 @@ export interface ForgeStateContextValue {
   introVisible: boolean;
   dismissIntro: () => void;
 
+  javaApiState: JavaApiState;
+  javaApiErrorUk: string | null;
+  retryJavaConnection: () => void;
+
   catalog: ComponentDto[];
   build: PCBuildDto;
-  validation: BuildValidationDto;
+  validation: BuildValidationDto | null;
+  validationErrorUk: string | null;
+  localPrices: LocalPriceRecord[];
+  importPricesCsv: (raw: string) => { ok: true; count: number } | { ok: false; errorUk: string };
+  clearLocalPrices: () => void;
   budgetEvaluation: BudgetEvaluationDto;
   selectedSlot: ComponentCategory;
   setSelectedSlot: (slot: ComponentCategory) => void;
@@ -89,9 +99,6 @@ export interface ForgeStateContextValue {
   studioInspectorTab: 'swap' | 'diagnostics';
   setStudioInspectorTab: (tab: 'swap' | 'diagnostics') => void;
 
-  health: ServiceHealthDto;
-  copilotOpen: boolean;
-  setCopilotOpen: (open: boolean) => void;
   guideOpen: boolean;
   setGuideOpen: (open: boolean) => void;
 
@@ -128,36 +135,69 @@ const DEFAULT_SCENE_CONTROLS: SceneControlsState = {
   glassRemoved: false,
   exploded: false,
   accentLighting: true,
-  showAirflow: false,
   showTelemetry: false,
-};
-
-const INITIAL_HEALTH: ServiceHealthDto = {
-  networkMode: 'OFFLINE',
-  offlineReason: 'unreachable',
-  remoteStatus: null,
-  localJavaAvailable: false,
-  marketService: 'unavailable',
-  copilotService: 'unavailable',
-  clockSkewDetected: false,
-  retriesStopped: false,
-  lastCheckedAt: null,
-  retryInSeconds: null,
-  detailUk: 'Перевірка локального Java Core та з’єднання у фоновому режимі…',
 };
 
 const ForgeContext = createContext<ForgeStateContextValue | null>(null);
 
 function loadInitialBuild(): PCBuildDto {
-  if (typeof window === 'undefined') return DEFAULT_DEMO_BUILD;
+  if (typeof window === 'undefined') return createEmptyBuild();
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY_BUILD);
-    if (!raw) return DEFAULT_DEMO_BUILD;
-    // Allow Java-catalog IDs on offline cold start so persisted builds are NEVER wiped (FR04/FR12a)
-    const parsed = parseBuildJson(raw, DEMO_CATALOG, { allowUnknownCatalogIds: true });
-    return parsed.ok ? parsed.build : DEFAULT_DEMO_BUILD;
+    if (!raw) return createEmptyBuild();
+    // Allow catalog IDs before async Java catalog loads so persisted user builds are never wiped (FR04/FR12a)
+    const parsed = parseBuildJson(raw, [], { allowUnknownCatalogIds: true });
+    return parsed.ok ? parsed.build : createEmptyBuild();
   } catch {
-    return DEFAULT_DEMO_BUILD;
+    return createEmptyBuild();
+  }
+}
+
+function loadInitialLocalPrices(): LocalPriceRecord[] {
+  if (typeof window === 'undefined') return [];
+  try {
+    const raw = window.localStorage.getItem(STORAGE_KEY_LOCAL_PRICES);
+    if (!raw) return [];
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    const valid: LocalPriceRecord[] = [];
+    for (const item of parsed) {
+      if (!item || typeof item !== 'object' || Array.isArray(item)) continue;
+      const r = item as Record<string, unknown>;
+      if (
+        typeof r.componentId === 'string' &&
+        r.componentId.trim().length > 0 &&
+        typeof r.priceUah === 'number' &&
+        Number.isFinite(r.priceUah) &&
+        r.priceUah > 0 &&
+        typeof r.seller === 'string' &&
+        r.seller.trim().length > 0 &&
+        typeof r.observedAt === 'string' &&
+        !Number.isNaN(Date.parse(r.observedAt))
+      ) {
+        let safeUrl: string | null = null;
+        if (typeof r.url === 'string' && r.url.trim().length > 0) {
+          try {
+            const u = new URL(r.url);
+            if (u.protocol === 'https:' && !u.username && !u.password && u.hostname.length > 0) {
+              safeUrl = r.url;
+            }
+          } catch {
+            safeUrl = null;
+          }
+        }
+        valid.push({
+          componentId: r.componentId,
+          priceUah: r.priceUah,
+          seller: r.seller,
+          url: safeUrl,
+          observedAt: r.observedAt,
+        });
+      }
+    }
+    return valid;
+  } catch {
+    return [];
   }
 }
 
@@ -172,16 +212,15 @@ function loadInitialReducedMotion(): boolean {
 export function filterAndSortCatalog(
   catalog: ComponentDto[],
   filters: CatalogFilters,
-  currentSlots: BuildSlots,
   options?: {
     javaCompatibleIds?: Set<string> | null;
     manualPrices?: PCBuildDto['manualPrices'];
-    networkMode?: ServiceHealthDto['networkMode'];
+    localPrices?: LocalPriceRecord[];
   },
 ): ComponentDto[] {
   const q = filters.query.trim().toLowerCase();
   const manualPrices = options?.manualPrices ?? {};
-  const networkMode = options?.networkMode ?? 'OFFLINE';
+  const localPrices = options?.localPrices ?? [];
   const javaCompat = options?.javaCompatibleIds ?? null;
 
   const matches = catalog.filter((item) => {
@@ -290,13 +329,8 @@ export function filterAndSortCatalog(
     ) {
       return false;
     }
-    if (filters.compatibleOnly) {
-      if (javaCompat !== null) {
-        if (!javaCompat.has(item.id)) return false;
-      } else {
-        const severity = evaluateCandidateSeverityInPreview(item, currentSlots, catalog);
-        if (severity === 'CONFLICT') return false;
-      }
+    if (filters.compatibleOnly && javaCompat !== null) {
+      if (!javaCompat.has(item.id)) return false;
     }
     return true;
   });
@@ -304,13 +338,13 @@ export function filterAndSortCatalog(
   return [...matches].sort((a, b) => {
     switch (filters.sortBy) {
       case 'price_asc': {
-        const pa = resolveEffectiveComponentPrice(a, manualPrices, networkMode).unitPriceUah;
-        const pb = resolveEffectiveComponentPrice(b, manualPrices, networkMode).unitPriceUah;
+        const pa = resolveEffectiveComponentPrice(a, manualPrices, localPrices).unitPriceUah;
+        const pb = resolveEffectiveComponentPrice(b, manualPrices, localPrices).unitPriceUah;
         return (pa ?? Number.MAX_SAFE_INTEGER) - (pb ?? Number.MAX_SAFE_INTEGER);
       }
       case 'price_desc': {
-        const pa = resolveEffectiveComponentPrice(a, manualPrices, networkMode).unitPriceUah;
-        const pb = resolveEffectiveComponentPrice(b, manualPrices, networkMode).unitPriceUah;
+        const pa = resolveEffectiveComponentPrice(a, manualPrices, localPrices).unitPriceUah;
+        const pb = resolveEffectiveComponentPrice(b, manualPrices, localPrices).unitPriceUah;
         return (pb ?? -1) - (pa ?? -1);
       }
       case 'power_desc':
@@ -327,8 +361,13 @@ export const ForgeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const [reducedMotion, setReducedMotionState] = useState<boolean>(loadInitialReducedMotion);
   const [introVisible, setIntroVisible] = useState<boolean>(() => !loadInitialReducedMotion());
 
-  const [catalog, setCatalog] = useState<ComponentDto[]>(DEMO_CATALOG);
+  const [javaApiState, setJavaApiState] = useState<JavaApiState>('connecting');
+  const [javaApiErrorUk, setJavaApiErrorUk] = useState<string | null>(null);
+  const [connectionAttempt, setConnectionAttempt] = useState<number>(0);
+
+  const [catalog, setCatalog] = useState<ComponentDto[]>([]);
   const [build, setBuild] = useState<PCBuildDto>(loadInitialBuild);
+  const [localPrices, setLocalPrices] = useState<LocalPriceRecord[]>(loadInitialLocalPrices);
   const [selectedSlot, setSelectedSlotState] = useState<ComponentCategory>('GPU');
   const [lastInstalledSlot, setLastInstalledSlot] = useState<{
     slot: ComponentCategory;
@@ -344,8 +383,8 @@ export const ForgeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const [studioInspectorOpen, setStudioInspectorOpen] = useState<boolean>(true);
   const [studioInspectorTab, setStudioInspectorTab] = useState<'swap' | 'diagnostics'>('swap');
 
-  const [health, setHealth] = useState<ServiceHealthDto>(INITIAL_HEALTH);
-  const [remoteValidation, setRemoteValidation] = useState<BuildValidationDto | null>(null);
+  const [validation, setValidation] = useState<BuildValidationDto | null>(null);
+  const [validationErrorUk, setValidationErrorUk] = useState<string | null>(null);
   const [remoteSyncState, setRemoteSyncState] = useState<{
     remoteBuildId: string;
     seq: number;
@@ -354,12 +393,16 @@ export const ForgeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     category: ComponentCategory;
     ids: Set<string>;
   } | null>(null);
-  const [copilotOpen, setCopilotOpen] = useState<boolean>(false);
+
   const [guideOpen, setGuideOpen] = useState<boolean>(false);
   const [toast, setToast] = useState<string | null>(null);
 
   const showToast = useCallback((msg: string) => {
     setToast(msg);
+  }, []);
+
+  const retryJavaConnection = useCallback(() => {
+    setConnectionAttempt((n) => n + 1);
   }, []);
 
   useEffect(() => {
@@ -386,47 +429,105 @@ export const ForgeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   }, [build]);
 
   useEffect(() => {
-    return startNonBlockingHealthMonitor(setHealth);
-  }, []);
+    try {
+      window.localStorage.setItem(STORAGE_KEY_LOCAL_PRICES, JSON.stringify(localPrices));
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, [localPrices]);
 
+  // 1. Connect to local Java desktop-api (offline-only, zero DEMO_FIXTURE fallback per PRD v1.2 / Issue #2)
   useEffect(() => {
-    if (!health.localJavaAvailable) return;
     const controller = new AbortController();
-    void loadCatalog(true, controller.signal).then((items) => {
-      if (!controller.signal.aborted) {
-        setCatalog(items);
-      }
-    });
-    return () => controller.abort();
-  }, [health.localJavaAvailable]);
+    setJavaApiState('connecting');
+    setJavaApiErrorUk(null);
 
+    void (async () => {
+      const alive = await probeLocalJavaCore(controller.signal);
+      if (controller.signal.aborted) return;
+      if (!alive) {
+        setCatalog([]);
+        setValidation(null);
+        setRemoteSyncState(null);
+        setJavaCompatibleState(null);
+        setJavaApiState('unavailable');
+        setJavaApiErrorUk(
+          'Локальний сервіс сумісності FORGE (Java Core / desktop-api на 127.0.0.1) недоступний. Переконайтеся, що desktop-api запущений, та повторіть підключення.',
+        );
+        return;
+      }
+
+      const catalogRes = await loadJavaCatalog(controller.signal);
+      if (controller.signal.aborted) return;
+      if (!catalogRes.ok) {
+        setCatalog([]);
+        setValidation(null);
+        setRemoteSyncState(null);
+        setJavaCompatibleState(null);
+        setJavaApiState('unavailable');
+        setJavaApiErrorUk(catalogRes.errorUk);
+        return;
+      }
+
+      const items = catalogRes.items;
+      setCatalog(items);
+      setJavaApiState('ready');
+      setJavaApiErrorUk(null);
+
+      // Populate initial starter build from real Java catalog ONLY when user has an unmodified empty build
+      setBuild((prev) => {
+        const isUnmodifiedEmpty = prev.revision === 0 && prev.entries.length === 0;
+        if (!isUnmodifiedEmpty || items.length === 0) return prev;
+        const starterSlots = pickStarterSlotsFromCatalog(items, 'balanced');
+        const nowIso = new Date().toISOString();
+        return {
+          ...prev,
+          id: 'build-forge-starter-01',
+          name: 'FORGE Starter Build',
+          updatedAt: nowIso,
+          slots: starterSlots,
+          entries: slotsToEntries(starterSlots),
+        };
+      });
+    })();
+
+    return () => controller.abort();
+  }, [connectionAttempt]);
+
+  // 2. Sync active build with local Java Core and receive authoritative CompatibilityReport
   useEffect(() => {
-    if (!health.localJavaAvailable) {
-      setRemoteValidation(null);
+    if (javaApiState !== 'ready' || catalog.length === 0) {
+      setValidation(null);
+      setValidationErrorUk(null);
       setRemoteSyncState(null);
       setJavaCompatibleState(null);
       return;
     }
     const controller = new AbortController();
-    void fetchBuildCompatibilityWithFallback(build, catalog, true, controller.signal).then((res) => {
-      if (!controller.signal.aborted) {
-        setRemoteValidation(res.validation);
-        setRemoteSyncState((prev) =>
-          res.remoteBuildId
-            ? { remoteBuildId: res.remoteBuildId, seq: (prev?.seq ?? 0) + 1 }
-            : null,
-        );
+    void syncBuildAndFetchCompatibility(build, catalog, controller.signal).then((res) => {
+      if (controller.signal.aborted) return;
+      if (res.ok) {
+        setValidation(res.validation);
+        setValidationErrorUk(null);
+        setRemoteSyncState((prev) => ({
+          remoteBuildId: res.remoteBuildId,
+          seq: (prev?.seq ?? 0) + 1,
+        }));
+      } else {
+        setValidation(null);
+        setValidationErrorUk(res.errorUk);
+        setRemoteSyncState(null);
       }
     });
     return () => controller.abort();
-  }, [build, catalog, health.localJavaAvailable]);
+  }, [build, catalog, javaApiState]);
 
+  // 3. Query Java SearchService What-If (`compatibleWith=<remoteBuildId>`) for active category
   useEffect(() => {
-    if (!health.localJavaAvailable || !remoteSyncState) {
+    if (javaApiState !== 'ready' || !remoteSyncState) {
       setJavaCompatibleState(null);
       return;
     }
-    // Clear previous category/revision IDs immediately so stale badges never flash on switch
     setJavaCompatibleState(null);
     const controller = new AbortController();
     const targetCategory = filters.category;
@@ -440,7 +541,7 @@ export const ForgeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       }
     });
     return () => controller.abort();
-  }, [health.localJavaAvailable, remoteSyncState, filters.category]);
+  }, [javaApiState, remoteSyncState, filters.category]);
 
   const javaCompatibleIds =
     javaCompatibleState && javaCompatibleState.category === filters.category
@@ -451,7 +552,6 @@ export const ForgeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         if (introVisible) setIntroVisible(false);
-        else if (copilotOpen) setCopilotOpen(false);
         else if (guideOpen) setGuideOpen(false);
       } else if (e.key === ' ' && introVisible) {
         e.preventDefault();
@@ -466,7 +566,7 @@ export const ForgeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [introVisible, copilotOpen, guideOpen]);
+  }, [introVisible, guideOpen]);
 
   const setReducedMotion = useCallback((val: boolean) => {
     setReducedMotionState(val);
@@ -494,7 +594,6 @@ export const ForgeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         } else {
           const dupIdx = nextEntries.findIndex((e) => e.componentId === componentId);
           if (dupIdx !== -1) {
-            // Component already present (possibly as a secondary multi-unit entry): promote cleanly without duplicating ID
             const preserved = nextEntries[dupIdx];
             if (existingIdx !== -1 && dupIdx !== existingIdx) {
               nextEntries.splice(dupIdx, 1);
@@ -545,15 +644,15 @@ export const ForgeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const renameBuild = useCallback((name: string) => {
     setBuild((prev) => ({
       ...prev,
-      name: name.slice(0, 80),
+      name: name.slice(0, 120),
       updatedAt: new Date().toISOString(),
     }));
   }, []);
 
   const commitBuildName = useCallback(() => {
     setBuild((prev) => {
-      const trimmed = prev.name.trim().slice(0, 80);
-      const nextName = trimmed.length > 0 ? trimmed : DEFAULT_DEMO_BUILD.name;
+      const trimmed = prev.name.trim().slice(0, 120);
+      const nextName = trimmed.length > 0 ? trimmed : 'Нова збірка FORGE';
       if (nextName === prev.name) return prev;
       return {
         ...prev,
@@ -596,6 +695,25 @@ export const ForgeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       };
     });
   }, []);
+
+  const importPricesCsv = useCallback(
+    (raw: string): { ok: true; count: number } | { ok: false; errorUk: string } => {
+      const validIds = new Set(catalog.map((c) => c.id));
+      const parsed = parsePriceCsv(raw, validIds, { requireUrl: false });
+      if (!parsed.ok) {
+        return parsed;
+      }
+      setLocalPrices((prev) => mergeLocalPriceRecords(prev, parsed.records));
+      showToast(`Імпортовано цін: ${parsed.records.length} записів`);
+      return { ok: true, count: parsed.records.length };
+    },
+    [catalog, showToast],
+  );
+
+  const clearLocalPrices = useCallback(() => {
+    setLocalPrices([]);
+    showToast('Локальний список цін очищено');
+  }, [showToast]);
 
   const updateFilters = useCallback((patch: Partial<CatalogFilters>) => {
     setFilters((prev) => ({ ...prev, ...patch }));
@@ -653,13 +771,6 @@ export const ForgeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     setCameraPresetVersion((v) => v + 1);
   }, []);
 
-  const previewValidation = useMemo(
-    () => evaluateDemoFixturePreview(build.slots, catalog),
-    [build.slots, catalog],
-  );
-
-  const validation = remoteValidation ?? previewValidation;
-
   const budgetEvaluation = useMemo(
     () =>
       evaluateOfflineBudget(
@@ -667,19 +778,19 @@ export const ForgeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         catalog,
         build.manualPrices,
         build.budgetUah,
-        health.networkMode,
+        localPrices,
       ),
-    [build.entries, catalog, build.manualPrices, build.budgetUah, health.networkMode],
+    [build.entries, catalog, build.manualPrices, build.budgetUah, localPrices],
   );
 
   const filteredCatalog = useMemo(
     () =>
-      filterAndSortCatalog(catalog, filters, build.slots, {
+      filterAndSortCatalog(catalog, filters, {
         javaCompatibleIds,
         manualPrices: build.manualPrices,
-        networkMode: health.networkMode,
+        localPrices,
       }),
-    [catalog, filters, build.slots, javaCompatibleIds, build.manualPrices, health.networkMode],
+    [catalog, filters, javaCompatibleIds, build.manualPrices, localPrices],
   );
 
   const exportBuildJson = useCallback(() => serializeBuildJson(build), [build]);
@@ -707,9 +818,16 @@ export const ForgeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       setReducedMotion,
       introVisible,
       dismissIntro,
+      javaApiState,
+      javaApiErrorUk,
+      retryJavaConnection,
       catalog,
       build,
       validation,
+      validationErrorUk,
+      localPrices,
+      importPricesCsv,
+      clearLocalPrices,
       budgetEvaluation,
       selectedSlot,
       setSelectedSlot,
@@ -737,9 +855,6 @@ export const ForgeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       setStudioInspectorOpen,
       studioInspectorTab,
       setStudioInspectorTab,
-      health,
-      copilotOpen,
-      setCopilotOpen,
       guideOpen,
       setGuideOpen,
       exportBuildJson,
@@ -751,11 +866,19 @@ export const ForgeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       layout,
       experience,
       reducedMotion,
+      setReducedMotion,
       introVisible,
       dismissIntro,
+      javaApiState,
+      javaApiErrorUk,
+      retryJavaConnection,
       catalog,
       build,
       validation,
+      validationErrorUk,
+      localPrices,
+      importPricesCsv,
+      clearLocalPrices,
       budgetEvaluation,
       selectedSlot,
       setSelectedSlot,
@@ -780,8 +903,6 @@ export const ForgeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       cameraPresetVersion,
       studioInspectorOpen,
       studioInspectorTab,
-      health,
-      copilotOpen,
       guideOpen,
       exportBuildJson,
       importBuildJson,
@@ -795,6 +916,8 @@ export const ForgeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
 export function useForge(): ForgeStateContextValue {
   const ctx = useContext(ForgeContext);
-  if (!ctx) throw new Error('useForge must be used within ForgeProvider');
+  if (!ctx) {
+    throw new Error('useForge must be used within ForgeProvider');
+  }
   return ctx;
 }

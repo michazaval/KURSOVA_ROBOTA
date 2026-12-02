@@ -1,6 +1,6 @@
 /**
  * Domain DTOs aligned 1-to-1 with Claude's Java Contract (PR #6: docs/api/CONTRACT.md & openapi.json)
- * and PRD v1.1 (FR09 Offline Budget Flow & FR12 Connectivity Validation).
+ * and PRD v1.2 (offline release, FR09 Offline Budget Flow, FR10 Local CSV Prices, B1/B2 extension points).
  */
 
 export type ComponentCategory =
@@ -55,7 +55,7 @@ export const CATEGORY_META: Record<
   STORAGE: {
     labelUk: 'Накопичувач',
     shortUk: 'SSD',
-    descriptionUk: 'Швидкісний NVMe M.2 накопичувач для ОС, програм та проєктів.',
+    descriptionUk: 'Швидкісний NVMe M.2 або SATA накопичувач для ОС, програм та проєктів.',
     guideStep: 4,
   },
   PSU: {
@@ -73,7 +73,7 @@ export const CATEGORY_META: Record<
   COOLER: {
     labelUk: 'Охолодження',
     shortUk: 'Кулер',
-    descriptionUk: 'Відведення тепла від процесора (баштове повітря або 360 мм AIO).',
+    descriptionUk: 'Відведення тепла від процесора (баштове повітря або СВО AIO).',
     guideStep: 2,
   },
 };
@@ -100,7 +100,16 @@ export type ModelArchetype3D =
   | 'cooler-air-dual'
   | 'cooler-aio-360';
 
-export type OfferFreshness = 'LIVE' | 'STALE' | 'UNAVAILABLE' | 'DEMO_FIXTURE';
+/** PriceProvider extension point (PRD v1.2): LOCAL/MANUAL active in v1.2; LIVE/STALE reserved for Bonus B1 */
+export type OfferFreshness = 'LOCAL' | 'LIVE' | 'STALE' | 'UNAVAILABLE';
+
+export interface LocalPriceRecord {
+  componentId: string;
+  priceUah: number;
+  seller: string;
+  url: string | null;
+  observedAt: string; // ISO date or ISO-8601 timestamp
+}
 
 export interface MarketOfferDto {
   priceUah: number | null;
@@ -109,7 +118,6 @@ export interface MarketOfferDto {
   inStock: boolean | null;
   observedAt: string | null;
   freshness: OfferFreshness;
-  noteUk?: string;
 }
 
 export interface ManualPriceEntry {
@@ -119,7 +127,7 @@ export interface ManualPriceEntry {
 
 export interface ComponentSpecs {
   socket?: string;
-  memoryType?: 'DDR5' | 'DDR4';
+  memoryType?: 'DDR5' | 'DDR4' | 'DDR3';
   memorySticks?: number;
   capacityGb?: number;
   speedMhz?: number;
@@ -160,7 +168,7 @@ export interface ComponentDto {
   model3d: ModelArchetype3D;
   specs: ComponentSpecs;
   offer: MarketOfferDto;
-  dataSource: 'JAVA_API' | 'DEMO_FIXTURE';
+  dataSource: 'JAVA_API';
 }
 
 export type RuleSeverity = 'PASS' | 'CONFLICT' | 'WARNING' | 'UNKNOWN' | 'NOT_APPLICABLE';
@@ -173,9 +181,14 @@ export interface DiagnosticIssueDto {
   titleUk: string;
   explanationUk: string;
   recommendationUk?: string;
-  source: 'JAVA_API' | 'DEMO_FIXTURE_PREVIEW';
+  source: 'JAVA_API';
 }
 
+/**
+ * Mirrors Claude PR #6 `CompatibilityReport` (`openapi.json`):
+ * `overall` (`CONFLICT > UNKNOWN > WARNING > PASS > NOT_APPLICABLE`),
+ * `complete`, `missingCategories`, `results`, `unverifiedComponentIds`, `verifiedCompatible`.
+ */
 export interface BuildValidationDto {
   overallStatus: RuleSeverity;
   complete: boolean;
@@ -184,15 +197,14 @@ export interface BuildValidationDto {
   unverifiedComponentIds: string[];
   estimatedPowerW: number;
   recommendedPsuW: number;
-  totalPriceUah: number;
-  missingPriceCount: number;
   issues: DiagnosticIssueDto[];
-  authority: 'JAVA_API' | 'DEMO_FIXTURE_PREVIEW';
+  authority: 'JAVA_API';
   evaluatedAt: string;
 }
 
 export type BuildSlots = Record<ComponentCategory, string | null>;
 
+/** Mirrors Claude PR #6 `BuildEntry`: `{ componentId, category, quantity }` */
 export interface BuildEntryDto {
   componentId: string;
   category: ComponentCategory;
@@ -200,8 +212,8 @@ export interface BuildEntryDto {
 }
 
 /**
- * Matches Claude's PR #6 build JSON document (`schemaVersion: 1`, `entries[]`, `revision`)
- * extended with PRD v1.1 FR09 `manualPrices` + `budgetUah` roundtrip.
+ * Mirrors Claude PR #6 `PCBuild` + PRD v1.2 FR09 offline budget fields (`budgetUah`, `manualPrices`).
+ * Serialized with integer `schemaVersion: 1`.
  */
 export interface PCBuildDto {
   schemaVersion: 1;
@@ -216,34 +228,18 @@ export interface PCBuildDto {
   manualPrices: Record<string, ManualPriceEntry>;
 }
 
-export type NetworkMode = 'ONLINE' | 'OFFLINE';
-
-export type OfflineReason = 'unreachable' | 'invalid_response' | 'incompatible' | null;
-
-export type RemoteServiceState = 'ok' | 'down' | 'unavailable';
-
-export interface ServiceHealthDto {
-  networkMode: NetworkMode;
-  offlineReason: OfflineReason;
-  remoteStatus: 'ok' | 'degraded' | null;
-  localJavaAvailable: boolean;
-  marketService: RemoteServiceState;
-  copilotService: RemoteServiceState;
-  clockSkewDetected: boolean;
-  retriesStopped: boolean;
-  lastCheckedAt: string | null;
-  retryInSeconds: number | null;
-  detailUk: string;
-}
-
-export type EffectivePriceSource = 'LIVE' | 'MANUAL' | 'STALE' | 'UNKNOWN';
+/** Price source precedence per PRD v1.2 FR09: LIVE (B1) > MANUAL > LOCAL > STALE (B1) > UNKNOWN */
+export type EffectivePriceSource = 'LIVE' | 'MANUAL' | 'LOCAL' | 'STALE' | 'UNKNOWN';
 
 export interface EffectiveComponentPrice {
   componentId: string;
   unitPriceUah: number | null;
   source: EffectivePriceSource;
-  timestamp: string | null;
-  availabilityNoteUk?: string;
+  seller: string | null;
+  productUrl: string | null;
+  timestamp: string | null; // observedAt for LOCAL/LIVE/STALE, enteredAt for MANUAL
+  isAgedOver30Days: boolean;
+  availabilityNoteUk?: string; // ONLY populated for B1 LIVE offers; NEVER for LOCAL (FR10)
 }
 
 export type BudgetFitStatus = 'FITS' | 'OVER' | 'UNKNOWN' | 'NO_BUDGET';
@@ -256,6 +252,7 @@ export interface BudgetEvaluationDto {
   weakestSource: EffectivePriceSource | null;
   oldestObservedAt: string | null;
   latestManualEnteredAt: string | null;
+  hasAgedLocalPrices: boolean;
   qualifierUk: string;
   perComponent: Record<string, EffectiveComponentPrice>;
 }
@@ -264,17 +261,4 @@ export interface GlossaryEntry {
   term: string;
   shortUk: string;
   detailUk: string;
-}
-
-export interface CopilotProposalDto {
-  id: string;
-  baseRevision: number;
-  summaryUk: string;
-  rationaleUk: string;
-  changes: Array<{
-    slot: ComponentCategory;
-    fromComponentId: string | null;
-    toComponentId: string;
-  }>;
-  source: 'JAVA_COPILOT' | 'DEMO_SIMULATION_PREVIEW';
 }

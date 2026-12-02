@@ -8,13 +8,13 @@ export type CameraPreset = 'hero' | 'front' | 'interior' | 'gpu' | 'cpu';
 
 /**
  * Catalog filters aligned with Claude PR #6 (`GET /api/v1/catalog/components`):
- * Components carry typed technical specifications only (no prices on Component; offers are separate).
+ * Components carry typed technical specifications only (no prices on Component; local prices are separate).
  * Every category provides >= 2 category-specific spec filters/ranges (FR03).
  */
 export interface CatalogFilters {
   category: ComponentCategory;
   query: string;
-  socketFilter: 'ALL' | 'AM5' | 'LGA1700';
+  socketFilter: 'ALL' | 'AM5' | 'AM4' | 'LGA1700';
   maxTdpW: number | null;
   minM2Slots: number | null;
   maxLengthMm: number | null;
@@ -46,12 +46,12 @@ export interface SceneTelemetry {
   modeLabel: 'ULTRA';
 }
 
+/** PRD v1.2 FR07/FR13: airflow & cables removed from scope; Ultra-only (no quality presets) */
 export interface SceneControlsState {
   cameraPreset: CameraPreset;
   glassRemoved: boolean;
   exploded: boolean;
   accentLighting: boolean;
-  showAirflow: boolean;
   showTelemetry: boolean;
 }
 

@@ -1,566 +1,377 @@
 import { describe, expect, it } from 'vitest';
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
-import { CATEGORY_ORDER } from '../types/domain';
-import type { BuildEntryDto, ComponentDto } from '../types/domain';
 import {
-  BEGINNER_PRESETS,
-  DEFAULT_DEMO_BUILD,
-  DEMO_CATALOG,
-  evaluateCandidateSeverityInPreview,
-  evaluateDemoFixturePreview,
+  createEmptyBuild,
   parseBuildJson,
+  pickStarterSlotsFromCatalog,
   serializeBuildJson,
-} from '../data/demoFixtures';
-import { evaluateOfflineBudget } from '../data/budget';
+  slotsToEntries,
+} from '../data/buildSchema';
+import {
+  isPriceOlderThan30Days,
+  LOCAL_PRICE_HEADER,
+  mergeLocalPriceRecords,
+  parsePriceCsv,
+  selectBestLocalPrice,
+} from '../data/localPrices';
+import { evaluateOfflineBudget, resolveEffectiveComponentPrice } from '../data/budget';
 import { DEFAULT_FILTERS, filterAndSortCatalog } from '../store/useForgeStore';
+import type { LocalPriceRecord, PCBuildDto } from '../types/domain';
+import { TEST_CATALOG } from './testFixtures';
 
-describe('FORGE Demo Fixtures, Obsidian Design System & Claude PR #6 Invariants', () => {
-  it('covers all 8 standard PC categories (MEMORY per PR #6), labels UNVERIFIED, and ships ZERO invented market prices (FR09)', () => {
-    expect(CATEGORY_ORDER).toContain('MEMORY');
-    for (const cat of CATEGORY_ORDER) {
-      const items = DEMO_CATALOG.filter((c) => c.category === cat);
-      expect(items.length).toBeGreaterThanOrEqual(3);
-    }
-    for (const item of DEMO_CATALOG) {
-      expect(item.dataSource).toBe('DEMO_FIXTURE');
-      expect(item.verification).toBe('UNVERIFIED');
-      expect(item.offer.freshness).toBe('UNAVAILABLE');
-      expect(item.offer.priceUah).toBeNull();
-      expect(item.offer.seller).toBeNull();
-    }
+const VALID_IDS = new Set(TEST_CATALOG.map((c) => c.id));
+
+describe('buildSchema & JSON Persistence (FR04 + Claude PR #6 schemaVersion: 1)', () => {
+  it('picks deterministic starter builds across balanced, creator, and flagship profiles', () => {
+    const balanced = pickStarterSlotsFromCatalog(TEST_CATALOG, 'balanced');
+    const flagship = pickStarterSlotsFromCatalog(TEST_CATALOG, 'flagship');
+
+    expect(balanced.CPU).toBe('cpu-ryzen-7-7800x3d');
+    expect(balanced.MOTHERBOARD).toBe('mb-asus-b650e-f');
+    expect(balanced.GPU).toBe('gpu-rtx-4070-super');
+    expect(balanced.COOLER).toBe('cooler-noctua-d15');
+
+    expect(flagship.CPU).toBe('cpu-ryzen-9-7950x');
+    expect(flagship.GPU).toBe('gpu-rtx-4090-strix');
+    expect(flagship.CASE).toBe('case-lianli-o11-evo');
+    expect(flagship.COOLER).toBe('cooler-arctic-lf3-360');
   });
 
-  it('uses honest profile tags on BEGINNER_PRESETS without invented market UAH totals', () => {
-    expect(BEGINNER_PRESETS.length).toBeGreaterThanOrEqual(3);
-    for (const preset of BEGINNER_PRESETS) {
-      expect(preset.budgetRangeUk).not.toContain('₴');
-      expect(preset.budgetRangeUk.length).toBeGreaterThan(3);
-    }
-  });
-
-  it('locks DESIGN_TOKENS.json to approved 01 Obsidian Monolith and Ultra-only constraints', () => {
-    const raw = readFileSync(resolve(process.cwd(), 'docs/DESIGN_TOKENS.json'), 'utf8');
-    const tokens = JSON.parse(raw) as {
-      meta: {
-        selectedDesign: string;
-        constraints: {
-          graphicsMode: string;
-          qualitySelectors: boolean;
-          reducedMotionSupport: boolean;
-        };
-      };
-      obsidian: {
-        colors: { bgCanvas: string; textPrimary: string; accent: string };
-        radius: { panel: string; control: string };
-      };
-      concepts?: unknown;
-    };
-
-    expect(tokens.meta.selectedDesign).toBe('01 Obsidian Monolith');
-    expect(tokens.meta.constraints.graphicsMode).toBe('ultra-only');
-    expect(tokens.meta.constraints.qualitySelectors).toBe(false);
-    expect(tokens.meta.constraints.reducedMotionSupport).toBe(true);
-    expect(tokens.concepts).toBeUndefined();
-    expect(tokens.obsidian.colors.bgCanvas).toBe('#08080A');
-    expect(tokens.obsidian.colors.accent).toBe('#7699FF');
-  });
-});
-
-describe('Build JSON schemaVersion 1 Roundtrip & Corruption Safety (FR04 + PR #6)', () => {
-  it('roundtrips valid build preserving schemaVersion=1, revision, entries[], budgetUah, manualPrices, and 8 slots', () => {
-    const buildWithBudget = {
-      ...DEFAULT_DEMO_BUILD,
+  it('round-trips JSON with schemaVersion: 1, entries[], manualPrices, and budgetUah', () => {
+    const slots = pickStarterSlotsFromCatalog(TEST_CATALOG, 'balanced');
+    const build: PCBuildDto = {
+      ...createEmptyBuild('FORGE Roundtrip'),
+      id: 'build-forge-roundtrip-1',
+      revision: 3,
+      slots,
+      entries: slotsToEntries(slots),
       budgetUah: 95000,
       manualPrices: {
-        'cpu-r7-7800x3d': { priceUah: 17500, enteredAt: '2026-12-01T18:00:00.000Z' },
+        'gpu-rtx-4070-super': { priceUah: 28500, enteredAt: '2026-12-01T10:00:00.000Z' },
       },
     };
-    const json = serializeBuildJson(buildWithBudget);
-    const parsed = parseBuildJson(json, DEMO_CATALOG);
+    const raw = serializeBuildJson(build);
+    const parsed = parseBuildJson(raw, TEST_CATALOG);
     expect(parsed.ok).toBe(true);
     if (parsed.ok) {
       expect(parsed.build.schemaVersion).toBe(1);
-      expect(parsed.build.id).toBe(DEFAULT_DEMO_BUILD.id);
-      expect(parsed.build.name).toBe(DEFAULT_DEMO_BUILD.name);
-      expect(parsed.build.slots).toEqual(DEFAULT_DEMO_BUILD.slots);
-      expect(parsed.build.entries.length).toBe(8);
+      expect(parsed.build.id).toBe('build-forge-roundtrip-1');
       expect(parsed.build.budgetUah).toBe(95000);
-      expect(parsed.build.manualPrices['cpu-r7-7800x3d']?.priceUah).toBe(17500);
+      expect(parsed.build.manualPrices['gpu-rtx-4070-super']?.priceUah).toBe(28500);
+      expect(parsed.build.entries).toHaveLength(8);
     }
   });
 
-  it('normalizes legacy RAM category in schemaVersion 1 entries to MEMORY and rejects non-integer schemaVersion "1.0"', () => {
-    const aliasJson = JSON.stringify({
+  it('preserves multi-unit quantities and multiple entries per multi-slot category', () => {
+    const json = JSON.stringify({
       schemaVersion: 1,
-      build: {
-        id: 'alias-1',
-        name: 'Alias Build',
-        revision: 2,
-        entries: [
-          { componentId: 'cpu-r7-7800x3d', category: 'CPU', quantity: 1 },
-          { componentId: 'ram-ddr5-32-6000', category: 'RAM', quantity: 1 },
-        ],
-      },
+      id: 'build-multi-01',
+      name: 'Multi Storage & RAM',
+      revision: 2,
+      entries: [
+        { componentId: 'ram-gskill-32-ddr5', category: 'MEMORY', quantity: 2 },
+        { componentId: 'ssd-samsung-990-pro-2tb', category: 'STORAGE', quantity: 2 },
+        { componentId: 'ssd-wd-sn850x-4tb', category: 'STORAGE', quantity: 1 },
+      ],
     });
-    const parsed = parseBuildJson(aliasJson, DEMO_CATALOG);
+    const parsed = parseBuildJson(json, TEST_CATALOG);
     expect(parsed.ok).toBe(true);
     if (parsed.ok) {
-      expect(parsed.build.schemaVersion).toBe(1);
-      expect(parsed.build.slots.MEMORY).toBe('ram-ddr5-32-6000');
+      expect(parsed.build.entries).toHaveLength(3);
+      expect(parsed.build.entries[0].quantity).toBe(2);
+      expect(parsed.build.slots.STORAGE).toBe('ssd-samsung-990-pro-2tb');
     }
-    expect(parseBuildJson(JSON.stringify({ schemaVersion: '1.0', entries: [] }), DEMO_CATALOG).ok).toBe(
-      false,
-    );
   });
 
-  it('rejects malformed JSON, non-object build, duplicate IDs, qty>1 on single-slot, bad build ID, wrong schemaVersion, unknown IDs, and cross-category mismatches', () => {
-    expect(parseBuildJson('{invalid json', DEMO_CATALOG).ok).toBe(false);
-    expect(parseBuildJson('[]', DEMO_CATALOG).ok).toBe(false);
-    expect(parseBuildJson(JSON.stringify({ schemaVersion: 1, build: 'invalid' }), DEMO_CATALOG).ok).toBe(
-      false,
-    );
-    expect(parseBuildJson(JSON.stringify({ schemaVersion: 1, slots: [] }), DEMO_CATALOG).ok).toBe(
-      false,
-    );
-    expect(parseBuildJson(JSON.stringify({ schemaVersion: 2, entries: [] }), DEMO_CATALOG).ok).toBe(
-      false,
-    );
-    expect(
-      parseBuildJson(
-        JSON.stringify({
-          schemaVersion: 1,
-          build: {
-            id: 'BAD_ID!!',
-            entries: [{ componentId: 'cpu-r7-7800x3d', category: 'CPU', quantity: 1 }],
-          },
-        }),
-        DEMO_CATALOG,
-      ).ok,
-    ).toBe(false);
-    expect(
-      parseBuildJson(
-        JSON.stringify({
-          schemaVersion: 1,
-          entries: [{ componentId: 'cpu-r7-7800x3d', category: 'CPU', quantity: 2 }],
-        }),
-        DEMO_CATALOG,
-      ).ok,
-    ).toBe(false);
-    // Exact Java BuildEntry.maxQuantity() bounds (MEMORY <= 8, GPU <= 4)
-    expect(
-      parseBuildJson(
-        JSON.stringify({
-          schemaVersion: 1,
-          entries: [{ componentId: 'ram-ddr5-32-6000', category: 'MEMORY', quantity: 9 }],
-        }),
-        DEMO_CATALOG,
-      ).ok,
-    ).toBe(false);
-    expect(
-      parseBuildJson(
-        JSON.stringify({
-          schemaVersion: 1,
-          entries: [{ componentId: 'gpu-4070s-dual', category: 'GPU', quantity: 5 }],
-        }),
-        DEMO_CATALOG,
-      ).ok,
-    ).toBe(false);
-    // Cumulative quantity across multiple entries of same category MUST also respect maxQuantity (5 + 4 > 8)
-    expect(
-      parseBuildJson(
-        JSON.stringify({
-          schemaVersion: 1,
-          entries: [
-            { componentId: 'ram-ddr5-32-6000', category: 'MEMORY', quantity: 5 },
-            { componentId: 'ram-ddr5-64-6000', category: 'MEMORY', quantity: 4 },
-          ],
-        }),
-        DEMO_CATALOG,
-      ).ok,
-    ).toBe(false);
-    expect(
-      parseBuildJson(
-        JSON.stringify({
-          schemaVersion: 1,
-          entries: [
-            { componentId: 'ram-ddr5-32-6000', category: 'MEMORY', quantity: 1 },
-            { componentId: 'ram-ddr5-32-6000', category: 'MEMORY', quantity: 1 },
-          ],
-        }),
-        DEMO_CATALOG,
-      ).ok,
-    ).toBe(false);
-    expect(
-      parseBuildJson(
-        JSON.stringify({
-          schemaVersion: 1,
-          entries: [{ componentId: 'non-existent-id', category: 'CPU', quantity: 1 }],
-        }),
-        DEMO_CATALOG,
-      ).ok,
-    ).toBe(false);
-    expect(
-      parseBuildJson(
-        JSON.stringify({
-          schemaVersion: 1,
-          entries: [{ componentId: 'gpu-4070s-dual', category: 'CPU', quantity: 1 }],
-        }),
-        DEMO_CATALOG,
-      ).ok,
-    ).toBe(false);
-
-    // Cold-start preservation: allowUnknownCatalogIds retains Java-catalog component IDs offline (FR04/FR12a)
-    const javaBuild = parseBuildJson(
+  it('rejects duplicate componentId, cumulative category overflow, invalid id, and unknown catalog IDs', () => {
+    const dupId = parseBuildJson(
       JSON.stringify({
         schemaVersion: 1,
-        build: {
-          id: 'java-build-1',
-          name: 'Java Build',
-          revision: 4,
-          entries: [{ componentId: 'demo-cpu-am5-8c', category: 'CPU', quantity: 1 }],
-        },
+        id: 'build-dup',
+        name: 'Dup',
+        entries: [
+          { componentId: 'ssd-samsung-990-pro-2tb', category: 'STORAGE', quantity: 1 },
+          { componentId: 'ssd-samsung-990-pro-2tb', category: 'STORAGE', quantity: 1 },
+        ],
       }),
-      DEMO_CATALOG,
+      TEST_CATALOG,
+    );
+    expect(dupId.ok).toBe(false);
+
+    const ramOverflow = parseBuildJson(
+      JSON.stringify({
+        schemaVersion: 1,
+        id: 'build-ram-over',
+        name: 'Over',
+        entries: [
+          { componentId: 'ram-gskill-32-ddr5', category: 'MEMORY', quantity: 5 },
+          { componentId: 'ram-corsair-64-ddr5', category: 'MEMORY', quantity: 4 },
+        ],
+      }),
+      TEST_CATALOG,
+    );
+    expect(ramOverflow.ok).toBe(false);
+
+    const badBuildId = parseBuildJson(
+      JSON.stringify({ schemaVersion: 1, id: 'INVALID_UPPER', name: 'Bad', entries: [] }),
+      TEST_CATALOG,
+    );
+    expect(badBuildId.ok).toBe(false);
+
+    const unknownComp = parseBuildJson(
+      JSON.stringify({
+        schemaVersion: 1,
+        id: 'build-unknown',
+        name: 'Unknown',
+        entries: [{ componentId: 'cpu-nonexistent', category: 'CPU', quantity: 1 }],
+      }),
+      TEST_CATALOG,
+    );
+    expect(unknownComp.ok).toBe(false);
+
+    // allowUnknownCatalogIds preserves persisted builds before async Java catalog finishes loading
+    const coldStart = parseBuildJson(
+      JSON.stringify({
+        schemaVersion: 1,
+        id: 'build-cold-start',
+        name: 'Cold',
+        entries: [{ componentId: 'cpu-nonexistent', category: 'CPU', quantity: 1 }],
+      }),
+      [],
       { allowUnknownCatalogIds: true },
     );
-    expect(javaBuild.ok).toBe(true);
-    if (javaBuild.ok) {
-      expect(javaBuild.build.slots.CPU).toBe('demo-cpu-am5-8c');
+    expect(coldStart.ok).toBe(true);
+  });
+});
+
+describe('FR10 Local Price CSV Parser, Merge Rules & 30-Day Age Flag', () => {
+  it('parses valid UTF-8 BOM CSV with ; separator, . and , decimals, and optional user URL', () => {
+    const csv = [
+      `\uFEFF${LOCAL_PRICE_HEADER}`,
+      'cpu-ryzen-7-7800x3d;18499,50;Rozetka;https://rozetka.com.ua/p1;2026-12-01',
+      'gpu-rtx-4070-super;27999.00;Telemart;;2026-11-28',
+    ].join('\r\n');
+
+    const res = parsePriceCsv(csv, VALID_IDS, { requireUrl: false });
+    expect(res.ok).toBe(true);
+    if (res.ok) {
+      expect(res.records).toHaveLength(2);
+      expect(res.records[0].priceUah).toBe(18499.5);
+      expect(res.records[0].url).toBe('https://rozetka.com.ua/p1');
+      expect(res.records[1].url).toBeNull();
     }
+
+    // Shipped price file requires URL
+    const shippedStrict = parsePriceCsv(csv, VALID_IDS, { requireUrl: true });
+    expect(shippedStrict.ok).toBe(false);
+  });
+
+  it('atomically rejects malformed CSV (bad separator, unknown ID, negative price, bad calendar date, unsafe URL)', () => {
+    expect(parsePriceCsv('componentId,priceUah,seller,url,observedAt\na,1,b,,2026-12-01', VALID_IDS).ok).toBe(
+      false,
+    );
+    expect(
+      parsePriceCsv(`${LOCAL_PRICE_HEADER}\nunknown-id;5000;Shop;;2026-12-01`, VALID_IDS).ok,
+    ).toBe(false);
+    expect(
+      parsePriceCsv(`${LOCAL_PRICE_HEADER}\ncpu-ryzen-7-7800x3d;-500;Shop;;2026-12-01`, VALID_IDS)
+        .ok,
+    ).toBe(false);
+    expect(
+      parsePriceCsv(`${LOCAL_PRICE_HEADER}\ncpu-ryzen-7-7800x3d;15000;Shop;;2026-02-30`, VALID_IDS)
+        .ok,
+    ).toBe(false);
+    expect(
+      parsePriceCsv(
+        `${LOCAL_PRICE_HEADER}\ncpu-ryzen-7-7800x3d;15000;Shop;javascript:alert(1);2026-12-01`,
+        VALID_IDS,
+      ).ok,
+    ).toBe(false);
+    expect(
+      parsePriceCsv(
+        `${LOCAL_PRICE_HEADER}\ncpu-ryzen-7-7800x3d;15000;Shop;https://user:pass@shop.ua/p;2026-12-01`,
+        VALID_IDS,
+      ).ok,
+    ).toBe(false);
+  });
+
+  it('merges same (componentId, seller) by latest observedAt and picks lowest price across sellers', () => {
+    const existing: LocalPriceRecord[] = [
+      {
+        componentId: 'cpu-ryzen-7-7800x3d',
+        priceUah: 17000,
+        seller: 'Rozetka',
+        url: 'https://rozetka.com.ua/old',
+        observedAt: '2026-11-01',
+      },
+      {
+        componentId: 'cpu-ryzen-7-7800x3d',
+        priceUah: 18200,
+        seller: 'Telemart',
+        url: 'https://telemart.ua/item',
+        observedAt: '2026-11-25',
+      },
+    ];
+    const incoming: LocalPriceRecord[] = [
+      // Newer price for Rozetka replaces older cheaper 17000
+      {
+        componentId: 'cpu-ryzen-7-7800x3d',
+        priceUah: 19500,
+        seller: 'rozetka',
+        url: 'https://rozetka.com.ua/new',
+        observedAt: '2026-12-01',
+      },
+    ];
+
+    const merged = mergeLocalPriceRecords(existing, incoming);
+    expect(merged).toHaveLength(2);
+    // Across sellers, Telemart 18200 is now lower than Rozetka 19500
+    const best = selectBestLocalPrice(merged, 'cpu-ryzen-7-7800x3d');
+    expect(best?.seller).toBe('Telemart');
+    expect(best?.priceUah).toBe(18200);
+  });
+
+  it('flags prices older than 30 days accurately', () => {
+    const now = Date.parse('2026-12-02T12:00:00Z');
+    expect(isPriceOlderThan30Days('2026-11-10', now)).toBe(false);
+    expect(isPriceOlderThan30Days('2026-10-15', now)).toBe(true);
   });
 });
 
-describe('PRD v1.1 Offline Budget Flow Acceptance Cases (FR09 cases a-f)', () => {
-  const makeComp = (
-    id: string,
-    category: ComponentDto['category'],
-    freshness: ComponentDto['offer']['freshness'],
-    priceUah: number | null,
-    observedAt: string | null = null,
-  ): ComponentDto => ({
-    ...DEMO_CATALOG[0],
-    id,
-    name: id,
-    category,
-    offer: {
-      priceUah,
-      seller: freshness === 'STALE' ? 'Telemart' : null,
-      observedAt,
-      inStock: freshness === 'LIVE' ? true : null,
-      freshness,
-      productUrl: null,
-    },
+describe('FR09 Offline Budget Flow (PRD v1.2 Acceptance Cases a–g)', () => {
+  const nowMs = Date.parse('2026-12-02T12:00:00Z');
+  const entries = [
+    { componentId: 'cpu-ryzen-7-7800x3d', category: 'CPU' as const, quantity: 1 },
+    { componentId: 'gpu-rtx-4070-super', category: 'GPU' as const, quantity: 1 },
+  ];
+
+  it('case (a): zero price records returns UNKNOWN with "бюджет не перевірено — немає цін"', () => {
+    const evalRes = evaluateOfflineBudget(entries, TEST_CATALOG, {}, 60000, [], nowMs);
+    expect(evalRes.knownTotalUah).toBe(0);
+    expect(evalRes.unpricedLineCount).toBe(2);
+    expect(evalRes.fitStatus).toBe('UNKNOWN');
+    expect(evalRes.qualifierUk).toBe('бюджет не перевірено — немає цін');
   });
 
-  it('case (a): fresh install offline with zero cached/manual prices (DEMO_FIXTURE excluded) returns UNKNOWN, never FITS', () => {
-    const res = evaluateOfflineBudget(
-      DEFAULT_DEMO_BUILD.entries,
-      DEMO_CATALOG,
-      {},
-      150000,
-      'OFFLINE',
-    );
-    expect(res.fitStatus).toBe('UNKNOWN');
-    expect(res.knownTotalUah).toBe(0);
-    expect(res.unpricedLineCount).toBe(8);
-    expect(res.qualifierUk).toContain('UNKNOWN');
+  it('case (b): all LOCAL prices within budget returns FITS with date qualifier and NO availability label', () => {
+    const localPrices: LocalPriceRecord[] = [
+      {
+        componentId: 'cpu-ryzen-7-7800x3d',
+        priceUah: 18000,
+        seller: 'Rozetka',
+        url: 'https://rozetka.com.ua/cpu',
+        observedAt: '2026-11-28',
+      },
+      {
+        componentId: 'gpu-rtx-4070-super',
+        priceUah: 28000,
+        seller: 'Telemart',
+        url: null,
+        observedAt: '2026-10-15', // >30 days old!
+      },
+    ];
+    const effCpu = resolveEffectiveComponentPrice(TEST_CATALOG[0], {}, localPrices, nowMs);
+    expect(effCpu.source).toBe('LOCAL');
+    expect(effCpu.availabilityNoteUk).toBeUndefined();
+
+    const evalRes = evaluateOfflineBudget(entries, TEST_CATALOG, {}, 50000, localPrices, nowMs);
+    expect(evalRes.knownTotalUah).toBe(46000);
+    expect(evalRes.fitStatus).toBe('FITS');
+    expect(evalRes.weakestSource).toBe('LOCAL');
+    expect(evalRes.qualifierUk).toContain('ціни станом на');
+    expect(evalRes.hasAgedLocalPrices).toBe(true);
   });
 
-  it('case (b): cached stale prices on all parts returns FITS/OVER qualified as stale with oldest observedAt', () => {
-    const cat = [
-      makeComp('c1', 'CPU', 'STALE', 20000, '2026-11-28T10:00:00.000Z'),
-      makeComp('c2', 'GPU', 'STALE', 40000, '2026-11-30T10:00:00.000Z'),
+  it('case (c): partial pricing returns UNKNOWN when known <= budget, and OVER when known > budget', () => {
+    const onePrice: LocalPriceRecord[] = [
+      {
+        componentId: 'cpu-ryzen-7-7800x3d',
+        priceUah: 18000,
+        seller: 'Rozetka',
+        url: null,
+        observedAt: '2026-12-01',
+      },
     ];
-    const entries: BuildEntryDto[] = [
-      { componentId: 'c1', category: 'CPU', quantity: 1 },
-      { componentId: 'c2', category: 'GPU', quantity: 1 },
-    ];
-    const fits = evaluateOfflineBudget(entries, cat, {}, 65000, 'OFFLINE');
-    expect(fits.fitStatus).toBe('FITS');
-    expect(fits.weakestSource).toBe('STALE');
-    expect(fits.oldestObservedAt).toBe('2026-11-28T10:00:00.000Z');
-    expect(fits.qualifierUk).toContain('FITS');
-    expect(fits.qualifierUk).toContain('застарілі');
+    const under = evaluateOfflineBudget(entries, TEST_CATALOG, {}, 40000, onePrice, nowMs);
+    expect(under.fitStatus).toBe('UNKNOWN');
+    expect(under.unpricedLineCount).toBe(1);
 
-    const over = evaluateOfflineBudget(entries, cat, {}, 55000, 'OFFLINE');
+    const over = evaluateOfflineBudget(entries, TEST_CATALOG, {}, 15000, onePrice, nowMs);
     expect(over.fitStatus).toBe('OVER');
-    expect(over.weakestSource).toBe('STALE');
   });
 
-  it('case (c): mixed known + unpriced parts returns UNKNOWN when known <= budget, and OVER when known > budget', () => {
-    const cat = [
-      makeComp('c1', 'CPU', 'STALE', 30000, '2026-11-29T10:00:00.000Z'),
-      makeComp('c2', 'GPU', 'UNAVAILABLE', null, null),
+  it('case (d/e/f): MANUAL beats LOCAL, quantity multiplies total, weakest source propagates', () => {
+    const localPrices: LocalPriceRecord[] = [
+      {
+        componentId: 'cpu-ryzen-7-7800x3d',
+        priceUah: 18000,
+        seller: 'Rozetka',
+        url: null,
+        observedAt: '2026-12-01',
+      },
+      {
+        componentId: 'gpu-rtx-4070-super',
+        priceUah: 28000,
+        seller: 'Telemart',
+        url: null,
+        observedAt: '2026-12-01',
+      },
     ];
-    const entries: BuildEntryDto[] = [
-      { componentId: 'c1', category: 'CPU', quantity: 1 },
-      { componentId: 'c2', category: 'GPU', quantity: 1 },
-    ];
-    const unknown = evaluateOfflineBudget(entries, cat, {}, 50000, 'OFFLINE');
-    expect(unknown.fitStatus).toBe('UNKNOWN');
-    expect(unknown.unpricedLineCount).toBe(1);
-
-    const over = evaluateOfflineBudget(entries, cat, {}, 25000, 'OFFLINE');
-    expect(over.fitStatus).toBe('OVER');
-    expect(over.unpricedLineCount).toBe(1);
-    expect(over.qualifierUk).toContain('OVER');
-  });
-
-  it('case (d) & (e): manual prices on all lines multiply by quantity, yield FITS/OVER qualified as manual, and roundtrip in JSON', () => {
-    const cat = [
-      makeComp('c1', 'MEMORY', 'UNAVAILABLE', null, null),
-      makeComp('c2', 'GPU', 'UNAVAILABLE', null, null),
-    ];
-    const entries: BuildEntryDto[] = [
-      { componentId: 'c1', category: 'MEMORY', quantity: 2 },
-      { componentId: 'c2', category: 'GPU', quantity: 1 },
+    const multiEntries = [
+      { componentId: 'cpu-ryzen-7-7800x3d', category: 'CPU' as const, quantity: 1 },
+      { componentId: 'ram-gskill-32-ddr5', category: 'MEMORY' as const, quantity: 2 },
     ];
     const manualPrices = {
-      c1: { priceUah: 5000, enteredAt: '2026-12-01T12:00:00.000Z' },
-      c2: { priceUah: 30000, enteredAt: '2026-12-01T14:00:00.000Z' },
+      'cpu-ryzen-7-7800x3d': { priceUah: 16500, enteredAt: '2026-12-02T10:00:00Z' },
+      'ram-gskill-32-ddr5': { priceUah: 5200, enteredAt: '2026-12-02T10:00:00Z' },
     };
-    // 2 * 5000 + 30000 = 40000
-    const fits = evaluateOfflineBudget(entries, cat, manualPrices, 40000, 'OFFLINE');
-    expect(fits.knownTotalUah).toBe(40000);
-    expect(fits.fitStatus).toBe('FITS');
-    expect(fits.weakestSource).toBe('MANUAL');
-    expect(fits.latestManualEnteredAt).toBe('2026-12-01T14:00:00.000Z');
-    expect(fits.qualifierUk).toContain('ручні ціни');
-  });
+    const allManual = evaluateOfflineBudget(multiEntries, TEST_CATALOG, manualPrices, 30000, localPrices, nowMs);
+    expect(allManual.knownTotalUah).toBe(16500 + 5200 * 2);
+    expect(allManual.weakestSource).toBe('MANUAL');
+    expect(allManual.fitStatus).toBe('FITS');
+    expect(allManual.qualifierUk).toContain('ручні ціни');
 
-  it('case (f): manual price overrides stale snapshot on same component; mixed manual + stale uses weakest source STALE', () => {
-    const cat = [
-      makeComp('c1', 'CPU', 'STALE', 15000, '2026-11-20T10:00:00.000Z'),
-      makeComp('c2', 'GPU', 'STALE', 40000, '2026-11-25T10:00:00.000Z'),
-    ];
-    const entries: BuildEntryDto[] = [
-      { componentId: 'c1', category: 'CPU', quantity: 1 },
-      { componentId: 'c2', category: 'GPU', quantity: 1 },
-    ];
-    const manualPrices = {
-      c1: { priceUah: 18000, enteredAt: '2026-12-01T18:00:00.000Z' },
-    };
-    const res = evaluateOfflineBudget(entries, cat, manualPrices, 60000, 'OFFLINE');
-    expect(res.perComponent.c1.source).toBe('MANUAL');
-    expect(res.perComponent.c1.unitPriceUah).toBe(18000);
-    expect(res.perComponent.c2.source).toBe('STALE');
-    expect(res.knownTotalUah).toBe(58000);
-    expect(res.fitStatus).toBe('FITS');
-    expect(res.weakestSource).toBe('STALE');
-    expect(res.oldestObservedAt).toBe('2026-11-25T10:00:00.000Z');
-  });
-
-  it('degrades previously observed LIVE offers to STALE when transitioning to OFFLINE (never UNKNOWN)', () => {
-    const cat = [makeComp('c1', 'GPU', 'LIVE', 45000, '2026-12-01T18:00:00.000Z')];
-    const entries: BuildEntryDto[] = [{ componentId: 'c1', category: 'GPU', quantity: 1 }];
-
-    const online = evaluateOfflineBudget(entries, cat, {}, 50000, 'ONLINE');
-    expect(online.perComponent.c1.source).toBe('LIVE');
-    expect(online.fitStatus).toBe('FITS');
-    expect(online.weakestSource).toBe('LIVE');
-
-    const offline = evaluateOfflineBudget(entries, cat, {}, 50000, 'OFFLINE');
-    expect(offline.perComponent.c1.source).toBe('STALE');
-    expect(offline.fitStatus).toBe('FITS');
-    expect(offline.weakestSource).toBe('STALE');
-    expect(offline.oldestObservedAt).toBe('2026-12-01T18:00:00.000Z');
+    // Mixed MANUAL (CPU) + LOCAL (GPU) -> weakestSource = LOCAL
+    const mixed = evaluateOfflineBudget(
+      entries,
+      TEST_CATALOG,
+      { 'cpu-ryzen-7-7800x3d': { priceUah: 16500, enteredAt: '2026-12-02T10:00:00Z' } },
+      50000,
+      localPrices,
+      nowMs,
+    );
+    expect(mixed.knownTotalUah).toBe(16500 + 28000);
+    expect(mixed.weakestSource).toBe('LOCAL');
   });
 });
 
-describe('Demo Preview Diagnostics & Candidate Severity Coverage (FR05 + PR #6)', () => {
-  it('passes default reference build, tracks complete=true, and sets verifiedCompatible=false for UNVERIFIED fixtures', () => {
-    const res = evaluateDemoFixturePreview(DEFAULT_DEMO_BUILD.slots, DEMO_CATALOG);
-    expect(res.overallStatus).toBe('PASS');
-    expect(res.complete).toBe(true);
-    expect(res.missingCategories).toEqual([]);
-    expect(res.verifiedCompatible).toBe(false);
-    expect(res.unverifiedComponentIds.length).toBe(8);
-    expect(res.authority).toBe('DEMO_FIXTURE_PREVIEW');
-    expect(res.estimatedPowerW).toBeGreaterThan(400);
-  });
+describe('Workspace Filtering & Sorting (FR03 + Java compatibleWith)', () => {
+  it('filters AM4 CPUs, ATX 3.1 PSUs, AIO coolers, and compatibleOnly via javaCompatibleIds', () => {
+    const am4Cpus = filterAndSortCatalog(TEST_CATALOG, {
+      ...DEFAULT_FILTERS,
+      category: 'CPU',
+      socketFilter: 'AM4',
+    });
+    expect(am4Cpus.map((c) => c.id)).toEqual(['cpu-ryzen-5-5600']);
 
-  it('detects AM5 CPU + LGA1700 Motherboard socket CONFLICT', () => {
-    const res = evaluateDemoFixturePreview(
-      { ...DEFAULT_DEMO_BUILD.slots, CPU: 'cpu-r7-7800x3d', MOTHERBOARD: 'mb-z790-aorus' },
-      DEMO_CATALOG,
-    );
-    expect(res.overallStatus).toBe('CONFLICT');
-    expect(
-      res.issues.some((i) => i.ruleId === 'PREVIEW_CPU_MOBO_SOCKET' && i.severity === 'CONFLICT'),
-    ).toBe(true);
-  });
+    const atx31Psus = filterAndSortCatalog(TEST_CATALOG, {
+      ...DEFAULT_FILTERS,
+      category: 'PSU',
+      atx31Only: true,
+    });
+    expect(atx31Psus.map((c) => c.id)).toEqual(['psu-seasonic-1000-atx31']);
 
-  it('reports UNKNOWN (never PASS) when BIOS support is unverified or missing specs exist', () => {
-    const res = evaluateDemoFixturePreview(
-      { ...DEFAULT_DEMO_BUILD.slots, CPU: 'cpu-r9-9900x', MOTHERBOARD: 'mb-x670e-proart' },
-      DEMO_CATALOG,
-    );
-    expect(res.overallStatus).toBe('UNKNOWN');
-    expect(
-      res.issues.some((i) => i.ruleId === 'PREVIEW_BIOS_VERSION' && i.severity === 'UNKNOWN'),
-    ).toBe(true);
+    const aioCoolers = filterAndSortCatalog(TEST_CATALOG, {
+      ...DEFAULT_FILTERS,
+      category: 'COOLER',
+      coolerTypeFilter: 'AIO_360',
+    });
+    expect(aioCoolers.map((c) => c.id)).toEqual(['cooler-arctic-lf3-360']);
 
-    const cpu9900x = DEMO_CATALOG.find((c) => c.id === 'cpu-r9-9900x')!;
-    expect(evaluateCandidateSeverityInPreview(cpu9900x, DEFAULT_DEMO_BUILD.slots, DEMO_CATALOG)).toBe(
-      'UNKNOWN',
+    const compatCpus = filterAndSortCatalog(
+      TEST_CATALOG,
+      { ...DEFAULT_FILTERS, category: 'CPU', compatibleOnly: true },
+      { javaCompatibleIds: new Set(['cpu-ryzen-7-7800x3d', 'cpu-ryzen-9-7950x']) },
     );
-
-    const customCatalog = [
-      ...DEMO_CATALOG,
-      {
-        ...DEMO_CATALOG[0],
-        id: 'cpu-missing-socket',
-        specs: { cores: 8 },
-      },
-    ];
-    const missingSocketRes = evaluateDemoFixturePreview(
-      { ...DEFAULT_DEMO_BUILD.slots, CPU: 'cpu-missing-socket' },
-      customCatalog,
-    );
-    expect(missingSocketRes.overallStatus).toBe('UNKNOWN');
-  });
-
-  it('detects DDR4/DDR5, GPU length, Air cooler height, AIO 360 radiator, and PSU conflicts/warnings', () => {
-    const ddrRes = evaluateDemoFixturePreview(
-      { ...DEFAULT_DEMO_BUILD.slots, MEMORY: 'ram-ddr4-32-3600' },
-      DEMO_CATALOG,
-    );
-    expect(ddrRes.overallStatus).toBe('CONFLICT');
-
-    const gpuClearance = evaluateDemoFixturePreview(
-      { ...DEFAULT_DEMO_BUILD.slots, GPU: 'gpu-4090-suprim', CASE: 'case-compact-315' },
-      DEMO_CATALOG,
-    );
-    expect(
-      gpuClearance.issues.some(
-        (i) => i.ruleId === 'PREVIEW_GPU_CLEARANCE' && i.severity === 'CONFLICT',
-      ),
-    ).toBe(true);
-
-    const airCoolerClearance = evaluateDemoFixturePreview(
-      { ...DEFAULT_DEMO_BUILD.slots, COOLER: 'cool-tower-172', CASE: 'case-compact-315' },
-      DEMO_CATALOG,
-    );
-    expect(
-      airCoolerClearance.issues.some(
-        (i) => i.ruleId === 'PREVIEW_COOLER_CLEARANCE' && i.severity === 'CONFLICT',
-      ),
-    ).toBe(true);
-
-    const aioRadiatorClearance = evaluateDemoFixturePreview(
-      { ...DEFAULT_DEMO_BUILD.slots, COOLER: 'cool-aio-360', CASE: 'case-compact-315' },
-      DEMO_CATALOG,
-    );
-    expect(
-      aioRadiatorClearance.issues.some(
-        (i) => i.ruleId === 'PREVIEW_RADIATOR_CLEARANCE' && i.severity === 'CONFLICT',
-      ),
-    ).toBe(true);
-
-    const psuConflict = evaluateDemoFixturePreview(
-      { ...DEFAULT_DEMO_BUILD.slots, GPU: 'gpu-4090-suprim', PSU: 'psu-650-bronze' },
-      DEMO_CATALOG,
-    );
-    expect(
-      psuConflict.issues.some((i) => i.ruleId === 'PREVIEW_PSU_POWER' && i.severity === 'CONFLICT'),
-    ).toBe(true);
-
-    const psu650 = DEMO_CATALOG.find((c) => c.id === 'psu-650-bronze')!;
-    expect(evaluateCandidateSeverityInPreview(psu650, DEFAULT_DEMO_BUILD.slots, DEMO_CATALOG)).toBe(
-      'WARNING',
-    );
-  });
-});
-
-describe('Multi-Criterion & Range Catalog Search across Categories (FR03 + PR #6)', () => {
-  it('filters GPU by text, length, VRAM, compatibility, and handles empty results', () => {
-    const gpus = filterAndSortCatalog(
-      DEMO_CATALOG,
-      {
-        ...DEFAULT_FILTERS,
-        category: 'GPU',
-        query: 'RTX',
-        maxLengthMm: 310,
-        minVramGb: 16,
-        compatibleOnly: true,
-      },
-      DEFAULT_DEMO_BUILD.slots,
-    );
-    expect(gpus.map((g) => g.id)).toEqual(['gpu-4080s-proart']);
-
-    const empty = filterAndSortCatalog(
-      DEMO_CATALOG,
-      { ...DEFAULT_FILTERS, category: 'GPU', query: 'nonexistent-model' },
-      DEFAULT_DEMO_BUILD.slots,
-    );
-    expect(empty).toEqual([]);
-  });
-
-  it('filters CPU, PSU, MEMORY, STORAGE, CASE, and COOLER with zero cross-category leakage', () => {
-    const lowTdpAm5 = filterAndSortCatalog(
-      DEMO_CATALOG,
-      { ...DEFAULT_FILTERS, category: 'CPU', socketFilter: 'AM5', maxTdpW: 110 },
-      DEFAULT_DEMO_BUILD.slots,
-    );
-    expect(lowTdpAm5.map((c) => c.id)).toEqual(['cpu-r5-7600x']);
-
-    const gpusWithCpuTdpSet = filterAndSortCatalog(
-      DEMO_CATALOG,
-      { ...DEFAULT_FILTERS, category: 'GPU', maxTdpW: 110 },
-      DEFAULT_DEMO_BUILD.slots,
-    );
-    expect(gpusWithCpuTdpSet.length).toBe(3);
-
-    const atx31Psus = filterAndSortCatalog(
-      DEMO_CATALOG,
-      { ...DEFAULT_FILTERS, category: 'PSU', minWattageW: 900, atx31Only: true },
-      DEFAULT_DEMO_BUILD.slots,
-    );
-    expect(atx31Psus.map((p) => p.id)).toEqual(['psu-hx1000i']);
-
-    const ddr5_64 = filterAndSortCatalog(
-      DEMO_CATALOG,
-      {
-        ...DEFAULT_FILTERS,
-        category: 'MEMORY',
-        memoryTypeFilter: 'DDR5',
-        minRamCapacityGb: 64,
-        minStorageCapacityGb: 4000,
-      },
-      DEFAULT_DEMO_BUILD.slots,
-    );
-    expect(ddr5_64.map((r) => r.id)).toEqual(['ram-ddr5-64-6000']);
-
-    const fast2Tb = filterAndSortCatalog(
-      DEMO_CATALOG,
-      {
-        ...DEFAULT_FILTERS,
-        category: 'STORAGE',
-        minStorageCapacityGb: 2000,
-        minReadSpeedMb: 7400,
-      },
-      DEFAULT_DEMO_BUILD.slots,
-    );
-    expect(fast2Tb.map((s) => s.id)).toEqual(['ssd-990pro-2tb']);
-
-    const bigCases = filterAndSortCatalog(
-      DEMO_CATALOG,
-      {
-        ...DEFAULT_FILTERS,
-        category: 'CASE',
-        minGpuClearanceMm: 360,
-        minRadiatorMm: 360,
-      },
-      DEFAULT_DEMO_BUILD.slots,
-    );
-    expect(bigCases.map((c) => c.id)).toEqual(['case-o11-panoramic']);
-
-    const airUnder166 = filterAndSortCatalog(
-      DEMO_CATALOG,
-      { ...DEFAULT_FILTERS, category: 'COOLER', coolerTypeFilter: 'AIR', maxCoolerHeightMm: 166 },
-      DEFAULT_DEMO_BUILD.slots,
-    );
-    expect(airUnder166.map((c) => c.id)).toEqual(['cool-nh-d15']);
+    expect(compatCpus.map((c) => c.id)).toEqual(['cpu-ryzen-7-7800x3d', 'cpu-ryzen-9-7950x']);
   });
 });

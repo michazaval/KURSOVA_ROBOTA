@@ -13,14 +13,14 @@ import {
   PanelRightOpen,
   Sparkles,
   Trash2,
-  Wind,
 } from 'lucide-react';
 import { CATEGORY_META, CATEGORY_ORDER } from '../types/domain';
 import type { ComponentCategory } from '../types/domain';
 import type { CameraPreset } from '../types/ui';
 import { useForge } from '../store/useForgeStore';
 import { useTelemetryValue } from '../store/TelemetryContext';
-import { formatObservedAt, formatUah, getComponentById } from '../data/demoFixtures';
+import { formatObservedAt, formatUah, getComponentById } from '../data/buildSchema';
+import { formatIsoDateShortUk } from '../data/localPrices';
 import { resolveEffectiveComponentPrice } from '../data/budget';
 import { openSafeExternalUrl } from '../data/apiClient';
 import { CategoryIcon } from './Icons';
@@ -66,8 +66,8 @@ export const StudioView: React.FC = () => {
     build,
     catalog,
     validation,
+    localPrices,
     budgetEvaluation,
-    health,
     selectedSlot,
     focusSlotIn3D,
     selectComponent,
@@ -91,7 +91,7 @@ export const StudioView: React.FC = () => {
 
   const slotSeverityMap = useMemo(() => {
     const map = new Map<ComponentCategory, 'CONFLICT' | 'WARNING' | 'UNKNOWN' | 'PASS'>();
-    for (const issue of validation.issues) {
+    for (const issue of validation?.issues ?? []) {
       for (const slot of issue.affectedSlots) {
         const cur = map.get(slot);
         if (issue.severity === 'CONFLICT') map.set(slot, 'CONFLICT');
@@ -102,11 +102,11 @@ export const StudioView: React.FC = () => {
       }
     }
     return map;
-  }, [validation.issues]);
+  }, [validation]);
 
   const currentComponent = getComponentById(catalog, build.slots[selectedSlot]);
   const currentPrice = currentComponent
-    ? resolveEffectiveComponentPrice(currentComponent, build.manualPrices, health.networkMode)
+    ? resolveEffectiveComponentPrice(currentComponent, build.manualPrices, localPrices)
     : null;
   const filledSlotCount = CATEGORY_ORDER.filter((c) => build.slots[c]).length;
 
@@ -177,15 +177,22 @@ export const StudioView: React.FC = () => {
               </span>
               {budgetEvaluation.knownTotalUah > 0 && (
                 <div className="mt-0.5 font-mono text-[9.5px] text-[var(--text-muted)]">
-                  {budgetEvaluation.weakestSource ?? 'UNKNOWN'}
+                  {budgetEvaluation.weakestSource === 'LOCAL'
+                    ? `ціна станом на ${formatIsoDateShortUk(budgetEvaluation.oldestObservedAt)}`
+                    : (budgetEvaluation.weakestSource ?? 'UNKNOWN')}
                   {budgetEvaluation.unpricedLineCount > 0
                     ? ` · +${budgetEvaluation.unpricedLineCount} без ціни`
                     : ''}
                 </div>
               )}
+              {budgetEvaluation.hasAgedLocalPrices && (
+                <div className="mt-0.5 font-mono text-[9.5px] text-[var(--status-warning)]">
+                  може бути неактуальною (&gt;30 дн.)
+                </div>
+              )}
             </div>
             <span className="font-mono text-[10px] text-[var(--text-muted)]">
-              ~{validation.estimatedPowerW} Вт
+              {validation ? `~${validation.estimatedPowerW} Вт` : '— Вт'}
             </span>
           </div>
 
@@ -212,8 +219,9 @@ export const StudioView: React.FC = () => {
               const comp = getComponentById(catalog, build.slots[cat]);
               const isSelected = selectedSlot === cat;
               const sev = slotSeverityMap.get(cat);
-              const dotColor =
-                sev === 'CONFLICT'
+              const dotColor = !validation
+                ? 'var(--status-na)'
+                : sev === 'CONFLICT'
                   ? 'var(--status-conflict)'
                   : sev === 'UNKNOWN'
                     ? 'var(--status-unknown)'
@@ -250,16 +258,22 @@ export const StudioView: React.FC = () => {
                         <span className="text-[10px] font-medium tracking-[0.06em] uppercase text-[var(--text-muted)]">
                           {CATEGORY_META[cat].labelUk}
                         </span>
-                        {comp && (
+                        {comp ? (
                           <span
                             className="h-1.5 w-1.5 shrink-0 rounded-full"
                             style={{ backgroundColor: dotColor }}
-                            title={sev ?? 'PASS'}
+                            title={validation ? (sev ?? 'PASS') : 'Очікування Java Core'}
                           />
-                        )}
+                        ) : build.slots[cat] ? (
+                          <span
+                            className="h-1.5 w-1.5 shrink-0 rounded-full"
+                            style={{ backgroundColor: 'var(--status-warning)' }}
+                            title="ID відсутній у поточному каталозі"
+                          />
+                        ) : null}
                       </div>
                       <div className="mt-0.5 truncate text-[12.5px] font-medium tracking-[-0.005em] text-[var(--text-primary)]">
-                        {comp ? comp.name : 'Не обрано'}
+                        {comp ? comp.name : build.slots[cat] ? `ID: ${build.slots[cat]}` : 'Не обрано'}
                       </div>
                     </div>
                   </div>
@@ -288,7 +302,7 @@ export const StudioView: React.FC = () => {
         </div>
       </aside>
 
-      {/* Bottom Floating Stage Controls Capsule */}
+      {/* Bottom Floating Stage Controls Capsule (PRD v1.2 — zero airflow toggle) */}
       <div className="forge-panel absolute bottom-4 left-1/2 z-30 flex w-max max-w-[calc(100vw-32px)] -translate-x-1/2 items-center gap-1.5 overflow-x-auto whitespace-nowrap px-2.5 py-1.5">
         <div className="flex shrink-0 items-center gap-0.5 border-r border-[var(--border-subtle)] pr-2">
           {CAMERA_OPTIONS.map((cam) => {
@@ -352,17 +366,6 @@ export const StudioView: React.FC = () => {
 
         <button
           type="button"
-          onClick={() => updateSceneControls({ showAirflow: !sceneControls.showAirflow })}
-          aria-label="Показати ілюстративні потоки повітря"
-          aria-pressed={sceneControls.showAirflow}
-          className={`forge-btn !px-2 !py-1 ${sceneControls.showAirflow ? 'forge-btn-accent' : ''}`}
-          title="Ілюстративні потоки повітря (освітня схема, не CFD)"
-        >
-          <Wind className="h-3.5 w-3.5" />
-        </button>
-
-        <button
-          type="button"
           onClick={() => updateSceneControls({ showTelemetry: !sceneControls.showTelemetry })}
           aria-label="Показати телеметрію продуктивності 3D"
           aria-pressed={sceneControls.showTelemetry}
@@ -417,14 +420,17 @@ export const StudioView: React.FC = () => {
                 <span
                   className="h-1.5 w-1.5 rounded-full"
                   style={{
-                    backgroundColor:
-                      validation.overallStatus === 'CONFLICT'
+                    backgroundColor: !validation
+                      ? 'var(--status-na)'
+                      : validation.overallStatus === 'CONFLICT'
                         ? 'var(--status-conflict)'
                         : validation.overallStatus === 'UNKNOWN'
                           ? 'var(--status-unknown)'
                           : validation.overallStatus === 'WARNING'
                             ? 'var(--status-warning)'
-                            : 'var(--status-pass)',
+                            : validation.overallStatus === 'NOT_APPLICABLE'
+                              ? 'var(--status-na)'
+                              : 'var(--status-pass)',
                   }}
                 />
               </button>
@@ -465,7 +471,8 @@ export const StudioView: React.FC = () => {
                               ? 'bg-amber-500/15 text-[var(--status-warning)]'
                               : currentPrice.source === 'LIVE'
                                 ? 'bg-emerald-500/15 text-[var(--status-pass)]'
-                                : currentPrice.source === 'MANUAL'
+                                : currentPrice.source === 'MANUAL' ||
+                                    currentPrice.source === 'LOCAL'
                                   ? 'bg-[var(--accent-muted)] text-[var(--accent)]'
                                   : 'bg-[var(--bg-canvas)] text-[var(--text-muted)]'
                           }`}
@@ -499,20 +506,27 @@ export const StudioView: React.FC = () => {
                         <div className="mt-0.5 font-mono text-[10px] text-[var(--text-muted)]">
                           {currentPrice.source === 'MANUAL'
                             ? `Вручну (FR09) · ${formatObservedAt(currentPrice.timestamp)}`
-                            : currentPrice.source === 'UNKNOWN'
-                              ? 'Офер відсутній'
-                              : `${currentComponent.offer.seller ?? 'Ринок'} · ${formatObservedAt(currentPrice.timestamp)}`}
+                            : currentPrice.source === 'LOCAL'
+                              ? `${currentPrice.seller ?? 'Локальний файл'} · ціна станом на ${formatIsoDateShortUk(currentPrice.timestamp)}`
+                              : currentPrice.source === 'UNKNOWN'
+                                ? 'Немає ціни (імпортуйте CSV або введіть вручну)'
+                                : `${currentPrice.seller ?? 'Ринок'} · ${formatObservedAt(currentPrice.timestamp)}`}
                         </div>
+                        {currentPrice.isAgedOver30Days && (
+                          <div className="mt-0.5 font-mono text-[10px] text-[var(--status-warning)]">
+                            може бути неактуальною
+                          </div>
+                        )}
                         {currentPrice.source === 'LIVE' && currentPrice.availabilityNoteUk && (
                           <div className="font-mono text-[10px] text-[var(--text-secondary)]">
                             {currentPrice.availabilityNoteUk}
                           </div>
                         )}
                       </div>
-                      {currentComponent.offer.productUrl && (
+                      {currentPrice.productUrl && (
                         <button
                           type="button"
-                          onClick={() => void handleOpenOfferUrl(currentComponent.offer.productUrl!)}
+                          onClick={() => void handleOpenOfferUrl(currentPrice.productUrl!)}
                           className="forge-btn !py-1.5"
                         >
                           <span>Магазин</span>
@@ -520,6 +534,26 @@ export const StudioView: React.FC = () => {
                         </button>
                       )}
                     </div>
+                  </div>
+                ) : build.slots[selectedSlot] ? (
+                  <div className="forge-surface flex items-center justify-between gap-2 p-3.5 text-xs text-[var(--text-secondary)]">
+                    <div className="min-w-0">
+                      <div className="font-medium text-[var(--status-warning)]">
+                        Незнайдений у каталозі компонент
+                      </div>
+                      <div className="mt-0.5 truncate font-mono text-[11px] text-[var(--text-muted)]">
+                        ID: {build.slots[selectedSlot]}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => selectComponent(selectedSlot, null)}
+                      aria-label={`Очистити слот ${CATEGORY_META[selectedSlot].labelUk}`}
+                      title="Прибрати компонент зі слота"
+                      className="rounded-[6px] p-1.5 text-[var(--text-muted)] transition-colors hover:bg-[var(--bg-canvas)] hover:text-[var(--status-conflict)]"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
                   </div>
                 ) : (
                   <div className="forge-surface p-3.5 text-xs text-[var(--text-secondary)]">
@@ -540,7 +574,7 @@ export const StudioView: React.FC = () => {
                     const effPrice = resolveEffectiveComponentPrice(
                       item,
                       build.manualPrices,
-                      health.networkMode,
+                      localPrices,
                     );
                     return (
                       <button
@@ -607,17 +641,14 @@ export const StudioView: React.FC = () => {
             )}
           </div>
 
-          {/* Quiet FR07 Approximate-Geometry Note inside Inspector Footer (removed from 3D stage) */}
+          {/* Quiet FR07 Approximate-Geometry Note inside Inspector Footer */}
           <div
             title="3D-модель є орієнтовною візуалізацією габаритів та розташування вузлів (FR07), а не інженерним CAD-кресленням виробника."
             className="flex items-center justify-between gap-2 border-t border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-4 py-2.5 text-[10.5px] text-[var(--text-muted)]"
           >
             <span className="flex items-center gap-1.5 truncate">
               <Info className="h-3.5 w-3.5 shrink-0 text-[var(--text-secondary)]" />
-              <span className="truncate">
-                3D-геометрія орієнтовна
-                {sceneControls.showAirflow ? ' · потоки ілюстративні (не CFD)' : ''}
-              </span>
+              <span className="truncate">3D-геометрія орієнтовна</span>
             </span>
             <span className="shrink-0 font-mono text-[10px]">Alt+2</span>
           </div>

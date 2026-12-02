@@ -20,21 +20,6 @@ const localApiToken =
 const localApiPort = parseSafePort(process.env.FORGE_API_PORT, 18742);
 const ALLOWED_METHODS = new Set(['GET', 'POST', 'PUT', 'PATCH', 'DELETE']);
 const MAX_LOCAL_RESPONSE_BYTES = 16 * 1024 * 1024;
-const MAX_REMOTE_HEALTH_BYTES = 256 * 1024;
-const MAX_COPILOT_RESPONSE_BYTES = 2 * 1024 * 1024;
-
-function isAllowedRemoteOriginUrl(targetUrl: string): boolean {
-  if (isSafeExternalUrl(targetUrl)) return true;
-  if (process.env.FORGE_ALLOW_LOCAL_REMOTE_MOCK === '1') {
-    try {
-      const u = new URL(targetUrl);
-      return u.protocol === 'http:' && (u.hostname === '127.0.0.1' || u.hostname === 'localhost');
-    } catch {
-      return false;
-    }
-  }
-  return false;
-}
 
 async function readTextCapped(res: Response, maxBytes: number): Promise<string | null> {
   const contentLength = Number(res.headers.get('content-length') ?? '0');
@@ -152,102 +137,10 @@ app.whenReady().then(() => {
     callback(false);
   });
 
-  ipcMain.handle('forge:get-remote-server-url', () => {
-    return process.env.FORGE_REMOTE_SERVER_URL ?? 'https://api.zalupagriz.dev';
-  });
-
-  /**
-   * PRD v1.1 FR12a/FR12c CORS-free remote /api/v1/health probe executed in main process
-   * with redirect: 'manual', no-store cache, 256 KB cap, and 3s timeout.
-   */
-  ipcMain.handle(
-    'forge:probe-remote-health',
-    async (): Promise<{
-      reachable: boolean;
-      status: number;
-      contentType: string | null;
-      bodyText: string;
-      isRedirect: boolean;
-    }> => {
-      const origin = (process.env.FORGE_REMOTE_SERVER_URL ?? 'https://api.zalupagriz.dev')
-        .trim()
-        .replace(/\/+$/, '');
-      const url = `${origin}/api/v1/health?_t=${Date.now()}`;
-      if (!isAllowedRemoteOriginUrl(url)) {
-        return { reachable: false, status: 0, contentType: null, bodyText: '', isRedirect: false };
-      }
-      const controller = new AbortController();
-      const timeout = setTimeout(() => controller.abort(), 3000);
-      try {
-        const res = await fetch(url, {
-          method: 'GET',
-          redirect: 'manual',
-          cache: 'no-store',
-          signal: controller.signal,
-          headers: { Accept: 'application/json' },
-        });
-        const isRedirect = res.status >= 300 && res.status < 400;
-        const bodyText = isRedirect ? '' : ((await readTextCapped(res, MAX_REMOTE_HEALTH_BYTES)) ?? '');
-        return {
-          reachable: true,
-          status: res.status,
-          contentType: res.headers.get('content-type'),
-          bodyText,
-          isRedirect,
-        };
-      } catch {
-        return { reachable: false, status: 0, contentType: null, bodyText: '', isRedirect: false };
-      } finally {
-        clearTimeout(timeout);
-      }
-    },
-  );
-
-  /**
-   * Narrow CORS-free IPC proxy to remote FORGE Copilot (/api/v1/assistant/chat).
-   */
-  ipcMain.handle(
-    'forge:copilot-chat',
-    async (
-      _event,
-      payload: { prompt?: unknown; slots?: unknown },
-    ): Promise<{ ok: boolean; status: number; bodyText: string }> => {
-      const origin = (process.env.FORGE_REMOTE_SERVER_URL ?? 'https://api.zalupagriz.dev')
-        .trim()
-        .replace(/\/+$/, '');
-      const url = `${origin}/api/v1/assistant/chat`;
-      if (!isAllowedRemoteOriginUrl(url) || typeof payload?.prompt !== 'string') {
-        return { ok: false, status: 400, bodyText: '' };
-      }
-      const bodyStr = JSON.stringify({ prompt: payload.prompt.slice(0, 4000), slots: payload.slots ?? {} });
-      const controller = new AbortController();
-      const timeout = setTimeout(() => controller.abort(), 15000);
-      try {
-        const res = await fetch(url, {
-          method: 'POST',
-          headers: {
-            Accept: 'application/json',
-            'Content-Type': 'application/json',
-            'Content-Length': String(Buffer.byteLength(bodyStr, 'utf8')),
-          },
-          body: bodyStr,
-          redirect: 'manual',
-          signal: controller.signal,
-        });
-        const text = (await readTextCapped(res, MAX_COPILOT_RESPONSE_BYTES)) ?? '';
-        return { ok: res.ok, status: res.status, bodyText: text };
-      } catch {
-        return { ok: false, status: 0, bodyText: '' };
-      } finally {
-        clearTimeout(timeout);
-      }
-    },
-  );
-
   /**
    * Narrow IPC proxy to Claude's local Java desktop-api (PR #6 CONTRACT.md):
-   * - Loopback 127.0.0.1 only, no CORS needed in renderer
-   * - Attaches per-launch X-Forge-Token + explicit Content-Length (required by Java API)
+   * - Offline-only loopback 127.0.0.1, zero external network calls (PRD v1.2)
+   * - Attaches per-launch X-Forge-Token (>=32 chars) + explicit Content-Length
    */
   ipcMain.handle(
     'forge:local-api-request',
@@ -258,7 +151,12 @@ app.whenReady().then(() => {
       const method = typeof req?.method === 'string' ? req.method.toUpperCase() : 'GET';
       const apiPath = typeof req?.path === 'string' ? req.path : '';
       if (!ALLOWED_METHODS.has(method) || !isAllowedLocalApiPath(apiPath)) {
-        return { ok: false, status: 400, bodyText: '{"code":"validation"}', contentType: 'application/json' };
+        return {
+          ok: false,
+          status: 400,
+          bodyText: '{"code":"validation"}',
+          contentType: 'application/json',
+        };
       }
 
       const allowBody = method !== 'GET' && method !== 'DELETE';
@@ -267,12 +165,22 @@ app.whenReady().then(() => {
         try {
           bodyStr = typeof req.body === 'string' ? req.body : JSON.stringify(req.body);
         } catch {
-          return { ok: false, status: 400, bodyText: '{"code":"validation"}', contentType: 'application/json' };
+          return {
+            ok: false,
+            status: 400,
+            bodyText: '{"code":"validation"}',
+            contentType: 'application/json',
+          };
         }
       }
 
       if (bodyStr && Buffer.byteLength(bodyStr, 'utf8') > MAX_LOCAL_RESPONSE_BYTES) {
-        return { ok: false, status: 413, bodyText: '{"code":"payload-too-large"}', contentType: 'application/json' };
+        return {
+          ok: false,
+          status: 413,
+          bodyText: '{"code":"payload-too-large"}',
+          contentType: 'application/json',
+        };
       }
 
       const headers: Record<string, string> = {
@@ -296,7 +204,12 @@ app.whenReady().then(() => {
         });
         const text = await readTextCapped(res, MAX_LOCAL_RESPONSE_BYTES);
         if (text === null) {
-          return { ok: false, status: 413, bodyText: '{"code":"response-too-large"}', contentType: 'application/json' };
+          return {
+            ok: false,
+            status: 413,
+            bodyText: '{"code":"response-too-large"}',
+            contentType: 'application/json',
+          };
         }
         return {
           ok: res.ok,

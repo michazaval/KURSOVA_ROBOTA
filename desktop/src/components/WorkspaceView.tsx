@@ -1,8 +1,9 @@
-import React, { Suspense, lazy, useMemo } from 'react';
+import React, { Suspense, lazy, useMemo, useRef } from 'react';
 import {
   ArrowUpDown,
   Check,
   ExternalLink,
+  FileSpreadsheet,
   Filter,
   GitCompare,
   Info,
@@ -13,20 +14,17 @@ import {
   X,
 } from 'lucide-react';
 import { CATEGORY_META, CATEGORY_ORDER } from '../types/domain';
-import type { ComponentDto } from '../types/domain';
+import type { ComponentDto, RuleSeverity } from '../types/domain';
 import { useForge } from '../store/useForgeStore';
-import {
-  evaluateCandidateSeverityInPreview,
-  formatObservedAt,
-  formatUah,
-  getComponentById,
-} from '../data/demoFixtures';
+import { formatObservedAt, formatUah, getComponentById } from '../data/buildSchema';
+import { formatIsoDateShortUk } from '../data/localPrices';
 import { resolveEffectiveComponentPrice } from '../data/budget';
 import { openSafeExternalUrl } from '../data/apiClient';
 import { CategoryIcon } from './Icons';
 import { DiagnosticsPanel, SEVERITY_STYLE } from './DiagnosticsPanel';
 
 const ForgeViewport3D = lazy(() => import('../scene/ForgeViewport3D'));
+const MAX_CSV_IMPORT_BYTES = 2 * 1024 * 1024;
 
 function renderPrimarySpecs(item: ComponentDto): string {
   const parts: string[] = [];
@@ -53,8 +51,10 @@ export const WorkspaceView: React.FC = () => {
     build,
     catalog,
     validation,
+    localPrices,
+    importPricesCsv,
+    clearLocalPrices,
     budgetEvaluation,
-    health,
     filters,
     updateFilters,
     resetFilters,
@@ -74,6 +74,8 @@ export const WorkspaceView: React.FC = () => {
     showToast,
   } = useForge();
 
+  const csvInputRef = useRef<HTMLInputElement | null>(null);
+
   const compareItems = useMemo(
     () =>
       compareIds
@@ -82,29 +84,38 @@ export const WorkspaceView: React.FC = () => {
     [compareIds, catalog],
   );
 
-  // Authoritative Java What-If compatibility (`compatibleWith=<buildId>`) when connected;
-  // preserves UNKNOWN/WARNING distinctions for compatible candidates while never overriding Java CONFLICT.
+  // Authoritative Java What-If compatibility (`compatibleWith=<remoteBuildId>`) — zero client rule duplication
   const candidateSeverities = useMemo(() => {
-    const map = new Map<string, ReturnType<typeof evaluateCandidateSeverityInPreview>>();
+    const map = new Map<string, RuleSeverity>();
     for (const item of filteredCatalog) {
-      if (javaCompatibleIds !== null) {
-        if (!javaCompatibleIds.has(item.id)) {
-          map.set(item.id, 'CONFLICT');
-        } else {
-          const preview = evaluateCandidateSeverityInPreview(item, build.slots, catalog);
-          map.set(item.id, preview === 'UNKNOWN' || preview === 'WARNING' ? preview : 'PASS');
-        }
+      if (javaCompatibleIds === null) {
+        map.set(item.id, 'UNKNOWN');
       } else {
-        map.set(item.id, evaluateCandidateSeverityInPreview(item, build.slots, catalog));
+        map.set(item.id, javaCompatibleIds.has(item.id) ? 'PASS' : 'CONFLICT');
       }
     }
     return map;
-  }, [filteredCatalog, build.slots, catalog, javaCompatibleIds]);
+  }, [filteredCatalog, javaCompatibleIds]);
 
   const handleOpenOfferUrl = async (url: string) => {
     const res = await openSafeExternalUrl(url);
     if (!res.ok) {
       showToast('Небезпечне або некоректне посилання відхилено.');
+    }
+  };
+
+  const handleImportCsv = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    if (file.size > MAX_CSV_IMPORT_BYTES) {
+      showToast('Файл завеликий: максимальний розмір CSV-файлу цін — 2 МБ.');
+      return;
+    }
+    const raw = await file.text();
+    const res = importPricesCsv(raw);
+    if (!res.ok) {
+      showToast(res.errorUk);
     }
   };
 
@@ -127,7 +138,8 @@ export const WorkspaceView: React.FC = () => {
         <div className="flex flex-col gap-1">
           {CATEGORY_ORDER.map((cat) => {
             const active = filters.category === cat;
-            const picked = getComponentById(catalog, build.slots[cat]);
+            const slotId = build.slots[cat];
+            const picked = getComponentById(catalog, slotId);
             return (
               <div key={cat} className="flex items-center gap-1">
                 <button
@@ -145,13 +157,18 @@ export const WorkspaceView: React.FC = () => {
                   </span>
                   <span
                     className={`font-mono text-[10px] ${
-                      picked ? 'text-[var(--status-pass)]' : 'text-[var(--text-muted)]'
+                      picked
+                        ? 'text-[var(--status-pass)]'
+                        : slotId
+                          ? 'text-[var(--status-warning)]'
+                          : 'text-[var(--text-muted)]'
                     }`}
+                    title={slotId && !picked ? `ID відсутній у каталозі: ${slotId}` : undefined}
                   >
-                    {picked ? '✓' : '—'}
+                    {picked ? '✓' : slotId ? '!' : '—'}
                   </span>
                 </button>
-                {picked && (
+                {slotId && (
                   <button
                     type="button"
                     onClick={() => selectComponent(cat, null)}
@@ -195,20 +212,20 @@ export const WorkspaceView: React.FC = () => {
             />
           </label>
 
-          {/* CPU Filters (Socket + Max TDP) */}
+          {/* CPU Filters (Socket incl. AM4 + Max TDP) */}
           {filters.category === 'CPU' && (
             <>
               <div className="flex flex-col gap-1.5">
                 <span className="text-[10px] font-medium tracking-[0.08em] uppercase text-[var(--text-muted)]">
                   Сокет процесора
                 </span>
-                <div className="grid grid-cols-3 gap-1">
-                  {(['ALL', 'AM5', 'LGA1700'] as const).map((sock) => (
+                <div className="grid grid-cols-4 gap-1">
+                  {(['ALL', 'AM5', 'AM4', 'LGA1700'] as const).map((sock) => (
                     <button
                       key={sock}
                       type="button"
                       onClick={() => updateFilters({ socketFilter: sock })}
-                      className={`rounded-[8px] border py-1.5 font-mono text-[11px] transition-colors ${
+                      className={`rounded-[8px] border py-1.5 font-mono text-[10.5px] transition-colors ${
                         filters.socketFilter === sock
                           ? 'border-[var(--accent-border)] bg-[var(--accent-muted)] text-[var(--text-primary)]'
                           : 'border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
@@ -229,7 +246,7 @@ export const WorkspaceView: React.FC = () => {
                 <input
                   type="range"
                   aria-label="Максимальний TDP процесора"
-                  min={105}
+                  min={65}
                   max={260}
                   step={5}
                   value={filters.maxTdpW ?? 260}
@@ -243,20 +260,20 @@ export const WorkspaceView: React.FC = () => {
             </>
           )}
 
-          {/* Motherboard Filters (Socket + Min M.2 slots) */}
+          {/* Motherboard Filters (Socket incl. AM4 + Min M.2 slots) */}
           {filters.category === 'MOTHERBOARD' && (
             <>
               <div className="flex flex-col gap-1.5">
                 <span className="text-[10px] font-medium tracking-[0.08em] uppercase text-[var(--text-muted)]">
                   Сокет плати
                 </span>
-                <div className="grid grid-cols-3 gap-1">
-                  {(['ALL', 'AM5', 'LGA1700'] as const).map((sock) => (
+                <div className="grid grid-cols-4 gap-1">
+                  {(['ALL', 'AM5', 'AM4', 'LGA1700'] as const).map((sock) => (
                     <button
                       key={sock}
                       type="button"
                       onClick={() => updateFilters({ socketFilter: sock })}
-                      className={`rounded-[8px] border py-1.5 font-mono text-[11px] transition-colors ${
+                      className={`rounded-[8px] border py-1.5 font-mono text-[10.5px] transition-colors ${
                         filters.socketFilter === sock
                           ? 'border-[var(--accent-border)] bg-[var(--accent-muted)] text-[var(--text-primary)]'
                           : 'border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
@@ -271,19 +288,19 @@ export const WorkspaceView: React.FC = () => {
                 <span className="text-[10px] font-medium tracking-[0.08em] uppercase text-[var(--text-muted)]">
                   Мінімум слотів M.2
                 </span>
-                <div className="grid grid-cols-3 gap-1">
-                  {[null, 3, 4].map((cnt) => (
+                <div className="grid grid-cols-5 gap-1">
+                  {[null, 1, 2, 3, 4].map((cnt) => (
                     <button
                       key={String(cnt)}
                       type="button"
                       onClick={() => updateFilters({ minM2Slots: cnt })}
-                      className={`rounded-[8px] border py-1.5 font-mono text-[11px] transition-colors ${
+                      className={`rounded-[8px] border py-1.5 font-mono text-[10.5px] transition-colors ${
                         filters.minM2Slots === cnt
                           ? 'border-[var(--accent-border)] bg-[var(--accent-muted)] text-[var(--text-primary)]'
                           : 'border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                       }`}
                     >
-                      {cnt === null ? 'Усі' : `≥ ${cnt}`}
+                      {cnt === null ? 'Усі' : `≥${cnt}`}
                     </button>
                   ))}
                 </div>
@@ -304,7 +321,7 @@ export const WorkspaceView: React.FC = () => {
                 <input
                   type="range"
                   aria-label="Максимальна довжина відеокарти"
-                  min={260}
+                  min={220}
                   max={360}
                   step={5}
                   value={filters.maxLengthMm ?? 360}
@@ -320,7 +337,7 @@ export const WorkspaceView: React.FC = () => {
                   Мінімум VRAM
                 </span>
                 <div className="grid grid-cols-4 gap-1">
-                  {[null, 12, 16, 24].map((gb) => (
+                  {[null, 8, 12, 16].map((gb) => (
                     <button
                       key={String(gb)}
                       type="button"
@@ -387,7 +404,7 @@ export const WorkspaceView: React.FC = () => {
             </>
           )}
 
-          {/* Storage Filters (Min Capacity + Min Read Speed) */}
+          {/* Storage Filters (Min Capacity + Min Read Speed if present) */}
           {filters.category === 'STORAGE' && (
             <>
               <div className="flex flex-col gap-1.5">
@@ -411,27 +428,29 @@ export const WorkspaceView: React.FC = () => {
                   ))}
                 </div>
               </div>
-              <div className="flex flex-col gap-1.5">
-                <span className="text-[10px] font-medium tracking-[0.08em] uppercase text-[var(--text-muted)]">
-                  Мін. швидкість читання
-                </span>
-                <div className="grid grid-cols-3 gap-1">
-                  {[null, 7200, 7400].map((spd) => (
-                    <button
-                      key={String(spd)}
-                      type="button"
-                      onClick={() => updateFilters({ minReadSpeedMb: spd })}
-                      className={`rounded-[8px] border py-1.5 font-mono text-[10.5px] transition-colors ${
-                        filters.minReadSpeedMb === spd
-                          ? 'border-[var(--accent-border)] bg-[var(--accent-muted)] text-[var(--text-primary)]'
-                          : 'border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-                      }`}
-                    >
-                      {spd === null ? 'Усі' : `≥${spd}`}
-                    </button>
-                  ))}
+              {catalog.some((c) => c.category === 'STORAGE' && c.specs.readSpeedMb !== undefined) && (
+                <div className="flex flex-col gap-1.5">
+                  <span className="text-[10px] font-medium tracking-[0.08em] uppercase text-[var(--text-muted)]">
+                    Мін. швидкість читання
+                  </span>
+                  <div className="grid grid-cols-3 gap-1">
+                    {[null, 7200, 7400].map((spd) => (
+                      <button
+                        key={String(spd)}
+                        type="button"
+                        onClick={() => updateFilters({ minReadSpeedMb: spd })}
+                        className={`rounded-[8px] border py-1.5 font-mono text-[10.5px] transition-colors ${
+                          filters.minReadSpeedMb === spd
+                            ? 'border-[var(--accent-border)] bg-[var(--accent-muted)] text-[var(--text-primary)]'
+                            : 'border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                        }`}
+                      >
+                        {spd === null ? 'Усі' : `≥${spd}`}
+                      </button>
+                    ))}
+                  </div>
                 </div>
-              </div>
+              )}
             </>
           )}
 
@@ -448,13 +467,13 @@ export const WorkspaceView: React.FC = () => {
                 <input
                   type="range"
                   aria-label="Мінімальна потужність блока живлення"
-                  min={600}
+                  min={550}
                   max={1000}
                   step={50}
-                  value={filters.minWattageW ?? 600}
+                  value={filters.minWattageW ?? 550}
                   onChange={(e) => {
                     const val = Number(e.target.value);
-                    updateFilters({ minWattageW: val <= 600 ? null : val });
+                    updateFilters({ minWattageW: val <= 550 ? null : val });
                   }}
                   className="w-full accent-[var(--accent)]"
                 />
@@ -531,7 +550,7 @@ export const WorkspaceView: React.FC = () => {
                     [
                       ['ALL', 'Усі'],
                       ['AIR', 'Повітря'],
-                      ['AIO_360', 'AIO 360'],
+                      ['AIO_360', 'AIO'],
                     ] as const
                   ).map(([val, lbl]) => (
                     <button
@@ -624,8 +643,7 @@ export const WorkspaceView: React.FC = () => {
                 {CATEGORY_META[filters.category].labelUk}
               </h1>
               <p className="mt-0.5 text-[11.5px] text-[var(--text-muted)]">
-                Знайдено {filteredCatalog.length} позицій · Джерело:{' '}
-                {validation.authority === 'JAVA_API' ? 'Java Core API' : 'локальні DEMO_FIXTURE'}
+                Знайдено {filteredCatalog.length} позицій · Джерело: локальний Java Core API
               </p>
             </div>
             {compareItems.length > 0 && (
@@ -669,7 +687,7 @@ export const WorkspaceView: React.FC = () => {
                     const effPrice = resolveEffectiveComponentPrice(
                       item,
                       build.manualPrices,
-                      health.networkMode,
+                      localPrices,
                     );
 
                     return (
@@ -707,10 +725,17 @@ export const WorkspaceView: React.FC = () => {
                           <div className="mt-0.5 font-mono text-[9.5px] text-[var(--text-muted)]">
                             {effPrice.source === 'MANUAL'
                               ? `Вручну · ${formatObservedAt(effPrice.timestamp)}`
-                              : effPrice.source === 'UNKNOWN'
-                                ? 'Офер відсутній'
-                                : `${item.offer.seller ?? 'Ринок'} · ${formatObservedAt(effPrice.timestamp)}`}
+                              : effPrice.source === 'LOCAL'
+                                ? `${effPrice.seller ?? 'Локальний'} · ціна станом на ${formatIsoDateShortUk(effPrice.timestamp)}`
+                                : effPrice.source === 'UNKNOWN'
+                                  ? 'Немає ціни'
+                                  : `${effPrice.seller ?? 'Ринок'} · ${formatObservedAt(effPrice.timestamp)}`}
                           </div>
+                          {effPrice.isAgedOver30Days && (
+                            <div className="font-mono text-[9.5px] text-[var(--status-warning)]">
+                              може бути неактуальною
+                            </div>
+                          )}
                           <div className="font-mono text-[9.5px] text-[var(--text-secondary)]">
                             {effPrice.source}
                             {effPrice.source === 'LIVE' && effPrice.availabilityNoteUk
@@ -720,10 +745,10 @@ export const WorkspaceView: React.FC = () => {
                         </td>
                         <td className="px-4 py-3.5 text-right">
                           <div className="inline-flex items-center gap-1.5">
-                            {item.offer.productUrl && (
+                            {effPrice.productUrl && (
                               <button
                                 type="button"
-                                onClick={() => void handleOpenOfferUrl(item.offer.productUrl!)}
+                                onClick={() => void handleOpenOfferUrl(effPrice.productUrl!)}
                                 aria-label={`Відкрити ${item.name} у магазині`}
                                 className="forge-btn !px-2 !py-1.5"
                               >
@@ -775,7 +800,7 @@ export const WorkspaceView: React.FC = () => {
                   const effPrice = resolveEffectiveComponentPrice(
                     item,
                     build.manualPrices,
-                    health.networkMode,
+                    localPrices,
                   );
                   return (
                     <div key={item.id} className="forge-surface flex flex-col gap-2 p-3">
@@ -797,7 +822,9 @@ export const WorkspaceView: React.FC = () => {
                           {formatUah(effPrice.unitPriceUah)}
                         </span>
                         <span className="text-[9.5px] text-[var(--text-muted)]">
-                          {effPrice.source}
+                          {effPrice.source === 'LOCAL'
+                            ? `ціна станом на ${formatIsoDateShortUk(effPrice.timestamp)}`
+                            : effPrice.source}
                         </span>
                       </div>
                       <div className="font-mono text-[10.5px] leading-relaxed text-[var(--text-secondary)]">
@@ -815,7 +842,7 @@ export const WorkspaceView: React.FC = () => {
         </div>
       </section>
 
-      {/* RIGHT COLUMN: Docked 3D Preview + Editable Build, FR09 Offline Budget & Diagnostics */}
+      {/* RIGHT COLUMN: Docked 3D Preview + Editable Build, FR09/FR10 Offline Budget & CSV Prices + Diagnostics */}
       <aside className="flex flex-col overflow-hidden bg-[var(--bg-elevated)]">
         <div className="relative h-[260px] shrink-0 border-b border-[var(--border-subtle)] bg-[var(--bg-canvas)]">
           <Suspense
@@ -866,7 +893,7 @@ export const WorkspaceView: React.FC = () => {
             </span>
           </div>
 
-          {/* PRD v1.1 FR09 Offline Budget Control + Manual Price Override */}
+          {/* PRD v1.2 FR09 & FR10 Offline Budget Control + Manual Price Override + CSV Import */}
           <div className="mt-2.5 grid grid-cols-2 gap-2">
             <div className="flex flex-col gap-1">
               <label
@@ -910,7 +937,7 @@ export const WorkspaceView: React.FC = () => {
                     )
                   }
                   className="w-full rounded-[8px] border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 py-1 font-mono text-[11px] text-[var(--text-primary)]"
-                  title="Внести ручну ціну (FR09: переважає застарілий кеш, зберігається в JSON)"
+                  title="Внести ручну ціну (FR09: переважає локальний файл цін, зберігається в JSON)"
                 />
               </div>
             ) : (
@@ -920,26 +947,84 @@ export const WorkspaceView: React.FC = () => {
             )}
           </div>
 
-          {budgetEvaluation.fitStatus !== 'NO_BUDGET' && (
-            <div className="mt-2 flex items-center justify-between gap-2 rounded-[8px] border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 py-1.5 font-mono text-[10px]">
-              <span
-                className={
-                  budgetEvaluation.fitStatus === 'FITS'
-                    ? 'text-[var(--status-pass)]'
-                    : budgetEvaluation.fitStatus === 'OVER'
-                      ? 'text-[var(--status-conflict)]'
-                      : 'text-[var(--status-unknown)]'
-                }
-              >
-                {budgetEvaluation.qualifierUk}
+          {/* FR10 Zero-price state CTA or Budget Verdict */}
+          {budgetEvaluation.knownTotalUah === 0 ? (
+            <div className="mt-2 flex items-center justify-between gap-2 rounded-[8px] border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 py-1.5">
+              <span className="font-mono text-[10px] text-[var(--status-unknown)]">
+                бюджет не перевірено — немає цін
               </span>
-              {budgetEvaluation.knownTotalUah > 0 && (
-                <span className="shrink-0 text-[var(--text-secondary)]">
-                  {formatUah(budgetEvaluation.knownTotalUah)}
-                </span>
+              <button
+                type="button"
+                onClick={() => csvInputRef.current?.click()}
+                className="forge-btn !px-2 !py-1 text-[10.5px]"
+              >
+                <FileSpreadsheet className="h-3 w-3 text-[var(--accent)]" />
+                <span>Імпорт CSV</span>
+              </button>
+            </div>
+          ) : (
+            <>
+              {budgetEvaluation.fitStatus !== 'NO_BUDGET' && (
+                <div className="mt-2 flex items-center justify-between gap-2 rounded-[8px] border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 py-1.5 font-mono text-[10px]">
+                  <span
+                    className={
+                      budgetEvaluation.fitStatus === 'FITS'
+                        ? 'text-[var(--status-pass)]'
+                        : budgetEvaluation.fitStatus === 'OVER'
+                          ? 'text-[var(--status-conflict)]'
+                          : 'text-[var(--status-unknown)]'
+                    }
+                  >
+                    {budgetEvaluation.qualifierUk}
+                  </span>
+                  <span className="shrink-0 text-[var(--text-secondary)]">
+                    {formatUah(budgetEvaluation.knownTotalUah)}
+                  </span>
+                </div>
+              )}
+              {budgetEvaluation.hasAgedLocalPrices && (
+                <div className="mt-1.5 font-mono text-[9.5px] text-[var(--status-warning)]">
+                  Частина локальних цін старша 30 днів — може бути неактуальною.
+                </div>
+              )}
+            </>
+          )}
+
+          <div className="mt-2 flex items-center justify-between gap-2 text-[10px] text-[var(--text-muted)]">
+            <span className="font-mono">
+              Локальних цін: {localPrices.length}
+            </span>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => csvInputRef.current?.click()}
+                className="underline-offset-2 hover:text-[var(--text-primary)] hover:underline"
+              >
+                Імпорт CSV
+              </button>
+              {localPrices.length > 0 && (
+                <>
+                  <span>·</span>
+                  <button
+                    type="button"
+                    onClick={clearLocalPrices}
+                    className="underline-offset-2 hover:text-[var(--status-conflict)] hover:underline"
+                  >
+                    Очистити
+                  </button>
+                </>
               )}
             </div>
-          )}
+          </div>
+
+          <input
+            ref={csvInputRef}
+            type="file"
+            accept=".csv,text/csv"
+            aria-label="Імпорт CSV-файлу локальних цін"
+            className="hidden"
+            onChange={handleImportCsv}
+          />
         </div>
 
         <div className="grid grid-cols-2 divide-x divide-[var(--border-subtle)] border-b border-[var(--border-subtle)] bg-[var(--bg-canvas)]">
@@ -963,10 +1048,16 @@ export const WorkspaceView: React.FC = () => {
               Живлення / Запас
             </div>
             <div className="mt-1 font-mono text-[14px] font-semibold text-[var(--text-primary)]">
-              {validation.estimatedPowerW} Вт{' '}
-              <span className="text-[11px] font-normal text-[var(--text-muted)]">
-                / БЖ ≥{validation.recommendedPsuW} Вт
-              </span>
+              {validation ? (
+                <>
+                  {validation.estimatedPowerW} Вт{' '}
+                  <span className="text-[11px] font-normal text-[var(--text-muted)]">
+                    / БЖ ≥{validation.recommendedPsuW} Вт
+                  </span>
+                </>
+              ) : (
+                <span className="text-[var(--text-muted)]">—</span>
+              )}
             </div>
           </div>
         </div>

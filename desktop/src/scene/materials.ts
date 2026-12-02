@@ -22,8 +22,6 @@ export interface ForgeMaterialPalette {
   pumpDisplay: THREE.MeshStandardMaterial;
   accentEmissive: THREE.MeshStandardMaterial;
   statusEmissiveConflict: THREE.MeshStandardMaterial;
-  airflowIntake: THREE.MeshBasicMaterial;
-  airflowExhaust: THREE.MeshBasicMaterial;
   dispose: () => void;
 }
 
@@ -526,20 +524,6 @@ export function createForgeMaterialPalette(accentLighting: boolean): ForgeMateri
     toneMapped: false,
   });
 
-  const airflowIntake = new THREE.MeshBasicMaterial({
-    color: 0x38bdf8,
-    transparent: true,
-    opacity: 0.46,
-    depthWrite: false,
-  });
-
-  const airflowExhaust = new THREE.MeshBasicMaterial({
-    color: 0xfb923c,
-    transparent: true,
-    opacity: 0.46,
-    depthWrite: false,
-  });
-
   const allMaterials: THREE.Material[] = [
     caseChassis,
     caseTrim,
@@ -562,8 +546,6 @@ export function createForgeMaterialPalette(accentLighting: boolean): ForgeMateri
     pumpDisplay,
     accentEmissive,
     statusEmissiveConflict,
-    airflowIntake,
-    airflowExhaust,
   ];
 
   return {
@@ -588,8 +570,6 @@ export function createForgeMaterialPalette(accentLighting: boolean): ForgeMateri
     pumpDisplay,
     accentEmissive,
     statusEmissiveConflict,
-    airflowIntake,
-    airflowExhaust,
     dispose: () => {
       allMaterials.forEach((m) => m.dispose());
       textures.forEach((t) => t.dispose());

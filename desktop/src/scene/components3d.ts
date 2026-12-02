@@ -7,7 +7,6 @@ export interface AssembledPCResult {
   slotGroups: Partial<Record<ComponentCategory, THREE.Group>>;
   glassPanel: THREE.Group | null;
   spinningFans: THREE.Object3D[];
-  airflowGroup: THREE.Group;
   basePositions: Map<ComponentCategory, THREE.Vector3>;
   explodedOffsets: Record<ComponentCategory, THREE.Vector3>;
   dispose: () => void;
@@ -815,57 +814,6 @@ function buildPsu(pal: ForgeMaterialPalette): THREE.Group {
   return group;
 }
 
-function buildIllustrativeAirflow(pal: ForgeMaterialPalette): THREE.Group {
-  const group = new THREE.Group();
-  const intakeHeights = [0.16, 0.26, 0.36];
-  for (const y of intakeHeights) {
-    const curve = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(0.27, y, 0.01),
-      new THREE.Vector3(0.14, y + 0.01, 0.015),
-      new THREE.Vector3(0.01, y + 0.025, 0.02),
-    ]);
-    const tube = new THREE.Mesh(
-      new THREE.TubeGeometry(curve, 20, 0.0045, 8, false),
-      pal.airflowIntake,
-    );
-    const tip = new THREE.Mesh(new THREE.ConeGeometry(0.011, 0.026, 12), pal.airflowIntake);
-    tip.position.set(0.005, y + 0.026, 0.02);
-    tip.rotation.z = Math.PI / 2;
-    group.add(tube, tip);
-  }
-
-  const rearCurve = new THREE.CatmullRomCurve3([
-    new THREE.Vector3(-0.08, 0.36, 0.01),
-    new THREE.Vector3(-0.18, 0.37, 0.01),
-    new THREE.Vector3(-0.28, 0.375, 0.01),
-  ]);
-  const rearTube = new THREE.Mesh(
-    new THREE.TubeGeometry(rearCurve, 18, 0.0045, 8, false),
-    pal.airflowExhaust,
-  );
-  const rearTip = new THREE.Mesh(new THREE.ConeGeometry(0.011, 0.026, 12), pal.airflowExhaust);
-  rearTip.position.set(-0.288, 0.375, 0.01);
-  rearTip.rotation.z = Math.PI / 2;
-  group.add(rearTube, rearTip);
-
-  for (const x of [-0.04, 0.08]) {
-    const topCurve = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(x, 0.42, 0.01),
-      new THREE.Vector3(x - 0.01, 0.51, 0.01),
-      new THREE.Vector3(x - 0.015, 0.57, 0.01),
-    ]);
-    const topTube = new THREE.Mesh(
-      new THREE.TubeGeometry(topCurve, 16, 0.0045, 8, false),
-      pal.airflowExhaust,
-    );
-    const topTip = new THREE.Mesh(new THREE.ConeGeometry(0.011, 0.026, 12), pal.airflowExhaust);
-    topTip.position.set(x - 0.015, 0.58, 0.01);
-    group.add(topTube, topTip);
-  }
-
-  return group;
-}
-
 export function buildAssembledPC(
   components: Record<ComponentCategory, ComponentDto | null>,
   pal: ForgeMaterialPalette,
@@ -941,10 +889,6 @@ export function buildAssembledPC(
     root.add(psu);
   }
 
-  const airflowGroup = buildIllustrativeAirflow(pal);
-  airflowGroup.visible = false;
-  root.add(airflowGroup);
-
   const explodedOffsets: Record<ComponentCategory, THREE.Vector3> = {
     CASE: new THREE.Vector3(0, 0, 0),
     MOTHERBOARD: new THREE.Vector3(0, 0, 0.05),
@@ -971,7 +915,6 @@ export function buildAssembledPC(
     slotGroups,
     glassPanel,
     spinningFans,
-    airflowGroup,
     basePositions,
     explodedOffsets,
     dispose,

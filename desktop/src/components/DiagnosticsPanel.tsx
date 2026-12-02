@@ -3,7 +3,6 @@ import { AlertTriangle, CheckCircle2, Eye, HelpCircle, XCircle } from 'lucide-re
 import { CATEGORY_META } from '../types/domain';
 import type { DiagnosticIssueDto, RuleSeverity } from '../types/domain';
 import { useForge } from '../store/useForgeStore';
-import { DEMO_FIXTURE_NOTICE_UK } from '../data/demoFixtures';
 
 export const SEVERITY_STYLE: Record<
   RuleSeverity,
@@ -51,7 +50,32 @@ const SeverityIcon: React.FC<{ severity: RuleSeverity }> = ({ severity }) => {
 };
 
 export const DiagnosticsPanel: React.FC<{ compact?: boolean }> = ({ compact = false }) => {
-  const { validation, focusSlotIn3D, setLayout } = useForge();
+  const { validation, validationErrorUk, focusSlotIn3D, setLayout } = useForge();
+
+  if (!validation) {
+    return (
+      <section aria-label="Діагностика сумісності" className="flex flex-col gap-2.5">
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-[10px] font-medium tracking-[0.12em] uppercase text-[var(--text-muted)]">
+            Діагностика
+          </span>
+          <span className="rounded-[var(--radius-pill)] border border-zinc-500/20 bg-zinc-500/10 px-2 py-0.5 font-mono text-[10px] font-semibold text-[var(--status-na)]">
+            ОЧІКУВАННЯ
+          </span>
+        </div>
+        <div
+          className={`rounded-[var(--radius-control)] border px-3 py-2.5 text-[11px] leading-relaxed ${
+            validationErrorUk
+              ? 'border-red-500/35 bg-red-500/10 text-[var(--status-conflict)]'
+              : 'border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-muted)]'
+          }`}
+        >
+          {validationErrorUk ?? 'Синхронізація збірки з локальним Java Core…'}
+        </div>
+      </section>
+    );
+  }
+
   const overall = SEVERITY_STYLE[validation.overallStatus];
 
   const handleInspect = (issue: DiagnosticIssueDto) => {
@@ -80,15 +104,6 @@ export const DiagnosticsPanel: React.FC<{ compact?: boolean }> = ({ compact = fa
           {validation.estimatedPowerW} Вт · БЖ ≥{validation.recommendedPsuW} Вт
         </span>
       </div>
-
-      {validation.authority === 'DEMO_FIXTURE_PREVIEW' && (
-        <div className="rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2 text-[11px] leading-relaxed text-[var(--text-muted)]">
-          <span className="font-mono text-[10px] font-semibold text-[var(--accent)]">
-            DEMO FIXTURE ·{' '}
-          </span>
-          {DEMO_FIXTURE_NOTICE_UK}
-        </div>
-      )}
 
       {/* Claude PR #6 CompatibilityReport rule: distinguish verifiedCompatible vs incomplete/unverified */}
       {!validation.complete && (
