@@ -27,7 +27,6 @@ import {
   fetchGuidesList,
   type ApiGlossaryEntryDto,
   type GuideDto,
-  type GuideProgressDto,
   type GuideSummaryDto,
 } from '../data/guidesApi';
 import { SEVERITY_STYLE } from './DiagnosticsPanel';
@@ -99,7 +98,12 @@ export const BeginnerGuide: React.FC = () => {
   const [guidesList, setGuidesList] = useState<GuideSummaryDto[]>([]);
   const [selectedGuideId, setSelectedGuideId] = useState<string | null>(null);
   const [activeGuide, setActiveGuide] = useState<GuideDto | null>(null);
-  const [guideProgress, setGuideProgress] = useState<GuideProgressDto | null>(null);
+  const [guideProgress, setGuideProgress] = useState<{
+    guideId: string;
+    buildId: string;
+    syncSeq: number;
+    result: Awaited<ReturnType<typeof fetchGuideProgress>>;
+  } | null>(null);
   const [stepIndex, setStepIndex] = useState<number>(0);
   const [guidesListLoading, setGuidesListLoading] = useState<boolean>(false);
   const [guideDetailLoading, setGuideDetailLoading] = useState<boolean>(false);
@@ -200,9 +204,9 @@ export const BeginnerGuide: React.FC = () => {
       return;
     }
     const controller = new AbortController();
-    void fetchGuideProgress(selectedGuideId, remoteBuildId, controller.signal).then((res) => {
-      if (!controller.signal.aborted && res.ok) {
-        setGuideProgress(res.data);
+    void fetchGuideProgress(selectedGuideId, remoteBuildId, controller.signal).then((result) => {
+      if (!controller.signal.aborted) {
+        setGuideProgress({ guideId: selectedGuideId, buildId: remoteBuildId, syncSeq: remoteSyncSeq, result });
       }
     });
     return () => controller.abort();
@@ -314,19 +318,19 @@ export const BeginnerGuide: React.FC = () => {
     showToast('Збірку збережено у JSON (schemaVersion: 1)');
   };
 
+  const syncedProgress = guideProgress?.syncSeq === remoteSyncSeq
+    && guideProgress?.guideId === selectedGuideId && guideProgress?.buildId === remoteBuildId
+    ? guideProgress.result : null;
   const progressMap = useMemo(() => {
     const map = new Map<string, boolean | null>();
-    if (
-      guideProgress &&
-      guideProgress.guideId === selectedGuideId &&
-      guideProgress.buildId === remoteBuildId
-    ) {
-      for (const s of guideProgress.steps) {
-        map.set(s.stepId, s.done);
+    if (syncedProgress?.ok && syncedProgress.data.guideId === selectedGuideId
+      && syncedProgress.data.buildId === remoteBuildId) {
+      for (const step of syncedProgress.data.steps) {
+        map.set(step.stepId, step.done);
       }
     }
     return map;
-  }, [guideProgress, selectedGuideId, remoteBuildId]);
+  }, [syncedProgress, selectedGuideId, remoteBuildId]);
 
   const guidesLoading = guidesListLoading || guideDetailLoading;
 
@@ -664,6 +668,11 @@ export const BeginnerGuide: React.FC = () => {
                   <p className="text-[11px] leading-relaxed text-[var(--text-muted)]">
                     {activeGuide.summary}
                   </p>
+                  {syncedProgress?.ok === false && (
+                    <p role="status" className="text-[11px] text-[var(--text-secondary)]">
+                      Java Core не оновила прогрес. Показано компоненти поточної збірки.
+                    </p>
+                  )}
                   {stepStats.total > 0 && (
                     <div className="flex flex-col gap-1">
                       <div className="flex items-center justify-between font-mono text-[10px] text-[var(--text-secondary)]">

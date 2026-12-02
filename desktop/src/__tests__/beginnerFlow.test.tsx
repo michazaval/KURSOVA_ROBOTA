@@ -8,6 +8,8 @@ vi.mock('../scene/ForgeViewport3D', () => ({
 }));
 
 import { App } from '../App';
+import { BeginnerGuide } from '../components/BeginnerGuide';
+import { ForgeProvider, useForge } from '../store/useForgeStore';
 
 beforeEach(() => {
   window.localStorage.clear();
@@ -147,6 +149,43 @@ describe('FR08 / FR09 Guided Beginner Flow, Guides API & Searchable Glossary (#2
     await act(async () => { finishRecommendation(); });
     open();
     expect(screen.queryByText(/Звіт Java Recommendation \(GAMING\)/i)).toBeNull();
+  });
+
+  it('does not keep previous completion when the next synced build progress request fails', async () => {
+    const mock = createMockJavaBridge({ available: true });
+    let failProgress = false;
+    const requestedProgress = vi.fn();
+    window.forgeBridge = {
+      ...mock.bridge,
+      apiRequest: async (req) => {
+        if (req.path.includes('/progress?')) {
+          requestedProgress(failProgress);
+          if (failProgress) return { status: 503, body: '', contentType: null };
+        }
+        return mock.bridge.apiRequest(req);
+      },
+    };
+    function Controls() {
+      const { javaApiState, selectComponent, setGuideOpen } = useForge();
+      return <>
+        <button disabled={javaApiState !== 'ready'} onClick={() => setGuideOpen(true)}>Open test guide</button>
+        <button onClick={() => selectComponent('CPU', null)}>Remove test CPU</button>
+        <BeginnerGuide />
+      </>;
+    }
+    render(<ForgeProvider><Controls /></ForgeProvider>);
+    const open = screen.getByRole('button', { name: 'Open test guide' });
+    await waitFor(() => expect(open).not.toHaveProperty('disabled', true));
+    fireEvent.click(open);
+    fireEvent.click(screen.getByRole('tab', { name: /Крок за кроком/i }));
+    await screen.findByText(/8 \/ 8 категорій/i);
+    await waitFor(() => expect(requestedProgress).toHaveBeenCalledWith(false));
+
+    failProgress = true;
+    fireEvent.click(screen.getByRole('button', { name: 'Remove test CPU' }));
+    await waitFor(() => expect(requestedProgress).toHaveBeenCalledWith(true));
+    expect(await screen.findByText(/7 \/ 8 категорій/i)).toBeTruthy();
+    expect(await screen.findByText(/Java Core не оновила прогрес/i)).toBeTruthy();
   });
 
   it('keeps Expert mode unchanged and surfaces honest error + retry when /guides or /glossary fails', async () => {
