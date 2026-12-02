@@ -1,0 +1,920 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FORGE — Захист курсового проєкту (12 слайдів)</title>
+  <style>
+    :root {
+      --bg-canvas: #08080a;
+      --bg-elevated: #101014;
+      --bg-surface: #16161b;
+      --border-subtle: rgba(255, 255, 255, 0.09);
+      --border-strong: rgba(255, 255, 255, 0.18);
+      --text-primary: #f5f5f7;
+      --text-secondary: #aaabb8;
+      --text-muted: #9394a2;
+      --accent: #7699ff;
+      --accent-muted: rgba(118, 153, 255, 0.14);
+      --accent-border: rgba(118, 153, 255, 0.44);
+      --pass: #34d399;
+      --warn: #fbbf24;
+      --conflict: #f87171;
+      --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      --font-mono: 'JetBrains Mono', 'Cascadia Mono', ui-monospace, SFMono-Regular, monospace;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      height: 100%;
+      width: 100%;
+      background: var(--bg-canvas);
+      color: var(--text-primary);
+      font-family: var(--font-sans);
+      -webkit-font-smoothing: antialiased;
+      overflow: hidden;
+    }
+
+    .deck {
+      position: relative;
+      width: 100vw;
+      height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background:
+        radial-gradient(ellipse 70% 60% at 50% 0%, rgba(118, 153, 255, 0.09), transparent 70%),
+        var(--bg-canvas);
+    }
+
+    .slide {
+      display: none;
+      width: min(1280px, 94vw);
+      height: min(720px, 88vh);
+      padding: 44px 52px 48px;
+      border-radius: 20px;
+      border: 1px solid var(--border-subtle);
+      background: linear-gradient(180deg, rgba(18, 19, 25, 0.96), rgba(11, 11, 15, 0.98));
+      box-shadow:
+        0 32px 90px rgba(0, 0, 0, 0.68),
+        inset 0 1px 0 rgba(255, 255, 255, 0.08);
+      flex-direction: column;
+      justify-content: space-between;
+      position: relative;
+      overflow: hidden;
+    }
+    .slide.active { display: flex; }
+
+    .slide-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-bottom: 1px solid var(--border-subtle);
+      padding-bottom: 14px;
+      margin-bottom: 22px;
+      flex-shrink: 0;
+    }
+    .kicker {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: var(--accent);
+    }
+    .slide-num {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+
+    h1 {
+      font-size: 46px;
+      font-weight: 700;
+      letter-spacing: -0.03em;
+      line-height: 1.08;
+      color: var(--text-primary);
+    }
+    h2 {
+      font-size: 28px;
+      font-weight: 650;
+      letter-spacing: -0.02em;
+      line-height: 1.2;
+      margin-bottom: 14px;
+    }
+    h3 {
+      font-size: 14px;
+      font-weight: 600;
+      letter-spacing: 0.02em;
+      color: var(--text-primary);
+      margin-bottom: 8px;
+    }
+    p, li {
+      font-size: 14px;
+      line-height: 1.55;
+      color: var(--text-secondary);
+    }
+    ul { list-style: none; display: flex; flex-direction: column; gap: 9px; }
+    li { padding-left: 16px; position: relative; }
+    li::before {
+      content: '';
+      position: absolute;
+      left: 0;
+      top: 8px;
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--accent);
+    }
+
+    .body {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      gap: 18px;
+      min-height: 0;
+    }
+
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 22px; align-items: stretch; }
+    .grid-2-wide { display: grid; grid-template-columns: 1.05fr 1.25fr; gap: 24px; align-items: center; }
+    .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+    .grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; }
+
+    .card {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      border-radius: 14px;
+      padding: 18px 20px;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.045);
+    }
+    .card-accent {
+      background: linear-gradient(160deg, rgba(118, 153, 255, 0.14), rgba(22, 22, 27, 0.9));
+      border-color: var(--accent-border);
+    }
+
+    .metric-val {
+      font-family: var(--font-mono);
+      font-size: 28px;
+      font-weight: 700;
+      letter-spacing: -0.03em;
+      color: var(--text-primary);
+      font-variant-numeric: tabular-nums;
+    }
+    .metric-lbl {
+      font-size: 11.5px;
+      color: var(--text-muted);
+      margin-top: 4px;
+    }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      border: 1px solid var(--accent-border);
+      background: var(--accent-muted);
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--accent);
+    }
+    .pill-pass { border-color: rgba(52, 211, 153, 0.35); background: rgba(52, 211, 153, 0.12); color: var(--pass); }
+    .pill-warn { border-color: rgba(251, 191, 36, 0.35); background: rgba(251, 191, 36, 0.12); color: var(--warn); }
+    .pill-conflict { border-color: rgba(248, 113, 113, 0.35); background: rgba(248, 113, 113, 0.12); color: var(--conflict); }
+
+    .shot-frame {
+      border-radius: 12px;
+      border: 1px solid var(--border-strong);
+      overflow: hidden;
+      background: #050507;
+      box-shadow: 0 18px 42px rgba(0, 0, 0, 0.55);
+    }
+    .shot-frame img {
+      display: block;
+      width: 100%;
+      height: auto;
+      max-height: 410px;
+      object-fit: cover;
+    }
+    .shot-caption {
+      padding: 8px 12px;
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      color: var(--text-muted);
+      border-top: 1px solid var(--border-subtle);
+      background: var(--bg-elevated);
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12.5px;
+      background: var(--bg-surface);
+      border-radius: 12px;
+      overflow: hidden;
+      border: 1px solid var(--border-subtle);
+    }
+    th, td {
+      padding: 9px 12px;
+      text-align: left;
+      border-bottom: 1px solid var(--border-subtle);
+    }
+    th {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      color: var(--text-muted);
+      background: rgba(8, 8, 10, 0.7);
+    }
+    td { color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+    td strong, .mono { font-family: var(--font-mono); color: var(--text-primary); }
+    code { font-family: var(--font-mono); font-size: 0.9em; color: var(--text-primary); background: rgba(255, 255, 255, 0.06); padding: 1px 5px; border-radius: 5px; }
+    tr:last-child td { border-bottom: none; }
+
+    .footer-note {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      color: var(--text-muted);
+      border-top: 1px solid var(--border-subtle);
+      padding-top: 10px;
+      margin-top: 14px;
+      flex-shrink: 0;
+    }
+
+    .controls {
+      position: fixed;
+      bottom: 16px;
+      left: 50%;
+      transform: translateX(-50%);
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 6px 14px;
+      border-radius: 999px;
+      border: 1px solid var(--border-subtle);
+      background: rgba(16, 16, 20, 0.9);
+      backdrop-filter: blur(18px);
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--text-secondary);
+      z-index: 100;
+    }
+    .controls button {
+      background: var(--bg-surface);
+      color: var(--text-primary);
+      border: 1px solid var(--border-subtle);
+      border-radius: 8px;
+      padding: 4px 10px;
+      cursor: pointer;
+      font-family: var(--font-mono);
+      font-size: 11px;
+    }
+    .controls button:hover { border-color: var(--accent-border); color: var(--accent); }
+    .progress-bar {
+      position: fixed;
+      top: 0;
+      left: 0;
+      height: 3px;
+      background: var(--accent);
+      transition: width 220ms ease;
+      z-index: 100;
+    }
+
+    @media print {
+      body { overflow: visible; background: #08080a; }
+      .controls, .progress-bar { display: none !important; }
+      .deck { display: block; height: auto; width: auto; }
+      .slide {
+        display: flex !important;
+        width: 1280px;
+        height: 720px;
+        margin: 0 auto 12px;
+        page-break-after: always;
+        break-after: page;
+        border-radius: 0;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="progress-bar" id="progressBar"></div>
+
+  <main class="deck" aria-label="Презентація захисту курсового проєкту FORGE">
+
+    <!-- SLIDE 1: TITLE -->
+    <section class="slide active" data-title="Титульний слайд">
+      <div class="slide-header">
+        <span class="kicker">Курсовий проєкт · ООП та інженерія ПЗ</span>
+        <span class="slide-num">01 / 12</span>
+      </div>
+      <div class="body">
+        <div class="grid-2-wide">
+          <div style="display:flex;flex-direction:column;gap:18px;">
+            <span class="pill" style="width:fit-content;">FORGE · 01 Obsidian Monolith · PRD v1.2</span>
+            <h1>Інтерактивний офлайн-конфігуратор ПК з Ultra 3D та Java-ядром</h1>
+            <p style="font-size:15.5px;color:var(--text-primary);opacity:0.9;">
+              Детермінована перевірка сумісності комплектуючих, чесна робота з локальними та ручними цінами й реальна 3D-візуалізація без хмарної залежності.
+            </p>
+            <div class="grid-3" style="margin-top:6px;">
+              <div class="card">
+                <div class="metric-val" style="font-size:22px;">Java 21</div>
+                <div class="metric-lbl">ООП-ядро + Spring API</div>
+              </div>
+              <div class="card">
+                <div class="metric-val" style="font-size:22px;">Electron</div>
+                <div class="metric-lbl">React + TS + Three.js</div>
+              </div>
+              <div class="card">
+                <div class="metric-val" style="font-size:22px;">100%</div>
+                <div class="metric-lbl">Офлайн · ₴0 інфраструктури</div>
+              </div>
+            </div>
+          </div>
+          <div class="shot-frame">
+            <img src="assets/01-studio-hero.png" alt="FORGE Studio — 01 Obsidian Monolith з 3D-збіркою ПК" />
+            <div class="shot-caption">Реальний скриншот Electron 45.5.0 · RTX 2070 · 60 FPS VSync · 246 draw calls · Ultra 4× MSAA</div>
+          </div>
+        </div>
+      </div>
+      <div class="footer-note">
+        <span>FORGE Desktop · Реліз v1.2 (офлайн)</span>
+        <span>Навігація: ← / → · Space · F (повний екран) · Ctrl+P (PDF)</span>
+      </div>
+    </section>
+
+    <!-- SLIDE 2: PROBLEM & GOALS -->
+    <section class="slide" data-title="Проблема та цілі">
+      <div class="slide-header">
+        <span class="kicker">02 · Проблематика та цілі проєкту</span>
+        <span class="slide-num">02 / 12</span>
+      </div>
+      <div class="body">
+        <h2>Чому підбір комплектуючих ПК потребує інженерного інструменту</h2>
+        <div class="grid-2">
+          <div class="card">
+            <h3 style="color:var(--conflict);">Проблеми наявних веб-конфігураторів</h3>
+            <ul>
+              <li><strong>Прихована логіка сумісності:</strong> відсутні характеристики часто мовчки вважаються «сумісними», що призводить до фізичних або електричних конфліктів.</li>
+              <li><strong>Залежність від інтернету та застарілі ціни:</strong> неможливо працювати офлайн або враховувати власні/ручні ціни з локального прайсу без спотворень.</li>
+              <li><strong>Відрив від фізики вузлів:</strong> новачки не бачать габаритів відеокарти, висоти кулера чи розташування слотів без 3D-проєкції.</li>
+              <li><strong>Слабка пояснюваність:</strong> користувач бачить «помилка» без вказівки задіяних вузлів, доказів і конкретних кроків виправлення.</li>
+            </ul>
+          </div>
+          <div class="card card-accent">
+            <h3 style="color:var(--accent);">Цілі системи FORGE (PRD v1.2)</h3>
+            <ul>
+              <li><strong>Єдине джерело істини в Java 21:</strong> усі правила сумісності, бюджет, пошук, рекомендації та апгрейди виконує ООП-ядро — UI не дублює бізнес-логіку.</li>
+              <li><strong>Чесні вердикти без фабрикацій:</strong> п’ять статусів (<code>CONFLICT > UNKNOWN > WARNING > PASS > N/A</code>); невідоме поле ніколи не стає <code>PASS</code>, невідома ціна ніколи не є <code>0 ₴</code>.</li>
+              <li><strong>Дворежимний інтерфейс + Ultra 3D:</strong> <em>Студія</em> (3D-фокус) та <em>Робоча область</em> (каталог, фільтри, CRUD, порівняння, бюджет).</li>
+              <li><strong>Готовий офлайн-продукт:</strong> Windows portable zip та NSIS-інсталятор із вбудованим JRE, нуль зовнішніх запитів, український UI.</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+      <div class="footer-note">
+        <span>Джерело вимог: docs/PRD.md (v1.2), docs/DESIGN.md</span>
+        <span>Принцип №1: чесність даних і нуль сфабрикованих цифр</span>
+      </div>
+    </section>
+
+    <!-- SLIDE 3: ARCHITECTURE -->
+    <section class="slide" data-title="Архітектура системи">
+      <div class="slide-header">
+        <span class="kicker">03 · Трьохрівнева локальна архітектура</span>
+        <span class="slide-num">03 / 12</span>
+      </div>
+      <div class="body">
+        <h2>Java Core + Loopback REST API + ізольований Electron UI</h2>
+        <svg viewBox="0 0 1160 275" width="100%" style="background:#0d0e13;border:1px solid var(--border-subtle);border-radius:14px;padding:8px;">
+          <defs>
+            <marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#7699ff" />
+            </marker>
+          </defs>
+          <!-- Box 1: Renderer -->
+          <rect x="24" y="28" width="310" height="218" rx="14" fill="#16161b" stroke="rgba(118,153,255,0.48)" stroke-width="1.5"/>
+          <text x="44" y="58" fill="#7699ff" font-family="monospace" font-size="11" letter-spacing="1.5">DESKTOP / RENDERER</text>
+          <text x="44" y="84" fill="#f5f5f7" font-family="sans-serif" font-size="17" font-weight="600">React 18 + TS + Three.js</text>
+          <text x="44" y="112" fill="#aaabb8" font-family="sans-serif" font-size="12.5">• StudioView (Ultra 3D) &amp; WorkspaceView</text>
+          <text x="44" y="134" fill="#aaabb8" font-family="sans-serif" font-size="12.5">• CSP: connect-src 'self' (0 мережі)</text>
+          <text x="44" y="156" fill="#aaabb8" font-family="sans-serif" font-size="12.5">• sandbox:true, nodeIntegration:false</text>
+          <text x="44" y="178" fill="#aaabb8" font-family="sans-serif" font-size="12.5">• Вузький preload IPC: forgeBridge</text>
+          <text x="44" y="206" fill="#34d399" font-family="monospace" font-size="11">100% локальні шрифти Inter + JB Mono</text>
+
+          <!-- Arrow 1 -->
+          <line x1="334" y1="137" x2="412" y2="137" stroke="#7699ff" stroke-width="2" marker-end="url(#arr)"/>
+          <text x="373" y="124" text-anchor="middle" fill="#aaabb8" font-family="monospace" font-size="10">IPC proxy</text>
+          <text x="373" y="155" text-anchor="middle" fill="#9394a2" font-family="monospace" font-size="9.5">allowlist</text>
+
+          <!-- Box 2: Electron Main + Desktop API -->
+          <rect x="420" y="28" width="320" height="218" rx="14" fill="#16161b" stroke="rgba(255,255,255,0.18)" stroke-width="1.5"/>
+          <text x="440" y="58" fill="#7699ff" font-family="monospace" font-size="11" letter-spacing="1.5">ELECTRON MAIN ↔ DESKTOP-API</text>
+          <text x="440" y="84" fill="#f5f5f7" font-family="sans-serif" font-size="17" font-weight="600">Spring Boot Local API</text>
+          <text x="440" y="112" fill="#aaabb8" font-family="sans-serif" font-size="12.5">• Bind лише 127.0.0.1 (вільний порт)</text>
+          <text x="440" y="134" fill="#aaabb8" font-family="sans-serif" font-size="12.5">• Per-launch 256-bit X-Forge-Token</text>
+          <text x="440" y="156" fill="#aaabb8" font-family="sans-serif" font-size="12.5">• StdinWatchdog: автозавершення JVM</text>
+          <text x="440" y="178" fill="#aaabb8" font-family="sans-serif" font-size="12.5">• RFC 9457 ProblemDetail помилки</text>
+          <text x="440" y="206" fill="#fbbf24" font-family="monospace" font-size="11">19 Java класів · /api/v1/*</text>
+
+          <!-- Arrow 2 -->
+          <line x1="740" y1="137" x2="818" y2="137" stroke="#7699ff" stroke-width="2" marker-end="url(#arr)"/>
+          <text x="779" y="124" text-anchor="middle" fill="#aaabb8" font-family="monospace" font-size="10">Java API</text>
+          <text x="779" y="155" text-anchor="middle" fill="#9394a2" font-family="monospace" font-size="9.5">in-process</text>
+
+          <!-- Box 3: Java Core -->
+          <rect x="826" y="28" width="310" height="218" rx="14" fill="#16161b" stroke="rgba(52,211,153,0.45)" stroke-width="1.5"/>
+          <text x="846" y="58" fill="#34d399" font-family="monospace" font-size="11" letter-spacing="1.5">CORE / JAVA 21 DOMAIN</text>
+          <text x="846" y="84" fill="#f5f5f7" font-family="sans-serif" font-size="17" font-weight="600">Чисте ООП-ядро FORGE</text>
+          <text x="846" y="112" fill="#aaabb8" font-family="sans-serif" font-size="12.5">• 8 підкласів Component + PCBuild</text>
+          <text x="846" y="134" fill="#aaabb8" font-family="sans-serif" font-size="12.5">• 11 правил CompatibilityEngine</text>
+          <text x="846" y="156" fill="#aaabb8" font-family="sans-serif" font-size="12.5">• PriceResolver, BudgetEvaluator</text>
+          <text x="846" y="178" fill="#aaabb8" font-family="sans-serif" font-size="12.5">• JSON + AtomicFiles + LocalPriceStore</text>
+          <text x="846" y="206" fill="#34d399" font-family="monospace" font-size="11">93 Java файли · 0 UI/мережі</text>
+        </svg>
+
+        <div class="grid-3">
+          <div class="card">
+            <h3>Безпека (NFR04)</h3>
+            <p>Renderer не має доступу до Node/FS і токена; Electron main проксує лише дозволені маршрути <code>/api/v1/*</code>, блокуючи traversal, NUL/CR/LF та зовнішні URL.</p>
+          </div>
+          <div class="card">
+            <h3>Надійність збереження</h3>
+            <p>Версіонований JSON (<code>schemaVersion: 1</code>), оптимістичне блокування (<code>revision</code> / <code>expectedRevision</code>) та атомарний запис (<code>tmp → fsync → rename</code>).</p>
+          </div>
+          <div class="card">
+            <h3>Дистрибуція (Windows)</h3>
+            <p>Portable zip із <code>jlink</code> JRE та NSIS-інсталятор (<code>packaging/installer/forge.nsi</code>) із перевіркою маніфесту деінсталяції.</p>
+          </div>
+        </div>
+      </div>
+      <div class="footer-note">
+        <span>Джерело: docs/ARCHITECTURE.md, docs/api/CONTRACT.md</span>
+        <span>Життєвий цикл JVM керується Electron автоматично (FORGE_API_READY)</span>
+      </div>
+    </section>
+
+    <!-- SLIDE 4: OOP DESIGN & UML -->
+    <section class="slide" data-title="ООП-дизайн та UML">
+      <div class="slide-header">
+        <span class="kicker">04 · Об’єктно-орієнтований дизайн (Java 21)</span>
+        <span class="slide-num">04 / 12</span>
+      </div>
+      <div class="body">
+        <h2>Ієрархія домену, композиція та патерни (перевірено <code>UmlConsistencyTest</code>)</h2>
+        <div class="grid-2">
+          <div class="card">
+            <h3>1. Успадкування та інкапсуляція</h3>
+            <p style="margin-bottom:10px;">Незмінний (<code>immutable</code>) sealed/abstract корінь <span class="mono">Component</span> із типізованими полями та власною поведінкою (<span class="mono">estimatedPowerDrawW()</span>, <span class="mono">specs()</span>):</p>
+            <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px;">
+              <span class="pill">Processor</span><span class="pill">Motherboard</span><span class="pill">Memory</span><span class="pill">GraphicsCard</span>
+              <span class="pill">Storage</span><span class="pill">PowerSupply</span><span class="pill">ComputerCase</span><span class="pill">Cooler</span>
+            </div>
+            <h3>2. Композиція збірки</h3>
+            <p><span class="mono">PCBuild</span> володіє <span class="mono">BuildEntry</span> (слоти + кратності) та <span class="mono">ManualPrice</span> (ручні ціни ≤ 2 знаків після коми) із лічильником ревізій <span class="mono">requireRevision(long)</span>.</p>
+          </div>
+          <div class="card">
+            <h3>3. Патерн «Стратегія» — 11 правил сумісності</h3>
+            <p style="margin-bottom:8px;">Інтерфейс <span class="mono">CompatibilityRule</span> виконується поліморфно через <span class="mono">CompatibilityEngine.check(ResolvedBuild)</span>:</p>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;font-family:var(--font-mono);font-size:11px;color:var(--text-secondary);">
+              <div>• SocketRule</div><div>• CoolerRule</div>
+              <div>• BiosRule</div><div>• StorageRule</div>
+              <div>• MemoryRule</div><div>• PowerRule</div>
+              <div>• FormFactorRule</div><div>• PsuConnectorRule</div>
+              <div>• PsuFormFactorRule</div><div>• DisplayOutputRule</div>
+              <div>• GpuClearanceRule</div><div style="color:var(--pass);">✓ 11/11 без стану</div>
+            </div>
+            <h3 style="margin-top:12px;">4. Репозиторії та провайдери</h3>
+            <p><span class="mono">CatalogRepository</span>, <span class="mono">BuildRepository</span>, <span class="mono">PriceBook</span>, <span class="mono">RecommendationStrategy</span> — чисті інтерфейси з підміною реалізацій для B1/B2.</p>
+          </div>
+        </div>
+        <div class="card" style="padding:12px 18px;display:flex;justify-content:space-between;align-items:center;">
+          <span style="font-size:13px;color:var(--text-primary);">Автоматична перевірка відповідності коду та UML-діаграм у <span class="mono">docs/UML.md</span>:</span>
+          <span class="pill pill-pass">UmlConsistencyTest · PASS</span>
+        </div>
+      </div>
+      <div class="footer-note">
+        <span>Джерело: docs/UML.md + core/src/test/java/ua/forge/core/docs/UmlConsistencyTest.java</span>
+        <span>Усі класи, зв’язки та сигнатури методів верифіковано кодом</span>
+      </div>
+    </section>
+
+    <!-- SLIDE 5: KEY ALGORITHMS -->
+    <section class="slide" data-title="Ключові алгоритми">
+      <div class="slide-header">
+        <span class="kicker">05 · Ключові алгоритми ядра</span>
+        <span class="slide-num">05 / 12</span>
+      </div>
+      <div class="body">
+        <h2>Детермінованість, прозорі формули та чесні обмеження</h2>
+        <div class="grid-3">
+          <div class="card">
+            <span class="pill pill-conflict" style="margin-bottom:10px;">FR05 · Сумісність</span>
+            <h3>Пріоритет вердиктів</h3>
+            <p style="font-family:var(--font-mono);font-size:11.5px;color:var(--text-primary);margin-bottom:8px;">CONFLICT &gt; UNKNOWN &gt; WARNING &gt; PASS &gt; N/A</p>
+            <ul>
+              <li>Невідома характеристика дає <span class="mono">UNKNOWN</span>, ніколи не <span class="mono">PASS</span>.</li>
+              <li>What-If пошук (<code>compatibleWith</code>) перевіряє кожного кандидата на відсутність нових <span class="mono">CONFLICT</span>.</li>
+              <li>Повертає задіяні ID, порівняні значення та пояснення українською.</li>
+            </ul>
+          </div>
+          <div class="card">
+            <span class="pill pill-warn" style="margin-bottom:10px;">FR09 / FR10 · Ціни й бюджет</span>
+            <h3>Ієрархія джерел цін</h3>
+            <p style="font-family:var(--font-mono);font-size:11.5px;color:var(--text-primary);margin-bottom:8px;">MANUAL &gt; LOCAL (CSV) &gt; UNKNOWN</p>
+            <ul>
+              <li>Атомарний CSV-імпорт (<code>;</code>, UTF-8, ≤4 МБ, без майбутніх дат).</li>
+              <li>Прапорець застарілості: <span class="mono">&gt;30 UTC днів</span> → «може бути неактуальною».</li>
+              <li>Змішані ціни маркуються найслабшим джерелом; без цін → <span class="mono">UNKNOWN</span> (ніколи <code>0 ₴</code>).</li>
+            </ul>
+          </div>
+          <div class="card">
+            <span class="pill" style="margin-bottom:10px;">FR08 / FR14 · Підбір і апгрейд</span>
+            <h3>Рекомендації та апгрейди</h3>
+            <p style="font-family:var(--font-mono);font-size:11.5px;color:var(--text-primary);margin-bottom:8px;">gainPercent / 1 000 ₴ (лише відомі ціни)</p>
+            <ul>
+              <li><span class="mono">CompatibleFirstStrategy</span> формує повну сумісну збірку під ціль (GAMING / WORKSTATION / BALANCED) та бюджет.</li>
+              <li><span class="mono">UpgradeAdvisor</span> (#52) пропонує ≤3 однокомпонентні заміни з повторною перевіркою сумісності без перепродажу старої деталі.</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+      <div class="footer-note">
+        <span>Усі обчислення детерміновані — жодних «магічних % bottleneck» або прихованих ваг</span>
+        <span>Використовуються BigDecimal для грошей (до 2 знаків після коми)</span>
+      </div>
+    </section>
+
+    <!-- SLIDE 6: STUDIO 3D & EXPLODED VIEW -->
+    <section class="slide" data-title="Інтерфейс Студія та Ultra 3D">
+      <div class="slide-header">
+        <span class="kicker">06 · Візуальна система 01 Obsidian та Ultra 3D (FR06 / FR07 / FR13)</span>
+        <span class="slide-num">06 / 12</span>
+      </div>
+      <div class="body">
+        <div class="grid-2-wide">
+          <div style="display:flex;flex-direction:column;gap:14px;">
+            <h2>Режим «Студія»: пряма маніпуляція та розбір у 3D</h2>
+            <ul>
+              <li><strong>Суворо Ultra WebGL2:</strong> <code>HalfFloatType</code> 4× MSAA, <code>UnrealBloomPass</code>, <code>2048×2048 PCFSoftShadowMap</code> та процедурний 6-софтбоксовий PMREM HDRI (~0.4 МБ VRAM).</li>
+              <li><strong>Реальна геометрія компонентів:</strong> OLED-помпа СВО, ребра радіатора GPU, 12V-2x6 кабель з подвійними гребінками, VRM-дроселі, M.2 щитки, PCIe edge, верхній I/O кластер.</li>
+              <li><strong>Інтерактивність:</strong> клік по вузлу в 3D відкриває інспектор, режим <em>Розбір (Exploded View)</em> плавно знімає скло та розносить 8 шарів збірки.</li>
+              <li><strong>Чесне застереження (FR07):</strong> примітка «3D-геометрія орієнтовна» в інспекторі без зайвих технічних плашок поверх сцени.</li>
+            </ul>
+          </div>
+          <div class="shot-frame">
+            <img src="assets/02-studio-exploded.png" alt="FORGE Studio — режим Exploded View з рознесеними вузлами ПК" />
+            <div class="shot-caption">Реальний скриншот: режим Exploded View · 226 draw calls · 92 336 трикутників · 60 FPS</div>
+          </div>
+        </div>
+      </div>
+      <div class="footer-note">
+        <span>Оптимізація без втрати якості: InstancedMesh + per-slot batchStaticMeshes (mergeGeometries)</span>
+        <span>Шорткати: Alt+1 Студія · Alt+2 Робоча область</span>
+      </div>
+    </section>
+
+    <!-- SLIDE 7: WORKSPACE, BUDGET & PRICES -->
+    <section class="slide" data-title="Робоча область, бюджет і ціни">
+      <div class="slide-header">
+        <span class="kicker">07 · Робоча область: каталог, фільтри, бюджет і ціни (FR02 / FR03 / FR09 / FR10)</span>
+        <span class="slide-num">07 / 12</span>
+      </div>
+      <div class="body">
+        <div class="grid-2-wide">
+          <div style="display:flex;flex-direction:column;gap:12px;">
+            <h2>Інженерний простір для точного підбору</h2>
+            <ul>
+              <li><strong>Курований каталог (61 компонент у <code>data/catalog/catalog.json</code>) і ≥2 фільтри на категорію:</strong> сокети (AM5/AM4/LGA1700), TDP, слоти M.2, VRAM, довжина GPU, інтерфейс накопичувача, ATX 3.1, висота кулера.</li>
+              <li><strong>What-If сумісність:</strong> прапорець «Приховати CONFLICT» та чесний бейдж <span class="mono">Без CONFLICT</span> від Java API.</li>
+              <li><strong>Авторитетний бюджет (<code>Java FR09</code>):</strong> вердикти <code>FITS</code> / <code>OVER</code> / <code>UNKNOWN</code> із датою найстарішої локальної ціни, попередженням <code>&gt;30 дн.</code>, ручним перевизначенням ціни та порівнянням продавців.</li>
+              <li><strong>CRUD каталогу (FR02):</strong> типізовані форми додавання/редагування та атомарний JSON імпорт/експорт (PR #43).</li>
+            </ul>
+          </div>
+          <div class="shot-frame">
+            <img src="assets/03-workspace-catalog.png" alt="FORGE Workspace — каталог, фільтри, бюджет Java FR09 та компактний 3D-перегляд" />
+            <div class="shot-caption">Реальний скриншот: Workspace Split View · Java FR09 бюджет · локальні ціни · 3D прев’ю</div>
+          </div>
+        </div>
+      </div>
+      <div class="footer-note">
+        <span>Атомарний CSV-імпорт цін: будь-яка помилка рядка відхиляє весь файл, не псуючи попередні ціни</span>
+        <span>Ручна ціна має пріоритет над локальним CSV (FR09)</span>
+      </div>
+    </section>
+
+    <!-- SLIDE 8: DIAGNOSTICS & FR14 UPGRADES -->
+    <section class="slide" data-title="Діагностика конфліктів та апгрейди FR14">
+      <div class="slide-header">
+        <span class="kicker">08 · Жива діагностика конфліктів (FR05) та пропозиції апгрейду (FR14)</span>
+        <span class="slide-num">08 / 12</span>
+      </div>
+      <div class="body">
+        <div class="grid-2">
+          <div style="display:flex;flex-direction:column;gap:10px;">
+            <h3>Візуальна індикація конфлікту в 3D та діагностиці</h3>
+            <div class="shot-frame">
+              <img src="assets/04-diagnostics-conflict.png" alt="Конфлікт сокетів LGA1700 та AM5 з червоним підсвічуванням у 3D" style="max-height:330px;" />
+              <div class="shot-caption">CONFLICT: CPU LGA1700 + плата AM5 — підсвічування вузла в 3D + пояснення українською</div>
+            </div>
+            <p>Кожне правило вказує задіяні вузли, кнопку фокусу в 3D та конкретне рішення.</p>
+          </div>
+          <div style="display:flex;flex-direction:column;gap:10px;">
+            <h3>Пропозиції апгрейду (FR14, #52 + #54)</h3>
+            <div class="shot-frame">
+              <img src="assets/05-upgrades-fr14.png" alt="Панель пропозицій апгрейду FR14 у StudioView" style="max-height:330px;" />
+              <div class="shot-caption">Панель FR14: ≤3 сумісні заміни, джерело ціни, пояснення, Застосувати / Скасувати / Повернути</div>
+            </div>
+            <p>Застосування оновлює збірку через Java API з повною ревалідацією; «Скасувати» не змінює збірку.</p>
+          </div>
+        </div>
+      </div>
+      <div class="footer-note">
+        <span>Контракт FR14 узгоджено 1-в-1 із Java UpgradeResult / UpgradeProposal (PR #52)</span>
+        <span>Невідомі ціни ніколи не приймаються за 0 ₴</span>
+      </div>
+    </section>
+
+    <!-- SLIDE 9: LIVE DEMO PLAN (3 BUDGETS) -->
+    <section class="slide" data-title="План живого демо (3 бюджети)">
+      <div class="slide-header">
+        <span class="kicker">09 · Сценарій живої демонстрації на захисті</span>
+        <span class="slide-num">09 / 12</span>
+      </div>
+      <div class="body">
+        <h2>3 практичні сценарії підбору ПК (~5 хвилин живого демо)</h2>
+        <div class="grid-3">
+          <div class="card">
+            <span class="pill pill-pass" style="margin-bottom:10px;">Сценарій 1 · Базовий (~40–55 тис. ₴)</span>
+            <h3>Навчання та універсальний ПК</h3>
+            <ul>
+              <li>Режим <strong>«Новачок»</strong> → запуск офлайн-гіда та рекомендації <span class="mono">BALANCED</span>.</li>
+              <li>Імпорт локального CSV цін (FR10) → перевірка вердикту <span class="mono">FITS</span> з датою «ціна станом на …».</li>
+              <li>Демонстрація відхилення некоректного CSV без втрати попередніх цін.</li>
+            </ul>
+          </div>
+          <div class="card card-accent">
+            <span class="pill" style="margin-bottom:10px;">Сценарій 2 · Ігровий (~85–100 тис. ₴)</span>
+            <h3>1440p Gaming + перевірка конфліктів</h3>
+            <ul>
+              <li>Збірка <span class="mono">Ryzen 7 7800X3D + RTX 4070 SUPER</span> у Студії.</li>
+              <li>Навмисний вибір CPU <span class="mono">LGA1700</span> на платі <span class="mono">AM5</span> → миттєвий <span class="mono">CONFLICT</span> + червона підсвітка в 3D.</li>
+              <li>Введення ручної ціни (FR09) та перегляд продавців (<code>GET /prices/{id}</code>).</li>
+            </ul>
+          </div>
+          <div class="card">
+            <span class="pill pill-warn" style="margin-bottom:10px;">Сценарій 3 · Робоча станція (150+ тис. ₴)</span>
+            <h3>3D / рендеринг + Апгрейд FR14</h3>
+            <ul>
+              <li>Флагман: <span class="mono">Ryzen 9 7950X + RTX 4090 + 64 ГБ DDR5 + AIO 360</span>.</li>
+              <li>Режим <strong>Exploded View</strong> (розбір) + жива телеметрія 3D.</li>
+              <li>Панель <strong>Апгрейд (FR14)</strong> → застосування / повернення, експорт та повторний імпорт JSON збірки.</li>
+            </ul>
+          </div>
+        </div>
+        <div class="card" style="padding:12px 18px;font-size:13px;">
+          <strong style="color:var(--text-primary);">Контрольна перевірка офлайновості на демо:</strong> вимкнений інтернет — застосунок стартує з локальним Java API (<code>127.0.0.1</code>), 0 зовнішніх запитів, 0 втрат функціональності.
+        </div>
+      </div>
+      <div class="footer-note">
+        <span>Усі 3 сценарії виконуються 100% офлайн на одному portable zip без сторонніх сервісів</span>
+        <span>Фокус демо: чесність вердиктів, 3D-візуалізація та швидка діагностика</span>
+      </div>
+    </section>
+
+    <!-- SLIDE 10: PERFORMANCE & ACCESSIBILITY EVIDENCE -->
+    <section class="slide" data-title="Профілювання Ultra 3D (NFR01) та доступність (NFR05)">
+      <div class="slide-header">
+        <span class="kicker">10 · Реальні заміри продуктивності та доступності</span>
+        <span class="slide-num">10 / 12</span>
+      </div>
+      <div class="body">
+        <h2>Фактичні результати NFR01 (RTX 2070 + SwiftShader) та NFR05</h2>
+        <div class="grid-4">
+          <div class="card">
+            <div class="metric-val" style="color:var(--pass);">−74.5%</div>
+            <div class="metric-lbl">Draw calls Hero: 964 → 246</div>
+          </div>
+          <div class="card">
+            <div class="metric-val">142–144</div>
+            <div class="metric-lbl">FPS @ RTX 2070 (144 Hz, p95 7.0 ms)</div>
+          </div>
+          <div class="card">
+            <div class="metric-val" style="color:var(--accent);">248 / 0</div>
+            <div class="metric-lbl">Вузлів DOM / порушень WCAG AA</div>
+          </div>
+          <div class="card">
+            <div class="metric-val" style="color:var(--pass);">100%</div>
+            <div class="metric-lbl">Видимий :focus-visible (2px)</div>
+          </div>
+        </div>
+        <table>
+          <thead>
+            <tr>
+              <th>Сцена (Electron 45.5.0 · строго Ultra)</th>
+              <th>GPU / Роздільна здатність</th>
+              <th>Avg FPS</th>
+              <th>Avg / p95 Frame Time</th>
+              <th>Draw Calls</th>
+              <th>Трикутники</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>Studio — Hero Idle</strong></td>
+              <td>RTX 2070 · 1920×1080 (144 Hz)</td>
+              <td><strong>144 FPS</strong></td>
+              <td><strong>7.0 / 7.0 ms</strong></td>
+              <td><strong>246</strong></td>
+              <td>94 328</td>
+            </tr>
+            <tr>
+              <td><strong>Studio — Continuous Orbit + Exploded</strong></td>
+              <td>RTX 2070 · 1440×900 (60 Hz VSync)</td>
+              <td><strong>60.1 FPS</strong></td>
+              <td><strong>16.65 / 16.80 ms</strong></td>
+              <td><strong>190</strong></td>
+              <td>85 128</td>
+            </tr>
+            <tr>
+              <td><strong>Workspace — Split View (фільтри + 3D)</strong></td>
+              <td>RTX 2070 · 1920×1080 (60 Hz VSync)</td>
+              <td><strong>60.3 FPS</strong></td>
+              <td><strong>16.58 / 16.80 ms</strong></td>
+              <td><strong>232</strong></td>
+              <td>91 968</td>
+            </tr>
+            <tr>
+              <td><strong>Worst-case CPU Fallback (без GPU)</strong></td>
+              <td>SwiftShader Vulkan · 1280×720</td>
+              <td><strong>2 FPS</strong></td>
+              <td><strong>584.7 / 766.6 ms</strong></td>
+              <td><strong>246</strong></td>
+              <td>94 328</td>
+            </tr>
+          </tbody>
+        </table>
+        <p style="font-size:12px;color:var(--text-muted);">
+          <strong>NFR05 (живий аудит Electron):</strong> клавіатура <code>Alt+1/2</code>, <code>Escape</code>, <code>Enter</code>, <code>Tab</code>/<code>Shift+Tab</code> (18/18 у Studio, 20/20 у Workspace, 0 пасток), контраст Studio min <code>5.72:1</code>, Workspace/Guide min <code>4.72:1</code>, <code>reducedMotion</code> зупиняє анімації без зниження Ultra-якості. Замір на Windows iGPU планується на цільовій машині Windows (дані не фабрикуються).
+        </p>
+      </div>
+      <div class="footer-note">
+        <span>Джерело: desktop/docs/PERFORMANCE_PLAN.md (реальні виміри 2026-12-02 / 2026-12-03)</span>
+        <span>0 консольних помилок у всіх прогонах</span>
+      </div>
+    </section>
+
+    <!-- SLIDE 11: TESTING & QUALITY ASSURANCE -->
+    <section class="slide" data-title="Тестування та контроль якості">
+      <div class="slide-header">
+        <span class="kicker">11 · Доказова база тестування та інженерний процес</span>
+        <span class="slide-num">11 / 12</span>
+      </div>
+      <div class="body">
+        <h2>Багаторівнева верифікація та незалежне рев’ю кожного PR</h2>
+        <div class="grid-2">
+          <table>
+            <thead>
+              <tr>
+                <th>Шар системи</th>
+                <th>Тестове покриття (реальний код)</th>
+                <th>Що перевіряється</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>Java Core (<code>core/</code>)</strong></td>
+                <td><strong>20 JUnit-класів</strong> (93 класи домену)</td>
+                <td>11 правил сумісності, <code>BudgetEvaluator</code>, <code>LocalPriceStore</code>, <code>Recommendation</code>, <code>UmlConsistencyTest</code>, <code>StrictJsonRegressionTest</code></td>
+              </tr>
+              <tr>
+                <td><strong>Local API (<code>desktop-api/</code>)</strong></td>
+                <td><strong>4 тест-класи</strong> (19 класів API)</td>
+                <td><code>DesktopApiIntegrationTest</code>, <code>ApiGuardFilterTest</code> (токен/CORS), <code>NoOutboundNetworkTest</code>, <code>StdinWatchdogTest</code></td>
+              </tr>
+              <tr>
+                <td><strong>Desktop UI (<code>desktop/</code>)</strong></td>
+                <td><strong>8 Vitest-наборів · 53 тести</strong></td>
+                <td><code>apiClientAndElectron</code>, <code>javaApi</code>, <code>storeAndFixtures</code>, <code>uiIntegration</code>, <code>catalogCrud</code>, <code>startupDraft</code>, <code>scene3dBatching</code>, <code>upgradeSuggestions</code></td>
+              </tr>
+              <tr>
+                <td><strong>Дані та Packaging</strong></td>
+                <td><strong>61 компонент</strong> + Electron smoke + NSIS test</td>
+                <td><code>FORGE_ELECTRON_SMOKE_OK</code>, zero-leaks bundle scan, <code>test_uninstall_manifest.py</code></td>
+              </tr>
+            </tbody>
+          </table>
+          <div class="card">
+            <h3>Контроль якості в процесі розробки</h3>
+            <ul>
+              <li><strong>Незалежний цикл рев’ю:</strong> кожна задача проходила внутрішнє незалежне рев’ю + зовнішнє рев’ю Codex перед злиттям у <span class="mono">develop</span>.</li>
+              <li><strong>Реальні регресійні тести на знайдені баги:</strong> stale-revision <code>409</code> build identity (<code>93482db</code>), ізоляція продавців при зміні слота (<code>b573852</code>), path-vs-query allowlist (<code>6eb196a</code>), скасування in-flight запитів апгрейду.</li>
+              <li><strong>Повний офлайн-аудит збірки:</strong> автоматична перевірка <code>dist/</code> та <code>out/</code> на відсутність зовнішніх шрифтів, демо-фікстур, телеметрії та несанкціонованих маршрутів.</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+      <div class="footer-note">
+        <span>Усі цифри взяті безпосередньо з репозиторію michazaval/KURSOVA_ROBOTA (branch develop + PR #44/#54)</span>
+        <span>Заборона ослаблення тестів і формального схвалення</span>
+      </div>
+    </section>
+
+    <!-- SLIDE 12: LIMITATIONS & NEXT STAGE (B1/B2) -->
+    <section class="slide" data-title="Обмеження та наступний етап (B1 / B2)">
+      <div class="slide-header">
+        <span class="kicker">12 · Чесні обмеження та архітектурна готовність до B1 / B2</span>
+        <span class="slide-num">12 / 12</span>
+      </div>
+      <div class="body">
+        <h2>Прозорі межі офлайн-релізу та шлях розширення</h2>
+        <div class="grid-2">
+          <div class="card">
+            <h3 style="color:var(--warn);">Поточні обмеження релізу v1.2</h3>
+            <ul>
+              <li><strong>Орієнтовна 3D-геометрія (FR07):</strong> параметрична 3D-модель передає габарити та компоновку, але не замінює CAD-креслення виробників чи CFD-симуляцію потоків.</li>
+              <li><strong>Локальні ціни без автооновлення:</strong> ціни надходять із локального CSV або вручну (прапорець <code>&gt;30 дн.</code>), без автоматичного парсингу магазинів.</li>
+              <li><strong>Порівняння специфікацій ≠ бенчмарки FPS:</strong> FR14 ранжує апгрейди за відомими атрибутами каталогу та ціною, не обіцяючи ігрового FPS.</li>
+              <li><strong>Windows iGPU замір:</strong> профіль на інтегрованих Windows GPU доповнюється після фінального прогону portable zip на цільовій машині Windows.</li>
+            </ul>
+          </div>
+          <div class="card card-accent">
+            <h3 style="color:var(--accent);">Наступний етап — закладені точки розширення</h3>
+            <ul>
+              <li><strong>Бонус B1 (Живі ринкові ціни):</strong> інтерфейс <span class="mono">PriceBook</span> / <span class="mono">PriceProvider</span> та статуси <span class="mono">LIVE</span> / <span class="mono">STALE</span> вже закладено в домені та DTO без зміни UI-компонентів.</li>
+              <li><strong>Бонус B2 (AI-асистент Qwen + сервер):</strong> виділений контракт <span class="mono">ua.forge.core.network</span> (<code>ServerHealth</code>, <code>HealthClassifier</code>, <code>NetworkMode</code>) протестований офлайн і готовий до підключення через Cloudflare Tunnel із жорсткою автентифікацією та <code>read-only</code> інструментами.</li>
+              <li><strong>Розширення каталогу:</strong> підтримка імпорту розширених JSON-каталогів через типізований CRUD UI (FR02).</li>
+            </ul>
+          </div>
+        </div>
+        <div style="text-align:center;margin-top:8px;">
+          <span class="pill pill-pass" style="font-size:13px;padding:7px 18px;">Дякую за увагу · Готовий до живої демонстрації та запитань</span>
+        </div>
+      </div>
+      <div class="footer-note">
+        <span>FORGE · Java 21 + Spring Boot + Electron + React + Three.js Ultra</span>
+        <span>12 / 12</span>
+      </div>
+    </section>
+
+  </main>
+
+  <nav class="controls" aria-label="Керування слайдами">
+    <button type="button" id="prevBtn" aria-label="Попередній слайд">← Назад</button>
+    <span id="counter">1 / 12</span>
+    <button type="button" id="nextBtn" aria-label="Наступний слайд">Далі →</button>
+    <button type="button" id="fsBtn" aria-label="Повний екран">Повний екран (F)</button>
+  </nav>
+
+  <script>
+    (() => {
+      const slides = Array.from(document.querySelectorAll('.slide'));
+      const counter = document.getElementById('counter');
+      const progressBar = document.getElementById('progressBar');
+      let index = 0;
+
+      function show(next) {
+        index = Math.max(0, Math.min(slides.length - 1, next));
+        slides.forEach((s, i) => s.classList.toggle('active', i === index));
+        counter.textContent = `${index + 1} / ${slides.length}`;
+        progressBar.style.width = `${((index + 1) / slides.length) * 100}%`;
+        history.replaceState(null, '', `#slide-${index + 1}`);
+      }
+
+      const hashMatch = location.hash.match(/^#slide-(\d+)$/);
+      if (hashMatch) {
+        show(Number(hashMatch[1]) - 1);
+      } else {
+        show(0);
+      }
+
+      document.getElementById('prevBtn').addEventListener('click', () => show(index - 1));
+      document.getElementById('nextBtn').addEventListener('click', () => show(index + 1));
+      document.getElementById('fsBtn').addEventListener('click', () => {
+        if (!document.fullscreenElement) document.documentElement.requestFullscreen?.();
+        else document.exitFullscreen?.();
+      });
+
+      window.addEventListener('keydown', (e) => {
+        if (e.key === 'ArrowRight' || e.key === ' ' || e.key === 'PageDown') {
+          e.preventDefault();
+          show(index + 1);
+        } else if (e.key === 'ArrowLeft' || e.key === 'PageUp') {
+          e.preventDefault();
+          show(index - 1);
+        } else if (e.key === 'Home') {
+          show(0);
+        } else if (e.key === 'End') {
+          show(slides.length - 1);
+        } else if (e.key.toLowerCase() === 'f') {
+          if (!document.fullscreenElement) document.documentElement.requestFullscreen?.();
+          else document.exitFullscreen?.();
+        }
+      });
+    })();
+  </script>
+</body>
+</html>
