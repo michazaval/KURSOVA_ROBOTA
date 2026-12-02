@@ -1,5 +1,5 @@
 ; FORGE per-user installer (no administrator rights). Build:
-;   makensis -DSTAGE=<dir with FORGE.exe, jre/, api/, resources/> -DVERSION=0.1-preview -DOUTFILE=FORGE-Setup.exe forge.nsi
+; Build with packaging/build-installer.sh to generate the uninstall file manifest.
 Unicode true
 !ifndef STAGE
   !error "pass -DSTAGE=<portable stage directory>"
@@ -32,23 +32,35 @@ BrandingText "FORGE ${VERSION}"
 !insertmacro MUI_UNPAGE_INSTFILES
 !insertmacro MUI_LANGUAGE "Ukrainian"
 
-; The uninstaller removes the whole install directory, so the directory must be a dedicated "...\FORGE" folder.
 Function .onVerifyInstDir
   StrCpy $0 $INSTDIR 6 -6
   ${If} $0 != "\FORGE"
     Abort
   ${EndIf}
+
+  ReadRegStr $0 HKCU "Software\FORGE" "InstallDir"
+  ${If} $0 != ""
+    ${If} $0 != $INSTDIR
+      Abort
+    ${EndIf}
+  ${Else}
+    IfFileExists "$INSTDIR\." 0 +2
+    Abort
+  ${EndIf}
 FunctionEnd
 
 Function un.onInit
-  StrCpy $0 $INSTDIR 6 -6
-  ${If} $0 != "\FORGE"
+  ReadRegStr $0 HKCU "Software\FORGE" "InstallDir"
+  ${If} $0 == ""
+  ${OrIf} $0 != $INSTDIR
     MessageBox MB_OK|MB_ICONSTOP "Невірна тека встановлення: $INSTDIR"
     Abort
   ${EndIf}
 FunctionEnd
 
 Section "FORGE"
+  ; The directory page can be skipped or the installer can be run silently.
+  Call .onVerifyInstDir
   SetOutPath "$INSTDIR"
   File /r "${STAGE}/*"
   WriteUninstaller "$INSTDIR\Uninstall.exe"
@@ -72,7 +84,9 @@ Section "Uninstall"
   Delete "$SMPROGRAMS\FORGE\FORGE.lnk"
   Delete "$SMPROGRAMS\FORGE\Видалити FORGE.lnk"
   RMDir "$SMPROGRAMS\FORGE"
-  RMDir /r "$INSTDIR"
+  !include "${UNINSTALL_FILES}"
+  Delete "$INSTDIR\Uninstall.exe"
+  RMDir "$INSTDIR"
   DeleteRegKey HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\FORGE"
   DeleteRegKey HKCU "Software\FORGE"
 SectionEnd
