@@ -664,30 +664,6 @@ export async function importJavaPricesCsv(
   }
 }
 
-/**
- * Syncs a user-entered manual price to Claude PR #6 `PUT / DELETE /api/v1/builds/{id}/manual-prices/{componentId}` (FR09).
- */
-export async function syncManualPriceToJava(
-  remoteBuildId: string,
-  componentId: string,
-  priceUah: number | null,
-): Promise<boolean> {
-  try {
-    const path = `/api/v1/builds/${encodeURIComponent(remoteBuildId)}/manual-prices/${encodeURIComponent(componentId)}`;
-    const res =
-      priceUah === null
-        ? await invokeJavaBridge({ method: 'DELETE', path })
-        : await invokeJavaBridge({
-            method: 'PUT',
-            path,
-            body: { priceUah: Math.round(priceUah * 100) / 100 },
-          });
-    return Boolean(res?.ok);
-  } catch {
-    return false;
-  }
-}
-
 const STORAGE_KEY_REMOTE_BUILD_MAP = 'forge.remoteBuildMap.v1';
 
 function loadPersistedBuildMap(): Map<string, string> {
@@ -752,6 +728,7 @@ export interface ParsedBuildView {
     name?: string;
     revision: number;
     entries: Array<{ componentId: string; quantity: number }>;
+    manualPrices: Record<string, number>;
   };
   compatibility: unknown;
 }
@@ -775,12 +752,25 @@ export function parseBuildView(raw: unknown): ParsedBuildView | null {
       entries.push({ componentId: e.componentId, quantity: e.quantity });
     }
   }
+  const manualPrices: Record<string, number> = {};
+  if (b.manualPrices && typeof b.manualPrices === 'object' && !Array.isArray(b.manualPrices)) {
+    for (const [k, v] of Object.entries(b.manualPrices as Record<string, unknown>)) {
+      if (v && typeof v === 'object' && !Array.isArray(v)) {
+        const mp = v as Record<string, unknown>;
+        const price = typeof mp.priceUah === 'number' ? mp.priceUah : Number(mp.priceUah);
+        if (Number.isFinite(price) && price > 0) {
+          manualPrices[k] = Math.round(price * 100) / 100;
+        }
+      }
+    }
+  }
   return {
     build: {
       id: b.id,
       name: typeof b.name === 'string' ? b.name : undefined,
       revision: b.revision,
       entries,
+      manualPrices,
     },
     compatibility: root.compatibility,
   };
@@ -788,7 +778,11 @@ export function parseBuildView(raw: unknown): ParsedBuildView | null {
 
 export type SyncCompatibilityResult =
   | { ok: true; validation: BuildValidationDto; remoteBuildId: string }
-  | { ok: false; errorUk: string };
+  | { ok: false; errorUk: string; bridgeUnavailable?: boolean };
+
+function isBridgeUnavailableStatus(status: number): boolean {
+  return status === 0 || status === 502 || status === 503;
+}
 
 function shouldClearRemoteMapping(status: number): boolean {
   // Never clear mapping on HTTP 400 (validation error) to prevent orphan POST /api/v1/builds
@@ -832,6 +826,7 @@ async function runSerializedBuildSync(
     let serverRevision = 0;
     let serverName: string | undefined;
     let serverEntries: Array<{ componentId: string; quantity: number }> = [];
+    let serverManualPrices: Record<string, number> = {};
     let latestCompatibility: unknown = null;
 
     const safeBuildName = build.name.trim().slice(0, 120) || 'Нова збірка FORGE';
@@ -844,7 +839,11 @@ async function runSerializedBuildSync(
         body: { name: safeBuildName },
       });
       if (!created.ok) {
-        return { ok: false, errorUk: `Не вдалося створити збірку в Java API (HTTP ${created.status}).` };
+        return {
+          ok: false,
+          errorUk: `Не вдалося створити збірку в Java API (HTTP ${created.status}).`,
+          bridgeUnavailable: isBridgeUnavailableStatus(created.status),
+        };
       }
       const createdView = parseBuildView(JSON.parse(created.bodyText));
       if (!createdView) {
@@ -854,6 +853,7 @@ async function runSerializedBuildSync(
       serverName = createdView.build.name;
       serverRevision = createdView.build.revision;
       serverEntries = createdView.build.entries;
+      serverManualPrices = createdView.build.manualPrices;
       latestCompatibility = createdView.compatibility;
       setRemoteBuildMapping(build.id, remoteId);
       if (externalSignal?.aborted) return { ok: false, errorUk: 'Синхронізацію скасовано.' };
@@ -866,10 +866,15 @@ async function runSerializedBuildSync(
       serverName = existingView.build.name;
       serverRevision = existingView.build.revision;
       serverEntries = existingView.build.entries;
+      serverManualPrices = existingView.build.manualPrices;
       latestCompatibility = existingView.compatibility;
     } else {
       if (shouldClearRemoteMapping(existingRes.status)) deleteRemoteBuildMapping(build.id);
-      return { ok: false, errorUk: `Помилка читання збірки з Java API (HTTP ${existingRes.status}).` };
+      return {
+        ok: false,
+        errorUk: `Помилка читання збірки з Java API (HTTP ${existingRes.status}).`,
+        bridgeUnavailable: isBridgeUnavailableStatus(existingRes.status),
+      };
     }
 
     const desiredMap = new Map(build.entries.map((e) => [e.componentId, e.quantity]));
@@ -885,11 +890,16 @@ async function runSerializedBuildSync(
       });
       if (!patch.ok) {
         if (shouldClearRemoteMapping(patch.status)) deleteRemoteBuildMapping(build.id);
-        return { ok: false, errorUk: `Помилка оновлення назви збірки (HTTP ${patch.status}).` };
+        return {
+          ok: false,
+          errorUk: `Помилка оновлення назви збірки (HTTP ${patch.status}).`,
+          bridgeUnavailable: isBridgeUnavailableStatus(patch.status),
+        };
       }
       const patchView = parseBuildView(JSON.parse(patch.bodyText));
       if (!patchView) return { ok: false, errorUk: 'Некоректна відповідь BuildView після PATCH.' };
       serverRevision = patchView.build.revision;
+      serverManualPrices = patchView.build.manualPrices;
       latestCompatibility = patchView.compatibility;
       mutated = true;
     }
@@ -904,11 +914,16 @@ async function runSerializedBuildSync(
         });
         if (!del.ok) {
           if (shouldClearRemoteMapping(del.status)) deleteRemoteBuildMapping(build.id);
-          return { ok: false, errorUk: `Помилка видалення компонента (HTTP ${del.status}).` };
+          return {
+            ok: false,
+            errorUk: `Помилка видалення компонента (HTTP ${del.status}).`,
+            bridgeUnavailable: isBridgeUnavailableStatus(del.status),
+          };
         }
         const delView = parseBuildView(JSON.parse(del.bodyText));
         if (!delView) return { ok: false, errorUk: 'Некоректна відповідь BuildView після DELETE.' };
         serverRevision = delView.build.revision;
+        serverManualPrices = delView.build.manualPrices;
         latestCompatibility = delView.compatibility;
         mutated = true;
       }
@@ -926,11 +941,16 @@ async function runSerializedBuildSync(
         });
         if (!put.ok) {
           if (shouldClearRemoteMapping(put.status)) deleteRemoteBuildMapping(build.id);
-          return { ok: false, errorUk: `Помилка оновлення кількості (HTTP ${put.status}).` };
+          return {
+            ok: false,
+            errorUk: `Помилка оновлення кількості (HTTP ${put.status}).`,
+            bridgeUnavailable: isBridgeUnavailableStatus(put.status),
+          };
         }
         const putView = parseBuildView(JSON.parse(put.bodyText));
         if (!putView) return { ok: false, errorUk: 'Некоректна відповідь BuildView після PUT.' };
         serverRevision = putView.build.revision;
+        serverManualPrices = putView.build.manualPrices;
         latestCompatibility = putView.compatibility;
         mutated = true;
       }
@@ -948,11 +968,16 @@ async function runSerializedBuildSync(
         });
         if (!add.ok) {
           if (shouldClearRemoteMapping(add.status)) deleteRemoteBuildMapping(build.id);
-          return { ok: false, errorUk: `Помилка додавання компонента (HTTP ${add.status}).` };
+          return {
+            ok: false,
+            errorUk: `Помилка додавання компонента (HTTP ${add.status}).`,
+            bridgeUnavailable: isBridgeUnavailableStatus(add.status),
+          };
         }
         const addView = parseBuildView(JSON.parse(add.bodyText));
         if (!addView) return { ok: false, errorUk: 'Некоректна відповідь BuildView після POST.' };
         serverRevision = addView.build.revision;
+        serverManualPrices = addView.build.manualPrices;
         latestCompatibility = addView.compatibility;
         mutated = true;
       } else if (qty > prevQty) {
@@ -963,12 +988,69 @@ async function runSerializedBuildSync(
         });
         if (!put.ok) {
           if (shouldClearRemoteMapping(put.status)) deleteRemoteBuildMapping(build.id);
-          return { ok: false, errorUk: `Помилка оновлення кількості (HTTP ${put.status}).` };
+          return {
+            ok: false,
+            errorUk: `Помилка оновлення кількості (HTTP ${put.status}).`,
+            bridgeUnavailable: isBridgeUnavailableStatus(put.status),
+          };
         }
         const putView = parseBuildView(JSON.parse(put.bodyText));
         if (!putView) return { ok: false, errorUk: 'Некоректна відповідь BuildView після PUT.' };
         serverRevision = putView.build.revision;
+        serverManualPrices = putView.build.manualPrices;
         latestCompatibility = putView.compatibility;
+        mutated = true;
+      }
+    }
+
+    // 4. Sync manualPrices inside the same serialized queue using expectedRevision (P1-4)
+    for (const serverCompId of Object.keys(serverManualPrices)) {
+      if (desiredMap.has(serverCompId) && !(serverCompId in build.manualPrices)) {
+        if (externalSignal?.aborted) return { ok: false, errorUk: 'Синхронізацію скасовано.' };
+        const delMp = await proxy({
+          method: 'DELETE',
+          path: `/api/v1/builds/${encodeURIComponent(remoteId)}/manual-prices/${encodeURIComponent(serverCompId)}?expectedRevision=${serverRevision}`,
+        });
+        if (!delMp.ok) {
+          if (shouldClearRemoteMapping(delMp.status)) deleteRemoteBuildMapping(build.id);
+          return {
+            ok: false,
+            errorUk: `Помилка видалення ручної ціни (HTTP ${delMp.status}).`,
+            bridgeUnavailable: isBridgeUnavailableStatus(delMp.status),
+          };
+        }
+        const delMpView = parseBuildView(JSON.parse(delMp.bodyText));
+        if (delMpView) {
+          serverRevision = delMpView.build.revision;
+          serverManualPrices = delMpView.build.manualPrices;
+          latestCompatibility = delMpView.compatibility;
+          mutated = true;
+        }
+      }
+    }
+    for (const [compId, mp] of Object.entries(build.manualPrices)) {
+      if (!desiredMap.has(compId)) continue;
+      const desiredPrice = Math.round(mp.priceUah * 100) / 100;
+      if (serverManualPrices[compId] === desiredPrice) continue;
+      if (externalSignal?.aborted) return { ok: false, errorUk: 'Синхронізацію скасовано.' };
+      const putMp = await proxy({
+        method: 'PUT',
+        path: `/api/v1/builds/${encodeURIComponent(remoteId)}/manual-prices/${encodeURIComponent(compId)}`,
+        body: { priceUah: desiredPrice, expectedRevision: serverRevision },
+      });
+      if (!putMp.ok) {
+        if (shouldClearRemoteMapping(putMp.status)) deleteRemoteBuildMapping(build.id);
+        return {
+          ok: false,
+          errorUk: `Помилка збереження ручної ціни (HTTP ${putMp.status}).`,
+          bridgeUnavailable: isBridgeUnavailableStatus(putMp.status),
+        };
+      }
+      const putMpView = parseBuildView(JSON.parse(putMp.bodyText));
+      if (putMpView) {
+        serverRevision = putMpView.build.revision;
+        serverManualPrices = putMpView.build.manualPrices;
+        latestCompatibility = putMpView.compatibility;
         mutated = true;
       }
     }
@@ -992,9 +1074,17 @@ async function runSerializedBuildSync(
       const mapped = parseClaudeCompatibilityReport(raw, build.slots, catalog, build.entries);
       if (mapped) return { ok: true, validation: mapped, remoteBuildId: remoteId };
     }
-    return { ok: false, errorUk: 'Не вдалося отримати звіт сумісності від Java API.' };
+    return {
+      ok: false,
+      errorUk: 'Не вдалося отримати звіт сумісності від Java API.',
+      bridgeUnavailable: isBridgeUnavailableStatus(compatRes.status),
+    };
   } catch {
-    return { ok: false, errorUk: 'Збій обміну з локальним сервісом Java Core.' };
+    return {
+      ok: false,
+      errorUk: 'Збій обміну з локальним сервісом Java Core.',
+      bridgeUnavailable: true,
+    };
   }
 }
 
@@ -1158,12 +1248,26 @@ export async function requestJavaRecommendation(
       ? rec.unpricedCandidateIds.filter((x): x is string => typeof x === 'string')
       : [];
 
+    let budget: RecommendationResultDto['budget'] = null;
+    if (rec.budget && typeof rec.budget === 'object' && !Array.isArray(rec.budget)) {
+      const b = rec.budget as Record<string, unknown>;
+      budget = {
+        status: typeof b.status === 'string' ? b.status : 'UNKNOWN',
+        pricesAvailable: b.pricesAvailable === true,
+        unpricedLineCount:
+          typeof b.unpricedLineCount === 'number' && Number.isFinite(b.unpricedLineCount)
+            ? b.unpricedLineCount
+            : 0,
+      };
+    }
+
     return {
       ok: true,
       data: {
         purpose,
         entries,
         candidates,
+        budget,
         budgetVerified: rec.budgetVerified === true,
         unpricedCandidateIds,
         notes,

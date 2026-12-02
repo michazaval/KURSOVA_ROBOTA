@@ -17,7 +17,7 @@ import { CATEGORY_META, CATEGORY_ORDER } from '../types/domain';
 import type { ComponentDto, StorageInterface } from '../types/domain';
 import { useForge } from '../store/useForgeStore';
 import { formatObservedAt, formatUah, getComponentById } from '../data/buildSchema';
-import { formatIsoDateShortUk } from '../data/localPrices';
+import { formatIsoDateShortUk, MAX_PRICE_UAH } from '../data/localPrices';
 import { resolveEffectiveComponentPrice } from '../data/budget';
 import { openSafeExternalUrl } from '../data/apiClient';
 import { CategoryIcon } from './Icons';
@@ -992,7 +992,7 @@ export const WorkspaceView: React.FC = () => {
                     }
                     if (/^\d+(?:\.\d{1,2})?$/.test(trimmed)) {
                       const num = Number(trimmed);
-                      if (Number.isFinite(num) && num > 0) {
+                      if (Number.isFinite(num) && num > 0 && num <= MAX_PRICE_UAH) {
                         setManualPrice(activeSlotComponentId, num);
                       }
                     }
@@ -1004,12 +1004,15 @@ export const WorkspaceView: React.FC = () => {
                       setManualDraft('');
                       return;
                     }
-                    const num = Number(trimmed);
-                    if (Number.isFinite(num) && num > 0) {
-                      setManualPrice(activeSlotComponentId, num);
-                    } else {
-                      setManualDraft(savedManualPrice !== undefined ? String(savedManualPrice) : '');
+                    if (/^\d+(?:\.\d{1,2})?$/.test(trimmed)) {
+                      const num = Number(trimmed);
+                      if (Number.isFinite(num) && num > 0 && num <= MAX_PRICE_UAH) {
+                        setManualPrice(activeSlotComponentId, num);
+                        setManualDraft(String(Math.round(num * 100) / 100));
+                        return;
+                      }
                     }
+                    setManualDraft(savedManualPrice !== undefined ? String(savedManualPrice) : '');
                   }}
                   className="w-full rounded-[8px] border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 py-1 font-mono text-[11px] text-[var(--text-primary)]"
                   title="Внести ручну ціну (FR09: до 2 знаків після коми, переважає локальний файл цін)"

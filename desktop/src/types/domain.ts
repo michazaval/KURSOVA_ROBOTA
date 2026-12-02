@@ -266,6 +266,11 @@ export interface RecommendationResultDto {
   purpose: RecommendationPurpose;
   entries: BuildEntryDto[];
   candidates: Partial<Record<ComponentCategory, string[]>>;
+  budget: {
+    status: string;
+    pricesAvailable: boolean;
+    unpricedLineCount: number;
+  } | null;
   budgetVerified: boolean;
   unpricedCandidateIds: string[];
   notes: string[];

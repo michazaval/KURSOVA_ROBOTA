@@ -36,7 +36,7 @@ import {
   serializeBuildJson,
   slotsToEntries,
 } from '../data/buildSchema';
-import { MAX_PRICE_UAH, mergeLocalPriceRecords, parsePriceCsv } from '../data/localPrices';
+import { MAX_PRICE_UAH, parsePriceCsv } from '../data/localPrices';
 import { evaluateOfflineBudget, resolveEffectiveComponentPrice } from '../data/budget';
 import {
   fetchJavaCompatibleIds,
@@ -46,12 +46,10 @@ import {
   probeLocalJavaCore,
   requestJavaRecommendation,
   syncBuildAndFetchCompatibility,
-  syncManualPriceToJava,
 } from '../data/apiClient';
 
 const STORAGE_KEY_BUILD = 'forge.build.v1';
 const STORAGE_KEY_BUDGET = 'forge.budget.v1';
-const STORAGE_KEY_LOCAL_PRICES = 'forge.localPrices.v1';
 const STORAGE_KEY_REDUCED_MOTION = 'forge.reducedMotion.v1';
 
 export type JavaApiState = 'connecting' | 'ready' | 'unavailable';
@@ -200,54 +198,6 @@ function loadInitialBuild(): PCBuildDto {
     return { ...createEmptyBuild(), budgetUah: savedBudget };
   } catch {
     return { ...createEmptyBuild(), budgetUah: savedBudget };
-  }
-}
-
-function loadInitialLocalPrices(): LocalPriceRecord[] {
-  if (typeof window === 'undefined') return [];
-  try {
-    const raw = window.localStorage.getItem(STORAGE_KEY_LOCAL_PRICES);
-    if (!raw) return [];
-    const parsed: unknown = JSON.parse(raw);
-    if (!Array.isArray(parsed)) return [];
-    const valid: LocalPriceRecord[] = [];
-    for (const item of parsed) {
-      if (!item || typeof item !== 'object' || Array.isArray(item)) continue;
-      const r = item as Record<string, unknown>;
-      if (
-        typeof r.componentId === 'string' &&
-        r.componentId.trim().length > 0 &&
-        typeof r.priceUah === 'number' &&
-        Number.isFinite(r.priceUah) &&
-        r.priceUah > 0 &&
-        typeof r.seller === 'string' &&
-        r.seller.trim().length > 0 &&
-        typeof r.observedAt === 'string' &&
-        !Number.isNaN(Date.parse(r.observedAt))
-      ) {
-        let safeUrl: string | null = null;
-        if (typeof r.url === 'string' && r.url.trim().length > 0) {
-          try {
-            const u = new URL(r.url);
-            if (u.protocol === 'https:' && !u.username && !u.password && u.hostname.length > 0) {
-              safeUrl = r.url;
-            }
-          } catch {
-            safeUrl = null;
-          }
-        }
-        valid.push({
-          componentId: r.componentId,
-          priceUah: r.priceUah,
-          seller: r.seller,
-          url: safeUrl,
-          observedAt: r.observedAt,
-        });
-      }
-    }
-    return valid;
-  } catch {
-    return [];
   }
 }
 
@@ -424,7 +374,8 @@ export const ForgeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     const init = build.name.trim().slice(0, 120);
     return init.length > 0 ? init : 'Нова збірка FORGE';
   });
-  const [localPrices, setLocalPrices] = useState<LocalPriceRecord[]>(loadInitialLocalPrices);
+  // Java `GET /api/v1/prices` is the sole authoritative source for LOCAL prices (P1-3)
+  const [localPrices, setLocalPrices] = useState<LocalPriceRecord[]>([]);
   const [selectedSlot, setSelectedSlotState] = useState<ComponentCategory>('GPU');
   const [lastInstalledSlot, setLastInstalledSlot] = useState<{
     slot: ComponentCategory;
@@ -490,14 +441,6 @@ export const ForgeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     }
   }, [build]);
 
-  useEffect(() => {
-    try {
-      window.localStorage.setItem(STORAGE_KEY_LOCAL_PRICES, JSON.stringify(localPrices));
-    } catch {
-      // Ignore storage quota errors
-    }
-  }, [localPrices]);
-
   // 1. Connect to local Java desktop-api (offline-only, zero demo fallback per PRD v1.2 / Issue #2)
   useEffect(() => {
     const controller = new AbortController();
@@ -534,12 +477,10 @@ export const ForgeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       const items = catalogRes.items;
       setCatalog(items);
 
-      // Load shipped / persisted LOCAL prices from Java `GET /api/v1/prices` (FR10)
+      // Load authoritative LOCAL prices directly from Java `GET /api/v1/prices` (FR10 / P1-3)
       const javaPrices = await loadJavaLocalPrices(controller.signal);
       if (controller.signal.aborted) return;
-      if (javaPrices.length > 0) {
-        setLocalPrices((prev) => mergeLocalPriceRecords(prev, javaPrices));
-      }
+      setLocalPrices(javaPrices);
 
       // Populate initial starter build BEFORE setting javaApiState='ready' so Effect #2 never creates an empty orphan build (P1-3)
       const current = buildRef.current;
@@ -575,15 +516,25 @@ export const ForgeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     return () => controller.abort();
   }, [connectionAttempt]);
 
-  // Memoize build sync payload so budgetUah, manualPrices, and draft name keystrokes NEVER trigger redundant HTTP syncs
+  // Memoize build sync payload: includes entries, committed name, and manualPrices (serialized via queue — P1-4),
+  // excluding UI-only budgetUah and draft name keystrokes.
   const buildEntriesSignature = useMemo(() => JSON.stringify(build.entries), [build.entries]);
+  const manualPricesSignature = useMemo(
+    () =>
+      JSON.stringify(
+        Object.entries(build.manualPrices)
+          .sort(([a], [b]) => a.localeCompare(b))
+          .map(([k, v]) => [k, v.priceUah]),
+      ),
+    [build.manualPrices],
+  );
   const syncBuildSnapshot = useMemo<PCBuildDto>(
     () => ({
       ...build,
       name: committedBuildName,
     }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [build.id, committedBuildName, buildEntriesSignature],
+    [build.id, committedBuildName, buildEntriesSignature, manualPricesSignature],
   );
 
   // 2. Sync active build with local Java Core and receive authoritative CompatibilityReport
@@ -606,6 +557,13 @@ export const ForgeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
             remoteBuildId: res.remoteBuildId,
             seq: (prev?.seq ?? 0) + 1,
           }));
+        } else if (res.bridgeUnavailable) {
+          // Post-ready Java crash recovery (P1-2): surface JavaCoreUnavailableView with Retry button while keeping build
+          setValidation(null);
+          setValidationErrorUk(res.errorUk);
+          setRemoteSyncState(null);
+          setJavaApiErrorUk(res.errorUk);
+          setJavaApiState('unavailable');
         } else {
           setValidation(null);
           setValidationErrorUk(res.errorUk);
@@ -799,42 +757,35 @@ export const ForgeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     }));
   }, []);
 
-  const setManualPrice = useCallback(
-    (componentId: string, priceUah: number | null) => {
-      const inBuild = buildRef.current.entries.some((e) => e.componentId === componentId);
-      const validPrice =
-        inBuild &&
-        priceUah !== null &&
-        Number.isFinite(priceUah) &&
-        priceUah > 0 &&
-        priceUah <= MAX_PRICE_UAH
-          ? Math.round(priceUah * 100) / 100
-          : null;
+  const setManualPrice = useCallback((componentId: string, priceUah: number | null) => {
+    const inBuild = buildRef.current.entries.some((e) => e.componentId === componentId);
+    const validPrice =
+      inBuild &&
+      priceUah !== null &&
+      Number.isFinite(priceUah) &&
+      priceUah > 0 &&
+      priceUah <= MAX_PRICE_UAH
+        ? Math.round(priceUah * 100) / 100
+        : null;
 
-      setBuild((prev) => {
-        const nextManual = { ...prev.manualPrices };
-        if (validPrice === null) {
-          delete nextManual[componentId];
-        } else {
-          // Preserve up to 2 kopiyka decimal places (Claude Money.java & CONTRACT.md)
-          nextManual[componentId] = {
-            priceUah: validPrice,
-            enteredAt: new Date().toISOString(),
-          };
-        }
-        return {
-          ...prev,
-          manualPrices: nextManual,
-          updatedAt: new Date().toISOString(),
+    setBuild((prev) => {
+      const nextManual = { ...prev.manualPrices };
+      if (validPrice === null) {
+        delete nextManual[componentId];
+      } else {
+        // Preserve up to 2 kopiyka decimal places (Claude Money.java & CONTRACT.md)
+        nextManual[componentId] = {
+          priceUah: validPrice,
+          enteredAt: new Date().toISOString(),
         };
-      });
-
-      if (inBuild && remoteSyncState?.remoteBuildId) {
-        void syncManualPriceToJava(remoteSyncState.remoteBuildId, componentId, validPrice);
       }
-    },
-    [remoteSyncState],
-  );
+      return {
+        ...prev,
+        manualPrices: nextManual,
+        updatedAt: new Date().toISOString(),
+      };
+    });
+  }, []);
 
   const importPricesCsv = useCallback(
     async (
@@ -845,18 +796,13 @@ export const ForgeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       if (!parsed.ok) {
         return parsed;
       }
-      // Atomic cross-tier import (P1-1): await Java `POST /api/v1/prices/import` BEFORE mutating UI state
+      // Atomic cross-tier import (P1-1 / P1-3): await Java `POST /api/v1/prices/import` and adopt Java's authoritative `GET /api/v1/prices` directly
       const javaRes = await importJavaPricesCsv(raw);
       if (!javaRes.ok) {
         return { ok: false, errorUk: javaRes.errorUk };
       }
       const authoritativeJavaPrices = await loadJavaLocalPrices();
-      setLocalPrices((prev) =>
-        mergeLocalPriceRecords(
-          prev,
-          authoritativeJavaPrices.length > 0 ? authoritativeJavaPrices : parsed.records,
-        ),
-      );
+      setLocalPrices(authoritativeJavaPrices);
       showToast(`Імпортовано цін: ${parsed.records.length} записів`);
       return { ok: true, count: parsed.records.length };
     },

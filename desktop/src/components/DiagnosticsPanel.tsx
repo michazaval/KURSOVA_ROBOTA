@@ -50,7 +50,7 @@ const SeverityIcon: React.FC<{ severity: RuleSeverity }> = ({ severity }) => {
 };
 
 export const DiagnosticsPanel: React.FC<{ compact?: boolean }> = ({ compact = false }) => {
-  const { validation, validationErrorUk, focusSlotIn3D, setLayout } = useForge();
+  const { validation, validationErrorUk, retryJavaConnection, focusSlotIn3D, setLayout } = useForge();
 
   if (!validation) {
     return (
@@ -64,13 +64,22 @@ export const DiagnosticsPanel: React.FC<{ compact?: boolean }> = ({ compact = fa
           </span>
         </div>
         <div
-          className={`rounded-[var(--radius-control)] border px-3 py-2.5 text-[11px] leading-relaxed ${
+          className={`flex flex-col gap-2 rounded-[var(--radius-control)] border px-3 py-2.5 text-[11px] leading-relaxed ${
             validationErrorUk
               ? 'border-red-500/35 bg-red-500/10 text-[var(--status-conflict)]'
               : 'border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-muted)]'
           }`}
         >
-          {validationErrorUk ?? 'Синхронізація збірки з локальним Java Core…'}
+          <span>{validationErrorUk ?? 'Синхронізація збірки з локальним Java Core…'}</span>
+          {validationErrorUk && (
+            <button
+              type="button"
+              onClick={retryJavaConnection}
+              className="forge-btn self-start !px-2.5 !py-1 text-[10.5px]"
+            >
+              Повторити підключення
+            </button>
+          )}
         </div>
       </section>
     );

@@ -8,7 +8,9 @@ import type {
   PCBuildDto,
 } from '../types/domain';
 import { CATEGORY_ORDER } from '../types/domain';
-import { formatIsoDateShortUk } from './localPrices';
+import { formatIsoDateShortUk, MAX_PRICE_UAH } from './localPrices';
+
+const ISO_INSTANT_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/;
 
 /**
  * Pure production schema, JSON persistence (FR04 + Claude PR #6 schemaVersion: 1),
@@ -230,11 +232,17 @@ function parseManualPrices(
       return { ok: false, errorUk: `Некоректний запис ручної ціни для "${compId}".` };
     }
     const entry = val as Record<string, unknown>;
+    const validScale =
+      typeof entry.priceUah === 'number' &&
+      Math.abs(entry.priceUah * 100 - Math.round(entry.priceUah * 100)) < 1e-6;
     if (
       typeof entry.priceUah !== 'number' ||
       !Number.isFinite(entry.priceUah) ||
       entry.priceUah <= 0 ||
+      entry.priceUah > MAX_PRICE_UAH ||
+      !validScale ||
       typeof entry.enteredAt !== 'string' ||
+      !ISO_INSTANT_RE.test(entry.enteredAt) ||
       Number.isNaN(Date.parse(entry.enteredAt))
     ) {
       return { ok: false, errorUk: `Некоректна сума або дата ручної ціни для "${compId}".` };
@@ -242,7 +250,7 @@ function parseManualPrices(
     // Preserve up to 2 kopiyka decimal places per Claude Money.java & CONTRACT.md
     out[compId] = {
       priceUah: Math.round(entry.priceUah * 100) / 100,
-      enteredAt: entry.enteredAt,
+      enteredAt: new Date(entry.enteredAt).toISOString(),
     };
   }
   return { ok: true, manualPrices: out };
@@ -340,10 +348,15 @@ export function parseBuildJson(
 
   let budgetUah: number | null = null;
   if (b.budgetUah !== undefined && b.budgetUah !== null) {
-    if (typeof b.budgetUah !== 'number' || !Number.isFinite(b.budgetUah) || b.budgetUah <= 0) {
+    if (
+      typeof b.budgetUah !== 'number' ||
+      !Number.isFinite(b.budgetUah) ||
+      b.budgetUah <= 0 ||
+      b.budgetUah > MAX_PRICE_UAH
+    ) {
       return { ok: false, errorUk: 'Некоректне значення бюджету budgetUah.' };
     }
-    budgetUah = Math.round(b.budgetUah);
+    budgetUah = Math.round(b.budgetUah * 100) / 100;
   }
 
   const name =
@@ -370,8 +383,10 @@ export function parseBuildJson(
   const nowIso = new Date().toISOString();
 
   const createdAt =
-    typeof b.createdAt === 'string' && !Number.isNaN(Date.parse(b.createdAt))
-      ? b.createdAt
+    typeof b.createdAt === 'string' &&
+    ISO_INSTANT_RE.test(b.createdAt) &&
+    !Number.isNaN(Date.parse(b.createdAt))
+      ? new Date(b.createdAt).toISOString()
       : nowIso;
 
   return {

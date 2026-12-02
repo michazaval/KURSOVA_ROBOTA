@@ -269,6 +269,7 @@ interface MockBuildRecord {
   name: string;
   revision: number;
   entries: Array<{ componentId: string; category: string; quantity: number }>;
+  manualPrices: Record<string, { priceUah: number; enteredAt: string }>;
 }
 
 /**
@@ -388,6 +389,7 @@ export function createMockJavaBridge(options?: {
       name: rec.name,
       revision: rec.revision,
       entries: rec.entries,
+      manualPrices: rec.manualPrices,
     },
     compatibility: evaluateBuild(rec),
   });
@@ -516,7 +518,7 @@ export function createMockJavaBridge(options?: {
             purpose,
             entries,
             candidates: { CPU: ['cpu-ryzen-7-7800x3d', 'cpu-ryzen-9-7950x'] },
-            compatibility: evaluateBuild({ id: 'rec', name: 'Rec', revision: 0, entries }),
+            compatibility: evaluateBuild({ id: 'rec', name: 'Rec', revision: 0, entries, manualPrices: {} }),
             budget: null,
             budgetVerified: false,
             unpricedCandidateIds: entries.map((e) => e.componentId),
@@ -538,6 +540,7 @@ export function createMockJavaBridge(options?: {
         name: body.name,
         revision: 0,
         entries: [],
+        manualPrices: {},
       };
       builds.set(id, rec);
       return {
@@ -647,8 +650,24 @@ export function createMockJavaBridge(options?: {
     const manualMatch = pathname.match(/^\/api\/v1\/builds\/([^/]+)\/manual-prices\/([^/]+)$/);
     if (manualMatch && (method === 'PUT' || method === 'DELETE')) {
       const id = decodeURIComponent(manualMatch[1]);
+      const cid = decodeURIComponent(manualMatch[2]);
       const rec = builds.get(id);
       if (!rec) return { status: 404, body: '{}', contentType: 'application/json' };
+      if (method === 'DELETE') {
+        if (!(cid in rec.manualPrices)) {
+          return { status: 404, body: '{}', contentType: 'application/json' };
+        }
+        delete rec.manualPrices[cid];
+      } else {
+        const body = parsedBody as { priceUah?: number; expectedRevision?: number };
+        if (body.expectedRevision !== undefined && body.expectedRevision !== rec.revision) {
+          return { status: 409, body: '{}', contentType: 'application/json' };
+        }
+        rec.manualPrices[cid] = {
+          priceUah: Number(body.priceUah),
+          enteredAt: new Date().toISOString(),
+        };
+      }
       rec.revision += 1;
       return {
         status: 200,

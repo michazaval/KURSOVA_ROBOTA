@@ -91,7 +91,36 @@ describe('FORGE Desktop UI Integration (PRD v1.2 Offline Release)', () => {
 
     await waitFor(() => {
       expect(screen.getByText(/Звіт Java Recommendation \(WORKSTATION\)/i)).toBeTruthy();
+      expect(screen.getByText(/^бюджет не перевірено — немає цін$/i)).toBeTruthy();
       expect(screen.getAllByText(/AMD Ryzen 9 7950X/i).length).toBeGreaterThan(0);
+    });
+  });
+
+  it('recovers cleanly in UI when Java Core crashes post-ready (503 -> error screen -> Retry)', async () => {
+    const mock = createMockJavaBridge({ available: true });
+    window.forgeBridge = mock.bridge;
+
+    render(<App />);
+
+    await waitFor(() => {
+      expect(screen.getByTestId('mock-viewport-3d')).toBeTruthy();
+    });
+
+    // Simulate post-ready Java crash -> user mutates build -> 503 transitions to JavaCoreUnavailableView
+    mock.setAvailable(false);
+    fireEvent.click(screen.getByRole('button', { name: /ASUS ROG Strix GeForce RTX 4090/i }));
+
+    await waitFor(() => {
+      expect(screen.getByRole('alert')).toBeTruthy();
+      expect(screen.getByText(/Локальний сервіс Java Core недоступний/i)).toBeTruthy();
+    });
+
+    // Bring Java back and click Retry
+    mock.setAvailable(true);
+    fireEvent.click(screen.getByRole('button', { name: /Повторити підключення/i }));
+
+    await waitFor(() => {
+      expect(screen.getByTestId('mock-viewport-3d')).toBeTruthy();
     });
   });
 
