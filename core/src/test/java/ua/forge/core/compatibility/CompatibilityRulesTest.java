@@ -310,8 +310,8 @@ class CompatibilityRulesTest {
         final DisplayOutputRule rule = new DisplayOutputRule();
 
         @Test
-        void cpuWithoutIgpuAndNoGpuIsConflict() {
-            assertEquals(CONFLICT, rule.evaluate(build(cpuLga1700(), boardLga1700())).status());
+        void cpuWithoutIgpuAndNoGpuIsWarningNotConflict() {
+            assertEquals(WARNING, rule.evaluate(build(cpuLga1700(), boardLga1700())).status());
         }
 
         @Test

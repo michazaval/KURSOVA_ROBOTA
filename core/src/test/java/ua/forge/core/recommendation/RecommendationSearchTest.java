@@ -141,6 +141,46 @@ class RecommendationSearchTest {
     }
 
     @Test
+    void cpuWithoutIntegratedGraphicsIsRecommendedTogetherWithAGpu() { // round-7 P1
+        List<Component> parts = new ArrayList<>();
+        parts.add(new Processor("t-cpu-f", "No iGPU", "T", null, null, null, "AM5", 8, 16, 5.0, 105,
+                Set.of(MemoryType.DDR5), false, null, null));
+        Fixtures.compatibleAm5Parts().stream().filter(c -> c.category() != ComponentCategory.CPU).forEach(parts::add);
+        for (Purpose purpose : Purpose.values()) {
+            RecommendationResult r = strategy(parts).recommend(new RecommendationRequest(purpose, null), PriceBook.EMPTY);
+            assertTrue(r.compatibility().complete(), purpose + " " + ids(r) + " " + r.notes());
+            assertEquals("t-cpu-f", r.entries().getFirst().componentId());
+            assertTrue(r.entries().stream().anyMatch(e -> e.category() == ComponentCategory.GPU), purpose + " needs a GPU");
+            assertNotEquals(CompatibilityStatus.CONFLICT, r.compatibility().overall(), r.compatibility().results().toString());
+        }
+    }
+
+    @Test
+    void emptyBuildCompatibleOnlyKeepsCpusWithoutIgpu() { // round-7 P1
+        InMemoryCatalog catalog = new InMemoryCatalog(Fixtures.catalog());
+        catalog.add(new Processor("t-cpu-noigpu", "No iGPU", "T", null, null, null, "AM5", 8, 16, 5.0, 105,
+                Set.of(MemoryType.DDR5), false, null, null));
+        var service = new ua.forge.core.search.SearchService(catalog, CompatibilityEngine.withDefaultRules());
+        var result = service.search(new ua.forge.core.search.SearchQuery(null, ComponentCategory.CPU, List.of(), null, false, true, 100),
+                PCBuild.create("b-1", "Empty", now));
+        assertTrue(result.items().stream().anyMatch(c -> c.getId().equals("t-cpu-noigpu")),
+                result.items().stream().map(Component::getId).toList().toString());
+    }
+
+    @Test
+    void searchLimitedNoteIsNotShownWhenACategoryIsSimplyEmpty() { // round-7 P2
+        List<Component> parts = new ArrayList<>(Fixtures.compatibleAm5Parts());
+        parts.removeIf(c -> c.category() == ComponentCategory.PSU);
+        for (int i = 0; i < 7; i++) {
+            parts.add(new Motherboard("t-mb-y" + i, "Board " + i, "T", null, null, null, "AM5", "X", FormFactor.ATX,
+                    MemoryType.DDR5, 4, 192, 2, 4, 0, Set.of("t-cpu-am5")));
+        }
+        RecommendationResult r = strategy(parts).recommend(new RecommendationRequest(Purpose.GAMING, null), PriceBook.EMPTY);
+        assertTrue(r.notes().stream().anyMatch(n -> n.contains("немає компонентів категорії «Блок живлення»")));
+        assertTrue(r.notes().stream().noneMatch(n -> n.contains("Пошук обмежено")), r.notes().toString());
+    }
+
+    @Test
     void candidateOrderIsStable() { // P2-5
         RecommendationResult r = strategy(Fixtures.catalog()).recommend(new RecommendationRequest(Purpose.GAMING, null), PriceBook.EMPTY);
         List<ComponentCategory> keys = List.copyOf(r.candidates().keySet());

@@ -127,13 +127,11 @@ public final class CompatibleFirstStrategy implements RecommendationStrategy {
                 failure.putIfAbsent(category, catalog.findByCategory(category).isEmpty() ? "empty" : "incompatible");
                 return false;
             }
-            int tried = 0;
-            for (int pos = 0; pos < ranked.size(); pos++) {
-                Component candidate = ranked.get(pos);
-                if (tried == MAX_ALTERNATIVES || steps >= MAX_STEPS) {
-                    limitReached = true; // untried candidates remain
-                    break;
-                }
+            // Budget filter first, so the reported alternatives are exactly the candidates that were affordable.
+            List<Component> viable = new ArrayList<>();
+            Map<String, BigDecimal> afterPrice = new HashMap<>();
+            Map<String, PCBuild> nextBuild = new HashMap<>();
+            for (Component candidate : ranked) {
                 Optional<ResolvedPrice> price = resolver.resolve(candidate.getId(), null);
                 if (price.isEmpty() && request.budgetUah() != null) {
                     unpricedKept.add(candidate.getId());
@@ -146,10 +144,22 @@ public final class CompatibleFirstStrategy implements RecommendationStrategy {
                     failure.putIfAbsent(category, "budget");
                     continue;
                 }
+                viable.add(candidate);
+                afterPrice.put(candidate.getId(), after);
+                nextBuild.put(candidate.getId(), next);
+            }
+            if (!viable.isEmpty()) {
+                candidatesAtChoice.put(category, viable.stream().limit(MAX_ALTERNATIVES).map(Component::getId).toList());
+            }
+            int tried = 0;
+            for (Component candidate : viable) {
+                if (tried == MAX_ALTERNATIVES || steps >= MAX_STEPS) {
+                    limitReached = true; // untried candidates remain
+                    break;
+                }
                 int stepsBefore = steps;
                 steps++;
-                candidatesAtChoice.put(category, ranked.stream().limit(MAX_ALTERNATIVES).map(Component::getId).toList());
-                if (fill(index + 1, next, after)) {
+                if (fill(index + 1, nextBuild.get(candidate.getId()), afterPrice.get(candidate.getId()))) {
                     return true;
                 }
                 // A candidate whose subtree failed without any further placement (e.g. a CPU with no compatible
@@ -256,7 +266,8 @@ public final class CompatibleFirstStrategy implements RecommendationStrategy {
                     default -> "Не вдалося підібрати «" + name + "», сумісну з іншими компонентами, серед перевірених варіантів.";
                 });
             }
-            if (limitReached) {
+            boolean emptyRequired = failure.containsValue("empty");
+            if (limitReached && !emptyRequired) {
                 notes.add("Пошук обмежено (до " + MAX_ALTERNATIVES + " варіантів на категорію, " + MAX_STEPS
                         + " кроків); повна збірка може існувати серед неперевірених варіантів.");
             }
