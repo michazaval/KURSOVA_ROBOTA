@@ -784,11 +784,6 @@ function isBridgeUnavailableStatus(status: number): boolean {
   return status === 0 || status === 502 || status === 503;
 }
 
-function shouldClearRemoteMapping(status: number): boolean {
-  // Never clear mapping on HTTP 400 (validation error) to prevent orphan POST /api/v1/builds
-  return status === 404 || status === 409;
-}
-
 async function runSerializedBuildSync(
   build: PCBuildDto,
   catalog: ComponentDto[],
@@ -831,6 +826,8 @@ async function runSerializedBuildSync(
 
     const safeBuildName = build.name.trim().slice(0, 120) || 'Нова збірка FORGE';
 
+    // Only a missing build confirms that the saved mapping is invalid. A stale
+    // revision or missing item leaves the build in place for the next sync.
     if (existingRes.status === 404) {
       deleteRemoteBuildMapping(build.id);
       const created = await proxy({
@@ -869,7 +866,6 @@ async function runSerializedBuildSync(
       serverManualPrices = existingView.build.manualPrices;
       latestCompatibility = existingView.compatibility;
     } else {
-      if (shouldClearRemoteMapping(existingRes.status)) deleteRemoteBuildMapping(build.id);
       return {
         ok: false,
         errorUk: `Помилка читання збірки з Java API (HTTP ${existingRes.status}).`,
@@ -889,7 +885,6 @@ async function runSerializedBuildSync(
         body: { name: safeBuildName, expectedRevision: serverRevision },
       });
       if (!patch.ok) {
-        if (shouldClearRemoteMapping(patch.status)) deleteRemoteBuildMapping(build.id);
         return {
           ok: false,
           errorUk: `Помилка оновлення назви збірки (HTTP ${patch.status}).`,
@@ -913,7 +908,6 @@ async function runSerializedBuildSync(
           path: `/api/v1/builds/${encodeURIComponent(remoteId)}/items/${encodeURIComponent(compId)}?expectedRevision=${serverRevision}`,
         });
         if (!del.ok) {
-          if (shouldClearRemoteMapping(del.status)) deleteRemoteBuildMapping(build.id);
           return {
             ok: false,
             errorUk: `Помилка видалення компонента (HTTP ${del.status}).`,
@@ -940,7 +934,6 @@ async function runSerializedBuildSync(
           body: { quantity: qty, expectedRevision: serverRevision },
         });
         if (!put.ok) {
-          if (shouldClearRemoteMapping(put.status)) deleteRemoteBuildMapping(build.id);
           return {
             ok: false,
             errorUk: `Помилка оновлення кількості (HTTP ${put.status}).`,
@@ -967,7 +960,6 @@ async function runSerializedBuildSync(
           body: { componentId: compId, quantity: qty, expectedRevision: serverRevision },
         });
         if (!add.ok) {
-          if (shouldClearRemoteMapping(add.status)) deleteRemoteBuildMapping(build.id);
           return {
             ok: false,
             errorUk: `Помилка додавання компонента (HTTP ${add.status}).`,
@@ -987,7 +979,6 @@ async function runSerializedBuildSync(
           body: { quantity: qty, expectedRevision: serverRevision },
         });
         if (!put.ok) {
-          if (shouldClearRemoteMapping(put.status)) deleteRemoteBuildMapping(build.id);
           return {
             ok: false,
             errorUk: `Помилка оновлення кількості (HTTP ${put.status}).`,
@@ -1012,7 +1003,6 @@ async function runSerializedBuildSync(
           path: `/api/v1/builds/${encodeURIComponent(remoteId)}/manual-prices/${encodeURIComponent(serverCompId)}?expectedRevision=${serverRevision}`,
         });
         if (!delMp.ok) {
-          if (shouldClearRemoteMapping(delMp.status)) deleteRemoteBuildMapping(build.id);
           return {
             ok: false,
             errorUk: `Помилка видалення ручної ціни (HTTP ${delMp.status}).`,
@@ -1039,7 +1029,6 @@ async function runSerializedBuildSync(
         body: { priceUah: desiredPrice, expectedRevision: serverRevision },
       });
       if (!putMp.ok) {
-        if (shouldClearRemoteMapping(putMp.status)) deleteRemoteBuildMapping(build.id);
         return {
           ok: false,
           errorUk: `Помилка збереження ручної ціни (HTTP ${putMp.status}).`,

@@ -289,6 +289,30 @@ describe('Claude PR #6 Java Contract Alignment (Offline-Local Only)', () => {
     expect(unknownPower?.recommendedPsuW).toBeNull();
   });
 
+  it('reuses the persisted Java build after a stale revision', async () => {
+    const mock = createMockJavaBridge();
+    let failNextRename = true;
+    const spy = vi.fn(async (req: Parameters<typeof mock.bridge.apiRequest>[0]) => {
+      if (req.method === 'PATCH' && failNextRename) {
+        failNextRename = false;
+        return { status: 409, contentType: 'application/problem+json', body: '{"code":"stale-build"}' };
+      }
+      return mock.bridge.apiRequest(req);
+    });
+    window.forgeBridge = { ...mock.bridge, apiRequest: spy };
+    const build = { ...createEmptyBuild('First name'), id: 'build-stale-retry' };
+    const first = await syncBuildAndFetchCompatibility(build, TEST_CATALOG);
+    expect(first.ok).toBe(true);
+    if (!first.ok) throw new Error(first.errorUk);
+
+    const edited = { ...build, name: 'Updated name' };
+    expect((await syncBuildAndFetchCompatibility(edited, TEST_CATALOG)).ok).toBe(false);
+    const retried = await syncBuildAndFetchCompatibility(edited, TEST_CATALOG);
+    expect(retried).toMatchObject({ ok: true, remoteBuildId: first.remoteBuildId });
+    expect(spy.mock.calls.filter(([req]) => req.method === 'POST' && req.path === '/api/v1/builds'))
+      .toHaveLength(1);
+  });
+
   it('syncs builds via BuildView, guards blank names against HTTP 400, serializes concurrency, and calls POST /api/v1/recommendations', async () => {
     const mock = createMockJavaBridge();
     const spy = vi.fn(mock.bridge.apiRequest);
