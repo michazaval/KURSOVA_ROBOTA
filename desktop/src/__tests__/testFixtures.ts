@@ -1,5 +1,10 @@
 import { parseJavaComponentToDto } from '../data/apiClient';
-import { mergeLocalPriceRecords, parsePriceCsv, selectBestLocalPrice } from '../data/localPrices';
+import {
+  isPriceOlderThan30Days,
+  mergeLocalPriceRecords,
+  parsePriceCsv,
+  selectBestLocalPrice,
+} from '../data/localPrices';
 import type { ComponentDto, LocalPriceRecord } from '../types/domain';
 
 /**
@@ -439,7 +444,7 @@ export function createMockJavaBridge(options?: {
             availability: null,
             merchant: b.seller,
             productUrl: b.url,
-            possiblyOutdated: false,
+            possiblyOutdated: isPriceOlderThan30Days(b.observedAt),
           };
         }
       }
@@ -450,6 +455,34 @@ export function createMockJavaBridge(options?: {
           rows: storedPrices.length,
           pricedComponents: Object.keys(best).length,
           best,
+        }),
+      };
+    }
+
+    const compPricesMatch = pathname.match(/^\/api\/v1\/prices\/([^/]+)$/);
+    if (method === 'GET' && compPricesMatch && compPricesMatch[1] !== 'import') {
+      const cid = decodeURIComponent(compPricesMatch[1]);
+      const rows = storedPrices
+        .filter((p) => p.componentId === cid)
+        .sort((a, b) => a.priceUah - b.priceUah);
+      const b = selectBestLocalPrice(storedPrices, cid);
+      return {
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          componentId: cid,
+          best: b
+            ? {
+                unitPriceUah: b.priceUah,
+                source: 'LOCAL',
+                asOf: `${b.observedAt}T00:00:00Z`,
+                availability: null,
+                merchant: b.seller,
+                productUrl: b.url,
+                possiblyOutdated: isPriceOlderThan30Days(b.observedAt),
+              }
+            : null,
+          rows,
         }),
       };
     }
@@ -685,6 +718,133 @@ export function createMockJavaBridge(options?: {
         status: 200,
         contentType: 'application/json',
         body: JSON.stringify(evaluateBuild(rec)),
+      };
+    }
+
+    const budgetMatch = pathname.match(/^\/api\/v1\/builds\/([^/]+)\/budget$/);
+    if (budgetMatch && method === 'GET') {
+      const id = decodeURIComponent(budgetMatch[1]);
+      const rec = builds.get(id);
+      if (!rec) return { status: 404, body: '{}', contentType: 'application/json' };
+      const budgetParam = params.get('budgetUah');
+      const budgetUah = budgetParam ? Number(budgetParam) : NaN;
+      if (!Number.isFinite(budgetUah) || budgetUah <= 0) {
+        return {
+          status: 400,
+          contentType: 'application/problem+json',
+          body: JSON.stringify({ status: 400, code: 'validation', detail: 'budgetUah must be > 0' }),
+        };
+      }
+      let knownTotal = 0;
+      let pricedCount = 0;
+      let unpricedLineCount = 0;
+      const unpricedComponentIds: string[] = [];
+      let includesLocal = false;
+      let includesManual = false;
+      let anyPossiblyOutdated = false;
+      let oldestLocalObservedAt: string | null = null;
+      let earliestManualEnteredAt: string | null = null;
+
+      const lines = rec.entries.map((entry) => {
+        const manual = rec.manualPrices[entry.componentId];
+        if (manual) {
+          includesManual = true;
+          if (!earliestManualEnteredAt || manual.enteredAt < earliestManualEnteredAt) {
+            earliestManualEnteredAt = manual.enteredAt;
+          }
+          const lineTotalUah = Math.round(manual.priceUah * entry.quantity * 100) / 100;
+          knownTotal += lineTotalUah;
+          pricedCount += 1;
+          return {
+            componentId: entry.componentId,
+            category: entry.category,
+            quantity: entry.quantity,
+            price: {
+              unitPriceUah: manual.priceUah,
+              source: 'MANUAL',
+              asOf: manual.enteredAt,
+              availability: null,
+              merchant: null,
+              productUrl: null,
+              possiblyOutdated: false,
+            },
+            lineTotalUah,
+          };
+        }
+        const best = selectBestLocalPrice(storedPrices, entry.componentId);
+        if (best) {
+          includesLocal = true;
+          const aged = isPriceOlderThan30Days(best.observedAt);
+          if (aged) anyPossiblyOutdated = true;
+          const asOf = `${best.observedAt}T00:00:00Z`;
+          if (!oldestLocalObservedAt || asOf < oldestLocalObservedAt) {
+            oldestLocalObservedAt = asOf;
+          }
+          const lineTotalUah = Math.round(best.priceUah * entry.quantity * 100) / 100;
+          knownTotal += lineTotalUah;
+          pricedCount += 1;
+          return {
+            componentId: entry.componentId,
+            category: entry.category,
+            quantity: entry.quantity,
+            price: {
+              unitPriceUah: best.priceUah,
+              source: 'LOCAL',
+              asOf,
+              availability: null,
+              merchant: best.seller,
+              productUrl: best.url,
+              possiblyOutdated: aged,
+            },
+            lineTotalUah,
+          };
+        }
+        unpricedLineCount += 1;
+        unpricedComponentIds.push(entry.componentId);
+        return {
+          componentId: entry.componentId,
+          category: entry.category,
+          quantity: entry.quantity,
+          price: null,
+          lineTotalUah: null,
+        };
+      });
+
+      const pricesAvailable = pricedCount > 0;
+      const roundedTotal = pricesAvailable ? Math.round(knownTotal * 100) / 100 : null;
+      let status: 'FITS' | 'OVER' | 'UNKNOWN';
+      if (!pricesAvailable) {
+        status = 'UNKNOWN';
+      } else if (roundedTotal! > budgetUah) {
+        status = 'OVER';
+      } else if (unpricedLineCount > 0) {
+        status = 'UNKNOWN';
+      } else {
+        status = 'FITS';
+      }
+
+      return {
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          budgetUah,
+          status,
+          knownTotalUah: roundedTotal,
+          unpricedLineCount,
+          unpricedComponentIds,
+          pricesAvailable,
+          provenance: {
+            allLive: false,
+            includesLocal,
+            oldestLocalObservedAt,
+            anyPossiblyOutdated,
+            includesStale: false,
+            oldestStaleObservedAt: null,
+            includesManual,
+            earliestManualEnteredAt,
+          },
+          lines,
+        }),
       };
     }
 

@@ -181,6 +181,7 @@ export function evaluateOfflineBudget(
     return {
       budgetUah: null,
       knownTotalUah,
+      pricesAvailable: knownTotalUah > 0,
       unpricedLineCount,
       fitStatus: 'NO_BUDGET',
       weakestSource,
@@ -192,6 +193,7 @@ export function evaluateOfflineBudget(
           ? `Бюджет не задано · ${unpricedLineCount} поз. без ціни`
           : 'Бюджет не задано',
       perComponent,
+      authority: 'LOCAL_SUMMARY',
     };
   }
 
@@ -228,6 +230,7 @@ export function evaluateOfflineBudget(
   return {
     budgetUah,
     knownTotalUah,
+    pricesAvailable: knownTotalUah > 0,
     unpricedLineCount,
     fitStatus,
     weakestSource,
@@ -236,5 +239,6 @@ export function evaluateOfflineBudget(
     hasAgedLocalPrices,
     qualifierUk,
     perComponent,
+    authority: 'LOCAL_SUMMARY',
   };
 }

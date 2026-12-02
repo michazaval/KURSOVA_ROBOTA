@@ -174,6 +174,63 @@ describe('buildSchema & Strict PR #6 BuildDocument JSON Persistence (FR04 + P0-1
       { allowUnknownCatalogIds: true },
     );
     expect(coldStart.ok).toBe(true);
+
+    // Reject manualPrices exceeding 10_000_000 UAH or >2 decimal places (Money.java bounds)
+    const overMaxManual = parseBuildJson(
+      JSON.stringify({
+        schemaVersion: 1,
+        id: 'build-max-manual',
+        name: 'Over Max',
+        entries: [{ componentId: 'cpu-ryzen-7-7800x3d', category: 'CPU', quantity: 1 }],
+        manualPrices: {
+          'cpu-ryzen-7-7800x3d': { priceUah: 10_000_001, enteredAt: '2026-12-01T10:00:00Z' },
+        },
+      }),
+      TEST_CATALOG,
+    );
+    expect(overMaxManual.ok).toBe(false);
+
+    const threeDecimalsManual = parseBuildJson(
+      JSON.stringify({
+        schemaVersion: 1,
+        id: 'build-3dec-manual',
+        name: 'Three Decimals',
+        entries: [{ componentId: 'cpu-ryzen-7-7800x3d', category: 'CPU', quantity: 1 }],
+        manualPrices: {
+          'cpu-ryzen-7-7800x3d': { priceUah: 18499.125, enteredAt: '2026-12-01T10:00:00Z' },
+        },
+      }),
+      TEST_CATALOG,
+    );
+    expect(threeDecimalsManual.ok).toBe(false);
+
+    const overMaxBudget = parseBuildJson(
+      JSON.stringify({
+        schemaVersion: 1,
+        id: 'build-over-budget',
+        name: 'Over Max Budget',
+        budgetUah: 15_000_000,
+        entries: [],
+      }),
+      TEST_CATALOG,
+    );
+    expect(overMaxBudget.ok).toBe(false);
+
+    // Non-ISO createdAt is normalized cleanly to a valid ISO instant
+    const nonIsoCreated = parseBuildJson(
+      JSON.stringify({
+        schemaVersion: 1,
+        id: 'build-non-iso',
+        name: 'Non ISO Date',
+        createdAt: 'not-a-date',
+        entries: [],
+      }),
+      TEST_CATALOG,
+    );
+    expect(nonIsoCreated.ok).toBe(true);
+    if (nonIsoCreated.ok) {
+      expect(Number.isNaN(Date.parse(nonIsoCreated.build.createdAt))).toBe(false);
+    }
   });
 });
 

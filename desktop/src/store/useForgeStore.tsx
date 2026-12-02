@@ -39,7 +39,9 @@ import {
 import { MAX_PRICE_UAH, parsePriceCsv } from '../data/localPrices';
 import { evaluateOfflineBudget, resolveEffectiveComponentPrice } from '../data/budget';
 import {
+  fetchJavaBuildBudget,
   fetchJavaCompatibleIds,
+  fetchJavaComponentPrices,
   importJavaPricesCsv,
   loadJavaCatalog,
   loadJavaLocalPrices,
@@ -87,6 +89,9 @@ export interface ForgeStateContextValue {
   validation: BuildValidationDto | null;
   validationErrorUk: string | null;
   localPrices: LocalPriceRecord[];
+  selectedComponentPrices: LocalPriceRecord[];
+  csvImportErrorUk: string | null;
+  clearCsvImportError: () => void;
   importPricesCsv: (
     raw: string,
   ) => Promise<{ ok: true; count: number } | { ok: false; errorUk: string }>;
@@ -380,6 +385,12 @@ export const ForgeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   });
   // Java `GET /api/v1/prices` is the sole authoritative source for LOCAL prices (P1-3)
   const [localPrices, setLocalPrices] = useState<LocalPriceRecord[]>([]);
+  const [componentPriceResult, setComponentPriceResult] = useState<{
+    componentId: string;
+    rows: LocalPriceRecord[];
+  } | null>(null);
+  const [csvImportErrorUk, setCsvImportErrorUk] = useState<string | null>(null);
+  const [javaBudgetEvaluation, setJavaBudgetEvaluation] = useState<BudgetEvaluationDto | null>(null);
   const [selectedSlot, setSelectedSlotState] = useState<ComponentCategory>('GPU');
   const [lastInstalledSlot, setLastInstalledSlot] = useState<{
     slot: ComponentCategory;
@@ -411,6 +422,10 @@ export const ForgeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   const showToast = useCallback((msg: string) => {
     setToast(msg);
+  }, []);
+
+  const clearCsvImportError = useCallback(() => {
+    setCsvImportErrorUk(null);
   }, []);
 
   const retryJavaConnection = useCallback(() => {
@@ -482,9 +497,11 @@ export const ForgeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       setCatalog(items);
 
       // Load authoritative LOCAL prices directly from Java `GET /api/v1/prices` (FR10 / P1-3)
-      const javaPrices = await loadJavaLocalPrices(controller.signal);
+      const javaPricesRes = await loadJavaLocalPrices(controller.signal);
       if (controller.signal.aborted) return;
-      setLocalPrices(javaPrices);
+      if (javaPricesRes.ok) {
+        setLocalPrices(javaPricesRes.records);
+      }
 
       const current = buildRef.current;
       if (isUntouchedDraft(current) && items.length > 0) {
@@ -558,6 +575,7 @@ export const ForgeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       setJavaCompatibleState(null);
       return;
     }
+    setJavaBudgetEvaluation(null);
     const controller = new AbortController();
     void syncBuildAndFetchCompatibility(syncBuildSnapshot, catalog, controller.signal).then(
       (res) => {
@@ -611,6 +629,59 @@ export const ForgeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     javaCompatibleState && javaCompatibleState.category === filters.category
       ? javaCompatibleState.ids
       : null;
+
+  // 4. Query authoritative Java `GET /api/v1/builds/{id}/budget?budgetUah=` whenever a budget is set (#26 / FR09)
+  useEffect(() => {
+    if (
+      javaApiState !== 'ready' ||
+      !remoteSyncState ||
+      build.budgetUah === null ||
+      build.budgetUah <= 0
+    ) {
+      setJavaBudgetEvaluation(null);
+      return;
+    }
+    const controller = new AbortController();
+    void fetchJavaBuildBudget(
+      remoteSyncState.remoteBuildId,
+      build.budgetUah,
+      controller.signal,
+    ).then((res) => {
+      if (controller.signal.aborted) return;
+      if (res.ok) {
+        setJavaBudgetEvaluation(res.evaluation);
+      } else if (res.bridgeUnavailable) {
+        setJavaBudgetEvaluation(null);
+        setJavaApiErrorUk(res.errorUk);
+        setJavaApiState('unavailable');
+      } else {
+        setJavaBudgetEvaluation(null);
+      }
+    });
+    return () => controller.abort();
+  }, [javaApiState, remoteSyncState, build.budgetUah, localPrices]);
+
+  // 5. Query per-component seller offers from Java `GET /api/v1/prices/{componentId}` (#26 / FR10)
+  const inspectedComponentId = build.slots[selectedSlot];
+  const selectedComponentPrices = useMemo(
+    () => javaApiState === 'ready' && componentPriceResult?.componentId === inspectedComponentId
+      ? componentPriceResult?.rows ?? []
+      : [],
+    [javaApiState, componentPriceResult, inspectedComponentId],
+  );
+  useEffect(() => {
+    if (javaApiState !== 'ready' || !inspectedComponentId) {
+      setComponentPriceResult(null);
+      return;
+    }
+    const controller = new AbortController();
+    void fetchJavaComponentPrices(inspectedComponentId, controller.signal).then((rows) => {
+      if (!controller.signal.aborted) {
+        setComponentPriceResult({ componentId: inspectedComponentId, rows });
+      }
+    });
+    return () => controller.abort();
+  }, [javaApiState, inspectedComponentId, localPrices]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -806,15 +877,26 @@ export const ForgeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       const validIds = new Set(catalog.map((c) => c.id));
       const parsed = parsePriceCsv(raw, validIds, { requireUrl: false });
       if (!parsed.ok) {
+        setCsvImportErrorUk(parsed.errorUk);
         return parsed;
       }
-      // Atomic cross-tier import (P1-1 / P1-3): await Java `POST /api/v1/prices/import` and adopt Java's authoritative `GET /api/v1/prices` directly
+      // Atomic cross-tier import (#26 / FR10): await Java `POST /api/v1/prices/import` and adopt Java's authoritative `GET /api/v1/prices`
       const javaRes = await importJavaPricesCsv(raw);
       if (!javaRes.ok) {
+        setCsvImportErrorUk(javaRes.errorUk);
         return { ok: false, errorUk: javaRes.errorUk };
       }
-      const authoritativeJavaPrices = await loadJavaLocalPrices();
-      setLocalPrices(authoritativeJavaPrices);
+      const authoritativeRes = await loadJavaLocalPrices();
+      if (!authoritativeRes.ok) {
+        if (authoritativeRes.bridgeUnavailable) {
+          setJavaApiErrorUk(authoritativeRes.errorUk);
+          setJavaApiState('unavailable');
+        }
+        setCsvImportErrorUk(authoritativeRes.errorUk);
+        return { ok: false, errorUk: authoritativeRes.errorUk };
+      }
+      setCsvImportErrorUk(null);
+      setLocalPrices(authoritativeRes.records);
       showToast(`Імпортовано цін: ${parsed.records.length} записів`);
       return { ok: true, count: parsed.records.length };
     },
@@ -877,7 +959,7 @@ export const ForgeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     setCameraPresetVersion((v) => v + 1);
   }, []);
 
-  const budgetEvaluation = useMemo(
+  const localBudgetSummary = useMemo(
     () =>
       evaluateOfflineBudget(
         build.entries,
@@ -888,6 +970,14 @@ export const ForgeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       ),
     [build.entries, catalog, build.manualPrices, build.budgetUah, localPrices],
   );
+
+  // Authoritative Java `/builds/{id}/budget` takes precedence whenever budgetUah is set (#26)
+  const budgetEvaluation =
+    build.budgetUah !== null &&
+    javaBudgetEvaluation !== null &&
+    javaBudgetEvaluation.budgetUah === build.budgetUah
+      ? javaBudgetEvaluation
+      : localBudgetSummary;
 
   const filteredCatalog = useMemo(
     () =>
@@ -936,6 +1026,9 @@ export const ForgeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       validation,
       validationErrorUk,
       localPrices,
+      selectedComponentPrices,
+      csvImportErrorUk,
+      clearCsvImportError,
       importPricesCsv,
       budgetEvaluation,
       selectedSlot,
@@ -988,6 +1081,9 @@ export const ForgeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       validation,
       validationErrorUk,
       localPrices,
+      selectedComponentPrices,
+      csvImportErrorUk,
+      clearCsvImportError,
       importPricesCsv,
       budgetEvaluation,
       selectedSlot,
