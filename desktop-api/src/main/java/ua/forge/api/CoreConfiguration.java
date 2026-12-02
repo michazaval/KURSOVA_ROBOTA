@@ -1,5 +1,6 @@
 package ua.forge.api;
 
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import ua.forge.core.compatibility.CompatibilityEngine;
@@ -23,7 +24,7 @@ import java.util.stream.Collectors;
 /** Wires the framework-free core into Spring. Core classes stay unaware of Spring. */
 @Configuration
 public class CoreConfiguration {
-    static final String SEED_RESOURCE = "/seed/catalog.sample.json";
+    static final String DEMO_SEED_RESOURCE = "/seed/catalog.sample.json";
     static final String PRICES_RESOURCE = "/seed/prices.csv";
 
     @Bean
@@ -37,8 +38,10 @@ public class CoreConfiguration {
     }
 
     @Bean
-    JsonCatalogRepository catalogRepository(ForgeProperties props, JsonCodec codec, Clock clock) {
-        return JsonCatalogRepository.open(props.dataDir().resolve("catalog.json"), codec, resource(SEED_RESOURCE), clock);
+    JsonCatalogRepository catalogRepository(ForgeProperties props, JsonCodec codec, Clock clock,
+                                            @Value("${forge.catalog-seed:/seed/catalog.json}") String seedResource) {
+        Optional<byte[]> seed = resource(seedResource).or(() -> resource(DEMO_SEED_RESOURCE));
+        return JsonCatalogRepository.open(props.dataDir().resolve("catalog.json"), codec, seed, clock);
     }
 
     @Bean
