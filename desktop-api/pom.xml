@@ -38,19 +38,19 @@
             <resource>
                 <directory>src/main/resources</directory>
             </resource>
+            <resource>
+                <directory>${project.basedir}/../data/catalog</directory>
+                <targetPath>seed</targetPath>
+                <includes>
+                    <include>catalog.json</include>
+                </includes>
+            </resource>
             <!-- Demo seed catalog has a single source of truth in data/samples. -->
             <resource>
                 <directory>${project.basedir}/../data/samples</directory>
                 <targetPath>seed</targetPath>
                 <includes>
                     <include>catalog.sample.json</include>
-                </includes>
-            </resource>
-            <resource>
-                <directory>${project.basedir}/../data/catalog</directory>
-                <targetPath>seed</targetPath>
-                <includes>
-                    <include>catalog.json</include>
                 </includes>
             </resource>
             <!-- Curated price file (FR10, data PR): optional until it lands in data/prices/prices.csv. -->
