@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { ComponentCategory, ComponentDto } from '../types/domain';
 import type { ForgeMaterialPalette } from './materials';
 
@@ -21,6 +22,120 @@ function tagSlot(obj: THREE.Object3D, slot: ComponentCategory) {
       child.receiveShadow = true;
     }
   });
+}
+
+function normalizeGeometryForMerge(geo: THREE.BufferGeometry): THREE.BufferGeometry {
+  const nonIndexed = geo.index ? geo.toNonIndexed() : geo.clone();
+  const pos = nonIndexed.getAttribute('position');
+  if (!pos) return nonIndexed;
+  if (!nonIndexed.getAttribute('normal')) {
+    nonIndexed.computeVertexNormals();
+  }
+  if (!nonIndexed.getAttribute('uv')) {
+    nonIndexed.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(pos.count * 2), 2));
+  }
+  // Keep only canonical PBR attributes so mergeGeometries never fails on mismatched extras
+  for (const attrName of Object.keys(nonIndexed.attributes)) {
+    if (attrName !== 'position' && attrName !== 'normal' && attrName !== 'uv') {
+      nonIndexed.deleteAttribute(attrName);
+    }
+  }
+  return nonIndexed;
+}
+
+/**
+ * Merges static submeshes sharing identical material & shadow flags inside a slot group
+ * into a single BufferGeometry draw call (NFR01 Ultra batching with zero visual quality loss).
+ * Skips dynamic subtrees (spinning fan rotors, removable glass panel) and InstancedMeshes.
+ */
+export function batchStaticMeshes(
+  group: THREE.Group,
+  skipRoots: Set<THREE.Object3D>,
+  slot: ComponentCategory,
+): void {
+  group.updateMatrixWorld(true);
+  const invGroupMatrix = group.matrixWorld.clone().invert();
+
+  const isInsideSkipRoot = (obj: THREE.Object3D): boolean => {
+    let cur: THREE.Object3D | null = obj;
+    while (cur && cur !== group) {
+      if (skipRoots.has(cur)) return true;
+      cur = cur.parent;
+    }
+    return false;
+  };
+
+  interface Bucket {
+    material: THREE.Material;
+    castShadow: boolean;
+    receiveShadow: boolean;
+    meshes: THREE.Mesh[];
+  }
+  const buckets = new Map<string, Bucket>();
+  const matIds = new Map<THREE.Material, number>();
+  let nextMatId = 1;
+
+  group.traverse((obj) => {
+    if (!(obj instanceof THREE.Mesh) || obj instanceof THREE.InstancedMesh) return;
+    if (isInsideSkipRoot(obj)) return;
+    if (Array.isArray(obj.material)) return;
+    let mid = matIds.get(obj.material);
+    if (mid === undefined) {
+      mid = nextMatId++;
+      matIds.set(obj.material, mid);
+    }
+    const key = `${mid}:${obj.castShadow ? 1 : 0}:${obj.receiveShadow ? 1 : 0}`;
+    let bucket = buckets.get(key);
+    if (!bucket) {
+      bucket = {
+        material: obj.material,
+        castShadow: obj.castShadow,
+        receiveShadow: obj.receiveShadow,
+        meshes: [],
+      };
+      buckets.set(key, bucket);
+    }
+    bucket.meshes.push(obj);
+  });
+
+  const removedGeometries = new Set<THREE.BufferGeometry>();
+  const relMatrix = new THREE.Matrix4();
+
+  for (const bucket of buckets.values()) {
+    if (bucket.meshes.length < 2) continue;
+    const prepared: THREE.BufferGeometry[] = [];
+    for (const mesh of bucket.meshes) {
+      const g = normalizeGeometryForMerge(mesh.geometry);
+      relMatrix.multiplyMatrices(invGroupMatrix, mesh.matrixWorld);
+      g.applyMatrix4(relMatrix);
+      prepared.push(g);
+    }
+    const merged = mergeGeometries(prepared, false);
+    prepared.forEach((g) => g.dispose());
+    if (!merged) continue;
+
+    const mergedMesh = new THREE.Mesh(merged, bucket.material);
+    mergedMesh.castShadow = bucket.castShadow;
+    mergedMesh.receiveShadow = bucket.receiveShadow;
+    mergedMesh.userData.slot = slot;
+    group.add(mergedMesh);
+
+    for (const mesh of bucket.meshes) {
+      removedGeometries.add(mesh.geometry);
+      mesh.parent?.remove(mesh);
+    }
+  }
+
+  // Dispose source geometries that are no longer referenced by any remaining mesh in group
+  if (removedGeometries.size > 0) {
+    const stillUsed = new Set<THREE.BufferGeometry>();
+    group.traverse((obj) => {
+      if (obj instanceof THREE.Mesh) stillUsed.add(obj.geometry);
+    });
+    for (const g of removedGeometries) {
+      if (!stillUsed.has(g)) g.dispose();
+    }
+  }
 }
 
 /** Creates a precision CNC-beveled rounded box geometry that catches sharp studio rim highlights */
@@ -174,7 +289,7 @@ function buildCase(
   topCenter.position.set(0, baseY + H - 0.007, 0);
   group.add(topLeft, topRight, topCenter);
 
-  // Top front I/O buttons (machined chrome power button + USB-C port)
+  // Top front I/O cluster (machined chrome power button, LED ring, USB-C + 2x USB-A — FR13)
   const powerBtn = new THREE.Mesh(
     new THREE.CylinderGeometry(0.0055, 0.0055, 0.003, 20),
     pal.caseChrome,
@@ -186,14 +301,22 @@ function buildCase(
   );
   powerRing.rotation.x = Math.PI / 2;
   powerRing.position.set(L / 2 - 0.032, baseY + H + 0.0015, W / 2 - 0.024);
-  group.add(powerBtn, powerRing);
+  const ioPlate = new THREE.Mesh(new THREE.BoxGeometry(0.056, 0.002, 0.016), pal.caseTrim);
+  ioPlate.position.set(L / 2 - 0.072, baseY + H + 0.0006, W / 2 - 0.024);
+  const usbC = new THREE.Mesh(new THREE.BoxGeometry(0.009, 0.0024, 0.0035), pal.caseChrome);
+  usbC.position.set(L / 2 - 0.054, baseY + H + 0.0012, W / 2 - 0.024);
+  const usbA1 = new THREE.Mesh(new THREE.BoxGeometry(0.013, 0.0024, 0.0055), pal.caseChassis);
+  usbA1.position.set(L / 2 - 0.072, baseY + H + 0.0012, W / 2 - 0.024);
+  const usbA2 = new THREE.Mesh(new THREE.BoxGeometry(0.013, 0.0024, 0.0055), pal.caseChassis);
+  usbA2.position.set(L / 2 - 0.09, baseY + H + 0.0012, W / 2 - 0.024);
+  group.add(powerBtn, powerRing, ioPlate, usbC, usbA1, usbA2);
 
   // Back solid steel panel (-Z)
   const backWall = new THREE.Mesh(new THREE.BoxGeometry(L, H, t), pal.caseChassis);
   backWall.position.set(0, baseY + H / 2, -W / 2 + t / 2);
   group.add(backWall);
 
-  // Internal motherboard tray with angled cable-routing bar
+  // Internal motherboard tray with angled cable-routing bar + rubber cable grommets (FR13)
   const tray = new THREE.Mesh(new THREE.BoxGeometry(L - 0.06, H - 0.04, 0.006), pal.heatsinkDark);
   tray.position.set(-0.01, baseY + H / 2, -W / 2 + 0.032);
   const cableBar = new THREE.Mesh(
@@ -202,6 +325,12 @@ function buildCase(
   );
   cableBar.position.set(0.088, baseY + H * 0.56, -W / 2 + 0.044);
   group.add(tray, cableBar);
+
+  for (const gy of [baseY + 0.16, baseY + 0.27, baseY + 0.37]) {
+    const grommet = new THREE.Mesh(new THREE.BoxGeometry(0.018, 0.046, 0.008), pal.braidedCable);
+    grommet.position.set(0.074, gy, -W / 2 + 0.036);
+    group.add(grommet);
+  }
 
   // Rear I/O panel (-X)
   const rearWall = new THREE.Mesh(new THREE.BoxGeometry(t, H, W), pal.caseChassis);
@@ -400,14 +529,30 @@ function buildMotherboard(
     group.add(dimm, latch);
   }
 
-  // Chrome-armored Primary PCIe x16 Slot
+  // Chrome-armored Primary PCIe x16 Slot + retention latch + secondary PCIe slot (FR13)
   const pcie1 = new THREE.Mesh(new THREE.BoxGeometry(0.094, 0.01, 0.01), pal.caseChrome);
   pcie1.position.set(-0.044, -0.028, 0.007);
-  group.add(pcie1);
+  const pcieLatch = new THREE.Mesh(new THREE.BoxGeometry(0.008, 0.014, 0.011), pal.caseChrome);
+  pcieLatch.position.set(0.008, -0.028, 0.0075);
+  group.add(pcie1, pcieLatch);
 
   const pcie2 = new THREE.Mesh(new THREE.BoxGeometry(0.094, 0.009, 0.009), pal.caseTrim);
   pcie2.position.set(-0.044, -0.095, 0.006);
   group.add(pcie2);
+
+  // Secondary M.2 thermal armor shield with CNC mounting standoffs (FR13)
+  const m2Shield = new THREE.Mesh(
+    createBeveledBoxGeometry(0.094, 0.022, 0.007, 0.001, 0.002),
+    pal.heatsinkDark,
+  );
+  m2Shield.position.set(-0.044, -0.125, 0.0065);
+  const m2ScrewL = new THREE.Mesh(new THREE.CylinderGeometry(0.0026, 0.0026, 0.003, 12), pal.caseChrome);
+  m2ScrewL.rotation.x = Math.PI / 2;
+  m2ScrewL.position.set(-0.084, -0.125, 0.0105);
+  const m2ScrewR = new THREE.Mesh(new THREE.CylinderGeometry(0.0026, 0.0026, 0.003, 12), pal.caseChrome);
+  m2ScrewR.rotation.x = Math.PI / 2;
+  m2ScrewR.position.set(-0.004, -0.125, 0.0105);
+  group.add(m2Shield, m2ScrewL, m2ScrewR);
 
   // Chrome CR2032 CMOS coin cell battery
   const cmos = new THREE.Mesh(
@@ -430,10 +575,19 @@ function buildMotherboard(
   chipLine.position.set(0.062, -0.088, 0.017);
   group.add(chipLine);
 
-  // 24-pin ATX power header
+  // 8-pin EPS CPU power header (top-left), 24-pin ATX header, USB-C header, 4x SATA ports (FR13)
+  const eps8 = new THREE.Mesh(new THREE.BoxGeometry(0.022, 0.01, 0.012), pal.caseChassis);
+  eps8.position.set(-0.086, 0.141, 0.008);
   const atx24 = new THREE.Mesh(new THREE.BoxGeometry(0.01, 0.056, 0.012), pal.caseChassis);
   atx24.position.set(0.112, 0.045, 0.008);
-  group.add(atx24);
+  const frontUsbHeader = new THREE.Mesh(new THREE.BoxGeometry(0.008, 0.016, 0.01), pal.caseChrome);
+  frontUsbHeader.position.set(0.112, -0.002, 0.007);
+  group.add(eps8, atx24, frontUsbHeader);
+  for (let i = 0; i < 4; i += 1) {
+    const sata = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.012, 0.009), pal.caseTrim);
+    sata.position.set(0.111, -0.062 - i * 0.015, 0.007);
+    group.add(sata);
+  }
 
   tagSlot(group, 'MOTHERBOARD');
   return group;
@@ -613,13 +767,18 @@ function buildGpu(
     group.add(fan);
   }
 
-  // Chrome rear PCIe I/O bracket
+  // Chrome rear PCIe I/O bracket + gold PCIe x16 edge connector (visible in Exploded View — FR13)
   const bracket = new THREE.Mesh(new THREE.BoxGeometry(0.005, T + 0.024, D * 0.85), pal.caseChrome);
   bracket.position.set(-0.108, 0.004, D * 0.45);
-  group.add(bracket);
+  const edgeConnector = new THREE.Mesh(new THREE.BoxGeometry(0.088, 0.004, 0.008), pal.copperPipe);
+  edgeConnector.position.set(-0.044, T * 0.14, 0.002);
+  group.add(bracket, edgeConnector);
 
-  // Multi-strand braided 12V-2x6 power cable + machined aluminum cable combs
+  // Multi-strand braided 12V-2x6 power cable + header + dual machined aluminum cable combs (FR13)
   const cableStart = new THREE.Vector3(centerX + L * 0.12, 0.004, D);
+  const pwrHeader = new THREE.Mesh(new THREE.BoxGeometry(0.024, 0.011, 0.009), pal.caseChrome);
+  pwrHeader.position.set(cableStart.x, cableStart.y, D + 0.002);
+  group.add(pwrHeader);
   for (const xOff of [-0.006, 0, 0.006]) {
     const cableCurve = new THREE.CatmullRomCurve3([
       new THREE.Vector3(cableStart.x + xOff, cableStart.y, D),
@@ -635,7 +794,9 @@ function buildGpu(
   }
   const comb = new THREE.Mesh(new THREE.BoxGeometry(0.022, 0.006, 0.008), pal.caseChrome);
   comb.position.set(cableStart.x + 0.011, -0.048, D + 0.016);
-  group.add(comb);
+  const comb2 = new THREE.Mesh(new THREE.BoxGeometry(0.022, 0.006, 0.008), pal.caseChrome);
+  comb2.position.set(cableStart.x + 0.013, -0.104, D * 0.74);
+  group.add(comb, comb2);
 
   tagSlot(group, 'GPU');
   return group;
@@ -888,6 +1049,19 @@ export function buildAssembledPC(
     basePositions.set('PSU', psu.position.clone());
     root.add(psu);
   }
+
+  // Static submesh draw-call batching per slot (NFR01): preserves 100% Ultra geometry,
+  // per-slot highlighting, exploded-view offsets, removable glassPanel, and spinning fan rotors.
+  const dynamicSkipSet = new Set<THREE.Object3D>(spinningFans);
+  dynamicSkipSet.add(glassPanel);
+  for (const [slotKey, grp] of Object.entries(slotGroups) as Array<
+    [ComponentCategory, THREE.Group | undefined]
+  >) {
+    if (grp) {
+      batchStaticMeshes(grp, dynamicSkipSet, slotKey);
+    }
+  }
+  batchStaticMeshes(glassPanel, new Set(), 'CASE');
 
   const explodedOffsets: Record<ComponentCategory, THREE.Vector3> = {
     CASE: new THREE.Vector3(0, 0, 0),
