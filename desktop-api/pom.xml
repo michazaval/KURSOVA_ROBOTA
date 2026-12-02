@@ -46,6 +46,14 @@
                     <include>catalog.sample.json</include>
                 </includes>
             </resource>
+            <!-- Offline guides and glossary (FR08): single source of truth in data/guides. -->
+            <resource>
+                <directory>${project.basedir}/../data/guides</directory>
+                <targetPath>seed/guides</targetPath>
+                <includes>
+                    <include>*.json</include>
+                </includes>
+            </resource>
             <!-- Curated price file (FR10, data PR): optional until it lands in data/prices/prices.csv. -->
             <resource>
                 <directory>${project.basedir}/../data/prices</directory>

@@ -293,6 +293,35 @@ class DesktopApiIntegrationTest {
     }
 
     @Test
+    void guidesAndGlossaryAreServedOffline() throws Exception { // FR08, issue #20
+        JsonNode list = call("GET", "/api/v1/guides", null).body();
+        assertEquals(2, list.size());
+        assertEquals("beginner-first-build", list.get(0).get("id").asString());
+        JsonNode guide = call("GET", "/api/v1/guides/beginner-first-build", null).body();
+        assertEquals("BEGINNER", guide.get("audience").asString());
+        assertEquals("CPU", guide.get("steps").get(1).get("category").asString());
+        assertFalse(guide.get("steps").get(1).get("why").asString().isBlank());
+
+        JsonNode terms = call("GET", "/api/v1/glossary", null).body();
+        assertTrue(terms.size() >= 20, "terms: " + terms.size());
+        assertEquals("socket", call("GET", "/api/v1/glossary?q=" + enc("сокет"), null).body().get(0).get("id").asString());
+        assertEquals(0, call("GET", "/api/v1/glossary?q=" + enc("немає такого"), null).body().size());
+        assertEquals("Сокет", call("GET", "/api/v1/glossary/socket", null).body().get("term").asString());
+        assertEquals(404, call("GET", "/api/v1/glossary/nope", null).status());
+        assertEquals(404, call("GET", "/api/v1/guides/nope", null).status());
+        assertEquals(400, call("GET", "/api/v1/glossary?q=" + "x".repeat(101), null).status());
+
+        String id = call("POST", "/api/v1/builds", "{\"name\":\"Guide\"}").body().get("build").get("id").asString();
+        call("POST", "/api/v1/builds/" + id + "/items", "{\"componentId\":\"demo-cpu-am5-6c\"}");
+        JsonNode steps = call("GET", "/api/v1/guides/beginner-first-build/progress?buildId=" + id, null).body().get("steps");
+        assertTrue(steps.get(0).get("done").isNull(), "goal step has no category");
+        assertTrue(steps.get(1).get("done").asBoolean(), "cpu step done");
+        assertFalse(steps.get(2).get("done").asBoolean(), "motherboard step open");
+        assertEquals(404, call("GET", "/api/v1/guides/beginner-first-build/progress?buildId=b-missing", null).status());
+        assertEquals(400, call("GET", "/api/v1/guides/beginner-first-build/progress", null).status());
+    }
+
+    @Test
     void localHealthReportsServiceAndNoNetworkRoutesExist() throws Exception {
         assertEquals("forge-desktop-api", call("GET", "/api/v1/health", null).body().get("service").asString());
         assertEquals(404, call("GET", "/api/v1/network", null).status(), "remote client is bonus B2, not in this release");
