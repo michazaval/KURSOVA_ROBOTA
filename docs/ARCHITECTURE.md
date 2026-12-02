@@ -1,5 +1,6 @@
 # Architecture v1.0 baseline
 Status: proposed technical baseline. Approved constraints: Java OOP authority, Windows desktop, central market and server-only Qwen.
+> PRD v1.2 (2026-12-02): server/, market ingestion, assistant and Cloudflare Tunnel are deferred bonuses B1/B2; the release ships core/, desktop-api/ and desktop/ only, with `PriceProvider` backed by a local price file.
 
 ## Modules (planned)
 - core/: Java 21 domain models, rules, services, repositories and tests; no UI/network dependency.

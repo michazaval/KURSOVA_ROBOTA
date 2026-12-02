@@ -1,4 +1,5 @@
 # Data, Market and Copilot
+> PRD v1.2 (2026-12-02): the release is offline with a curated catalog and local prices; Market and Copilot sections below describe deferred bonuses B1/B2.
 ## Hybrid Data Engine — approved C
 Canonical hardware catalog stored locally as versioned JSON snapshot; server ingests permitted manufacturer specs, licensed datasets or feeds. Track field-level source URL, observed date, revision and verification status. Normalize units, match exact manufacturer part number and variant; never merge ambiguous products automatically. Unknown fields remain unknown. Human corrections override only with audit/evidence; import validation and rollback. Starter catalog size is TBD based on verified sources; no invented records.
 ## Market
