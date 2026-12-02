@@ -9,7 +9,7 @@ import java.io.InputStream;
 
 /**
  * Lets the desktop shell own the process lifetime: when the environment variable {@code FORGE_EXIT_ON_STDIN_CLOSE}
- * is set, the API exits as soon as its standard input reaches end of file. Electron keeps the pipe open, so the pipe
+ * is {@code 1}, the API exits as soon as its standard input reaches end of file. Electron keeps the pipe open, so the pipe
  * closes when Electron exits for any reason (including a crash or a kill), and no orphaned Java process stays behind.
  */
 @Component
@@ -18,7 +18,7 @@ public class StdinWatchdog {
 
     @EventListener(ApplicationReadyEvent.class)
     void start() {
-        if (System.getenv(ENV) != null) {
+        if ("1".equals(System.getenv(ENV))) {
             watch(System.in, () -> System.exit(0));
         }
     }

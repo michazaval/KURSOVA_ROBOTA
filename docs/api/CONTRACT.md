@@ -8,6 +8,7 @@ Sample data for the frontend: [data/samples](../../data/samples) (demo fixtures,
   optional `FORGE_API_PORT` (default `0` = ephemeral) and `FORGE_DATA_DIR` (default `~/.forge`).
 - When ready, stdout prints exactly one line `FORGE_API_READY port=<n>`; then poll `GET /api/v1/health`.
   If startup fails, stdout prints `FORGE_API_FAILED reason=<text>` and the process exits with status 1.
+- `FORGE_EXIT_ON_STDIN_CLOSE=1`: the API exits when its standard input reaches end of file (set by Electron, which keeps the pipe open, so a crashed or killed shell never leaves an orphaned Java process). Any other value leaves it off.
 - Binds `127.0.0.1` only. Every request needs header `X-Forge-Token`; Host must be loopback (DNS-rebinding guard).
 - No CORS: the renderer calls the API through the preload/IPC bridge, never directly.
 - Request bodies use the same strict JSON rules as files (unknown fields, duplicate keys, `2.9` or `"2"` for integers → 400
