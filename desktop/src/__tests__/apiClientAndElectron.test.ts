@@ -75,8 +75,6 @@ describe('Electron Security & Local Loopback IPC Guards (P1-3)', () => {
   });
 
   it('strictly allowlists offline local API routes (blocks /api/v1/network*, catalog mutations, traversal)', () => {
-    expect(isAllowedLocalApiPath('/api/v1/catalog/components?q=M%2E2%20%2F%20NVMe', 'GET')).toBe(true);
-    expect(isAllowedLocalApiPath('/api/v1/catalog/components?q=M%2E2%20%2F%20NVMe', 'DELETE')).toBe(false);
     expect(isAllowedLocalApiPath('/api/v1/health', 'GET')).toBe(true);
     expect(isAllowedLocalApiPath('/api/v1/catalog/components?category=CPU&limit=500', 'GET')).toBe(true);
     expect(isAllowedLocalApiPath('/api/v1/recommendations', 'POST')).toBe(true);

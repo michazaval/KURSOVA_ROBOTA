@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { isAllowedLocalApiPath } from '../../electron/security';
 import { isAllowedApiPath, parseStartupLine, resolveLaunch, startJavaApi } from '../../electron/javaApi';
 
 describe('javaApi bridge', () => {
@@ -19,6 +20,8 @@ describe('javaApi bridge', () => {
   it('preserves escaped query values while rejecting invalid request syntax', () => {
     expect(isAllowedApiPath('/api/v1/glossary?q=BIOS%20%2F%20UEFI')).toBe(true);
     expect(isAllowedApiPath('/api/v1/catalog/components?q=m%2e2%20%2f%20NVMe')).toBe(true);
+    expect(isAllowedLocalApiPath('/api/v1/catalog/components?q=M%2E2%20%2F%20NVMe', 'GET')).toBe(true);
+    expect(isAllowedLocalApiPath('/api/v1/catalog/components?q=M%2E2%20%2F%20NVMe', 'DELETE')).toBe(false);
     for (const input of ['/api/v1/catalog/components?q=a%00b', '/api/v1/catalog/components?q=a%0Ab',
       '/api/v1/catalog/components?q=a%0Db', '/api/v1/catalog/components?q=x#frag']) {
       expect(isAllowedApiPath(input)).toBe(false);

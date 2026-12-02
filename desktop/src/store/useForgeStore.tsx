@@ -32,7 +32,6 @@ import {
   createEmptyBuild,
   entriesToSlots,
   parseBuildJson,
-  pickStarterSlotsFromCatalog,
   serializeBuildJson,
   slotsToEntries,
 } from '../data/buildSchema';
@@ -482,31 +481,31 @@ export const ForgeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       if (controller.signal.aborted) return;
       setLocalPrices(javaPrices);
 
-      // Populate initial starter build BEFORE setting javaApiState='ready' so Effect #2 never creates an empty orphan build (P1-3)
       const current = buildRef.current;
       if (current.revision === 0 && current.entries.length === 0 && items.length > 0) {
         const recRes = await requestJavaRecommendation('BALANCED', null, controller.signal);
         if (controller.signal.aborted) return;
-        const starterEntries =
-          recRes.ok && recRes.data.entries.length > 0
-            ? recRes.data.entries
-            : slotsToEntries(pickStarterSlotsFromCatalog(items, 'balanced'));
-        const starterSlots = entriesToSlots(starterEntries);
-        const nowIso = new Date().toISOString();
-        const starterName = 'Стартова збірка FORGE';
-        setCommittedBuildName(starterName);
-        setBuild((prev) => {
-          if (prev.revision !== 0 || prev.entries.length !== 0) return prev;
-          return {
-            ...prev,
-            id: 'build-forge-starter-01',
-            name: starterName,
-            updatedAt: nowIso,
-            slots: starterSlots,
-            entries: starterEntries,
-            manualPrices: pruneManualPrices(prev.manualPrices, starterEntries),
-          };
-        });
+        if (recRes.ok && recRes.data.entries.length > 0) {
+          const starterEntries = recRes.data.entries;
+          const starterSlots = entriesToSlots(starterEntries);
+          const nowIso = new Date().toISOString();
+          const starterName = 'Стартова збірка FORGE';
+          setCommittedBuildName(starterName);
+          setBuild((prev) => {
+            if (prev.revision !== 0 || prev.entries.length !== 0) return prev;
+            return {
+              ...prev,
+              id: 'build-forge-starter-01',
+              name: starterName,
+              updatedAt: nowIso,
+              slots: starterSlots,
+              entries: starterEntries,
+              manualPrices: pruneManualPrices(prev.manualPrices, starterEntries),
+            };
+          });
+        } else {
+          showToast('Стартову збірку не підібрано. Додайте компоненти або повторіть підбір у гіді.');
+        }
       }
 
       setJavaApiState('ready');
@@ -514,7 +513,7 @@ export const ForgeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     })();
 
     return () => controller.abort();
-  }, [connectionAttempt]);
+  }, [connectionAttempt, showToast]);
 
   // Memoize build sync payload: includes entries, committed name, and manualPrices (serialized via queue — P1-4),
   // excluding UI-only budgetUah and draft name keystrokes.

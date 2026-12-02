@@ -47,6 +47,25 @@ describe('FORGE Desktop UI Integration (PRD v1.2 Offline Release)', () => {
     });
   });
 
+  it('leaves startup selection empty when the Java recommendation is unavailable', async () => {
+    const mock = createMockJavaBridge({ available: true });
+    const apiRequest = vi.fn(async (req: Parameters<typeof mock.bridge.apiRequest>[0]) => {
+      if (req.path === '/api/v1/recommendations') {
+        return { status: 500, body: '', contentType: null };
+      }
+      return mock.bridge.apiRequest(req);
+    });
+    window.forgeBridge = { ...mock.bridge, apiRequest };
+
+    render(<App />);
+    await waitFor(() => {
+      expect(screen.getByText(/Стартову збірку не підібрано/i)).toBeTruthy();
+      expect(screen.getByTestId('mock-viewport-3d')).toBeTruthy();
+    });
+    expect(apiRequest.mock.calls.some(([req]) => req.method === 'POST'
+      && req.path.endsWith('/items'))).toBe(false);
+  });
+
   it('enforces locked 01 Obsidian PRD v1.2 UI (no 02/03, no ULTRA 3D badge, no Copilot, no ONLINE/OFFLINE, no airflow)', async () => {
     const mock = createMockJavaBridge({ available: true });
     window.forgeBridge = mock.bridge;
