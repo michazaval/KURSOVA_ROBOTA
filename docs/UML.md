@@ -1,8 +1,13 @@
 # UML-діаграми FORGE (Java-ядро)
 
 Діаграми написано мовою [Mermaid](https://mermaid.js.org/): GitHub відображає їх безпосередньо в цьому файлі.
-Джерело істини — код у `core/src/main/java/ua/forge/core`. Тест `UmlConsistencyTest` перевіряє, що кожен клас у діаграмах існує,
-що зв'язки «успадковує/реалізує» відповідають коду та що вказані публічні методи справді є. Синтаксис Mermaid тестом не перевіряється.
+Джерело істини — код у `core/src/main/java/ua/forge/core`. Тест `UmlConsistencyTest` перевіряє: кожен клас у діаграмах існує; зв'язки «успадковує/реалізує» відповідають коду;
+зв'язки композиції, агрегації та залежності підтверджені полями, сигнатурами методів або використанням класу в коді;
+вказані публічні методи існують з тими самими типами параметрів і результату (за простою назвою типу); кожне правило й підклас
+`Component` є в діаграмах. Кратності та напрямок стрілок тест не перевіряє, статичні методи в діаграмах не позначено.
+Синтаксис Mermaid тестом не перевіряється.
+Ці діаграми описують лише Java-ядро (`core/`); шар `desktop-api` (контролери, `BuildService`, `ApiGuardFilter`) описано в
+[CONTRACT.md](api/CONTRACT.md).
 
 Позначення: `<|--` — успадкування, `<|..` — реалізація інтерфейсу, `*--` — композиція (частина не існує окремо від цілого),
 `o--` — агрегація, `-->` — залежність/використання. Усі пояснення — українською.
@@ -63,6 +68,7 @@ classDiagram
     PCBuild "1" *-- "0..*" BuildEntry
     PCBuild "1" *-- "0..*" ManualPrice
     BuildEntry --> ComponentCategory
+    BuildEntry ..> Component : componentId
 ```
 
 ## 2. Правила сумісності (патерн «Стратегія»)
@@ -118,7 +124,7 @@ classDiagram
     class CompatibilityStatus {
         <<enumeration>>
     }
-    CompatibilityEngine o-- CompatibilityRule
+    CompatibilityEngine "1" o-- "1..*" CompatibilityRule
     CompatibilityEngine --> ResolvedBuild
     CompatibilityEngine --> CompatibilityReport
     CompatibilityReport "1" *-- "0..*" RuleResult
@@ -162,7 +168,7 @@ classDiagram
     BuildRepository <|.. JsonBuildRepository
     JsonCatalogRepository --> JsonCodec
     JsonBuildRepository --> JsonCodec
-    CatalogRepository o-- Component
+    CatalogRepository "1" o-- "0..*" Component
     BuildRepository o-- PCBuild
 
     class PriceBook {
@@ -174,6 +180,11 @@ classDiagram
         +rowCount() int
     }
     class LocalPrice
+    class ResolvedPrice
+    class PriceSource {
+        <<enumeration>>
+    }
+    class AtomicFiles
     class PriceResolver {
         +resolve(String, ManualPrice) Optional
     }
@@ -184,6 +195,11 @@ classDiagram
     PriceBook <|.. LocalPriceStore
     LocalPriceStore "1" *-- "0..*" LocalPrice
     PriceResolver --> PriceBook
+    PriceResolver --> ResolvedPrice
+    ResolvedPrice --> PriceSource
+    JsonCatalogRepository --> AtomicFiles
+    JsonBuildRepository --> AtomicFiles
+    LocalPriceStore --> AtomicFiles
     BudgetEvaluator --> PriceResolver
     BudgetEvaluator --> BudgetEvaluation
 
@@ -206,3 +222,29 @@ classDiagram
 
 `SearchService` фільтрує каталог за текстом, діапазонами й точними значеннями; режим «лише сумісні» перевіряє, чи додавання
 кандидата не створює нового конфлікту. `LocalPriceStore` вимагає суворого формату CSV і відхиляє файл повністю при першій помилці.
+
+## 4. Контракт мережі (відкладений бонус B2, без мережевих викликів)
+
+У курсовому релізі немає вихідних мережевих викликів. У ядрі залишено лише протестований, вільний від мережі контракт перевірки
+стану віддаленого сервера за PRD («Connectivity validation»): `ServerHealth` — заморожений формат відповіді, `HealthClassifier` —
+чиста функція, яка за HTTP-відповіддю визначає ONLINE або OFFLINE (і причину). Клієнт, що робить запити, лежить окремо в гілці
+`feature/b2-network-client`.
+
+```mermaid
+classDiagram
+    class ServerHealth
+    class HealthClassifier {
+        +classify(int, String, byte[], Instant) HealthClassification
+        +transportFailure(OfflineReason, String) HealthClassification
+    }
+    class HealthClassification
+    class NetworkMode {
+        <<enumeration>>
+    }
+    class OfflineReason {
+        <<enumeration>>
+    }
+    HealthClassifier --> HealthClassification
+    HealthClassification --> NetworkMode
+    HealthClassification --> OfflineReason
+```

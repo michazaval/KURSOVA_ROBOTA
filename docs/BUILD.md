@@ -1,7 +1,7 @@
 # Збірка, тести, запуск і пакування
 
-Цей документ описує відтворювані команди для курсової версії FORGE (повністю офлайн). Усі команди перевірено на Linux
-(Ubuntu) з JDK 21 і Maven 3.9; на Windows вони однакові з точністю до розділювачів шляху.
+Цей документ описує відтворювані команди для курсової версії FORGE (повністю офлайн). Команди нижче записано для оболонки bash (Linux/macOS) і перевірено на Ubuntu з JDK 21 та Maven 3.9; для Windows
+дано варіант PowerShell там, де синтаксис відрізняється. Команди `mvn` однакові на всіх системах.
 
 ## Вимоги
 - JDK 21 (наприклад, Eclipse Temurin) і Apache Maven 3.9+.
@@ -17,9 +17,15 @@ mvn -B clean install
 
 ## Запуск локального API (для розробки)
 ```bash
-FORGE_API_TOKEN=$(head -c 32 /dev/urandom | xxd -p -c 64) \
-FORGE_DATA_DIR=./.local/forge-data \
+export FORGE_API_TOKEN=$(head -c 32 /dev/urandom | xxd -p -c 64)
+export FORGE_DATA_DIR=./.local/forge-data
 java -jar desktop-api/target/forge-desktop-api-0.1.0-SNAPSHOT.jar
+```
+PowerShell:
+```powershell
+$env:FORGE_API_TOKEN = -join ((1..64) | ForEach-Object { '{0:x}' -f (Get-Random -Maximum 16) })
+$env:FORGE_DATA_DIR = ".\.local\forge-data"
+java -jar desktop-api\target\forge-desktop-api-0.1.0-SNAPSHOT.jar
 ```
 - API слухає лише `127.0.0.1`, порт вибирається автоматично (`FORGE_API_PORT=0`); у стандартному виводі з'являється рядок
   `FORGE_API_READY port=<n>`, а при помилці старту — `FORGE_API_FAILED reason=<text>` і код виходу 1.
@@ -30,7 +36,7 @@ java -jar desktop-api/target/forge-desktop-api-0.1.0-SNAPSHOT.jar
 
 Контракт API: [docs/api/CONTRACT.md](api/CONTRACT.md), схема [docs/api/openapi.json](api/openapi.json). Діаграми класів: [docs/UML.md](UML.md).
 
-Приклад запиту:
+Приклад запиту (в іншому вікні терміналу, де змінну `FORGE_API_TOKEN` теж експортовано тим самим значенням):
 ```bash
 curl -H "X-Forge-Token: $FORGE_API_TOKEN" http://127.0.0.1:<port>/api/v1/health
 ```
