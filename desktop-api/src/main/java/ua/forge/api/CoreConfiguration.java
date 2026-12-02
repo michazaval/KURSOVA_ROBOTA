@@ -6,7 +6,7 @@ import ua.forge.core.compatibility.CompatibilityEngine;
 import ua.forge.core.persistence.JsonBuildRepository;
 import ua.forge.core.persistence.JsonCatalogRepository;
 import ua.forge.core.persistence.JsonCodec;
-import ua.forge.core.price.PriceBook;
+import ua.forge.core.price.LocalPriceStore;
 import ua.forge.core.recommendation.CompatibleFirstStrategy;
 import ua.forge.core.recommendation.RecommendationStrategy;
 import ua.forge.core.search.SearchService;
@@ -21,6 +21,7 @@ import java.util.Optional;
 @Configuration
 public class CoreConfiguration {
     static final String SEED_RESOURCE = "/seed/catalog.sample.json";
+    static final String PRICES_RESOURCE = "/seed/prices.csv";
 
     @Bean
     Clock clock() {
@@ -34,7 +35,7 @@ public class CoreConfiguration {
 
     @Bean
     JsonCatalogRepository catalogRepository(ForgeProperties props, JsonCodec codec, Clock clock) {
-        return JsonCatalogRepository.open(props.dataDir().resolve("catalog.json"), codec, seed(), clock);
+        return JsonCatalogRepository.open(props.dataDir().resolve("catalog.json"), codec, resource(SEED_RESOURCE), clock);
     }
 
     @Bean
@@ -47,15 +48,18 @@ public class CoreConfiguration {
         return CompatibilityEngine.withDefaultRules();
     }
 
-    /** Market prices: none until the server snapshot (FR10/FR12c) exists; manual prices live in builds. */
+    /**
+     * Local prices (PRD FR10): the curated price file shipped with the release (classpath {@code /seed/prices.csv},
+     * optional) plus user CSV imports persisted in the data directory. Manual prices live in the builds.
+     */
     @Bean
-    PriceBook priceBook() {
-        return PriceBook.EMPTY;
+    LocalPriceStore priceBook(ForgeProperties props) {
+        return LocalPriceStore.open(resource(PRICES_RESOURCE), props.dataDir().resolve("prices-user.csv"));
     }
 
     @Bean
-    RecommendationStrategy recommendationStrategy(JsonCatalogRepository catalog, CompatibilityEngine engine) {
-        return new CompatibleFirstStrategy(catalog, engine);
+    RecommendationStrategy recommendationStrategy(JsonCatalogRepository catalog, CompatibilityEngine engine, Clock clock) {
+        return new CompatibleFirstStrategy(catalog, engine, clock);
     }
 
     @Bean
@@ -63,8 +67,8 @@ public class CoreConfiguration {
         return new SearchService(catalog, engine);
     }
 
-    private static Optional<byte[]> seed() {
-        try (InputStream in = CoreConfiguration.class.getResourceAsStream(SEED_RESOURCE)) {
+    private static Optional<byte[]> resource(String name) {
+        try (InputStream in = CoreConfiguration.class.getResourceAsStream(name)) {
             return in == null ? Optional.empty() : Optional.of(in.readAllBytes());
         } catch (IOException e) {
             throw new UncheckedIOException(e);

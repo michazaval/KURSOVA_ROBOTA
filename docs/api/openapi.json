@@ -5,7 +5,7 @@
     "version" : "v0"
   },
   "servers" : [ {
-    "url" : "http://127.0.0.1:35261",
+    "url" : "http://127.0.0.1:43761",
     "description" : "Generated server url"
   } ],
   "paths" : {
@@ -311,17 +311,40 @@
         }
       }
     },
-    "/api/v1/network/check" : {
+    "/api/v1/prices/import" : {
       "post" : {
-        "tags" : [ "network-controller" ],
-        "operationId" : "check",
+        "tags" : [ "price-controller" ],
+        "operationId" : "importCsv",
+        "requestBody" : {
+          "content" : {
+            "text/csv" : {
+              "schema" : {
+                "type" : "string",
+                "format" : "byte"
+              }
+            },
+            "text/plain" : {
+              "schema" : {
+                "type" : "string",
+                "format" : "byte"
+              }
+            },
+            "application/octet-stream" : {
+              "schema" : {
+                "type" : "string",
+                "format" : "byte"
+              }
+            }
+          },
+          "required" : true
+        },
         "responses" : {
           "200" : {
             "description" : "OK",
             "content" : {
               "*/*" : {
                 "schema" : {
-                  "$ref" : "#/components/schemas/NetworkStatus"
+                  "$ref" : "#/components/schemas/PriceImportResponse"
                 }
               }
             }
@@ -332,7 +355,7 @@
     "/api/v1/compatibility/check" : {
       "post" : {
         "tags" : [ "planning-controller" ],
-        "operationId" : "check_1",
+        "operationId" : "check",
         "requestBody" : {
           "content" : {
             "application/json" : {
@@ -748,17 +771,43 @@
         }
       }
     },
-    "/api/v1/network" : {
+    "/api/v1/prices" : {
       "get" : {
-        "tags" : [ "network-controller" ],
-        "operationId" : "status",
+        "tags" : [ "price-controller" ],
+        "operationId" : "listing",
         "responses" : {
           "200" : {
             "description" : "OK",
             "content" : {
               "*/*" : {
                 "schema" : {
-                  "$ref" : "#/components/schemas/NetworkStatus"
+                  "$ref" : "#/components/schemas/PriceListing"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/prices/{componentId}" : {
+      "get" : {
+        "tags" : [ "price-controller" ],
+        "operationId" : "rows",
+        "parameters" : [ {
+          "name" : "componentId",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PriceRows"
                 }
               }
             }
@@ -882,6 +931,462 @@
               "*/*" : {
                 "schema" : {
                   "$ref" : "#/components/schemas/BudgetEvaluation"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/assistant" : {
+      "get" : {
+        "tags" : [ "reserved-namespaces-controller" ],
+        "operationId" : "reserved",
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put" : {
+        "tags" : [ "reserved-namespaces-controller" ],
+        "operationId" : "reserved_2",
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post" : {
+        "tags" : [ "reserved-namespaces-controller" ],
+        "operationId" : "reserved_1",
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete" : {
+        "tags" : [ "reserved-namespaces-controller" ],
+        "operationId" : "reserved_3",
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        }
+      },
+      "options" : {
+        "tags" : [ "reserved-namespaces-controller" ],
+        "operationId" : "reserved_6",
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        }
+      },
+      "head" : {
+        "tags" : [ "reserved-namespaces-controller" ],
+        "operationId" : "reserved_5",
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch" : {
+        "tags" : [ "reserved-namespaces-controller" ],
+        "operationId" : "reserved_4",
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/offers" : {
+      "get" : {
+        "tags" : [ "reserved-namespaces-controller" ],
+        "operationId" : "reserved_7",
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put" : {
+        "tags" : [ "reserved-namespaces-controller" ],
+        "operationId" : "reserved_9",
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post" : {
+        "tags" : [ "reserved-namespaces-controller" ],
+        "operationId" : "reserved_8",
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete" : {
+        "tags" : [ "reserved-namespaces-controller" ],
+        "operationId" : "reserved_10",
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        }
+      },
+      "options" : {
+        "tags" : [ "reserved-namespaces-controller" ],
+        "operationId" : "reserved_13",
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        }
+      },
+      "head" : {
+        "tags" : [ "reserved-namespaces-controller" ],
+        "operationId" : "reserved_12",
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch" : {
+        "tags" : [ "reserved-namespaces-controller" ],
+        "operationId" : "reserved_11",
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/offers/**" : {
+      "get" : {
+        "tags" : [ "reserved-namespaces-controller" ],
+        "operationId" : "reserved_14",
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put" : {
+        "tags" : [ "reserved-namespaces-controller" ],
+        "operationId" : "reserved_16",
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post" : {
+        "tags" : [ "reserved-namespaces-controller" ],
+        "operationId" : "reserved_15",
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete" : {
+        "tags" : [ "reserved-namespaces-controller" ],
+        "operationId" : "reserved_17",
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        }
+      },
+      "options" : {
+        "tags" : [ "reserved-namespaces-controller" ],
+        "operationId" : "reserved_20",
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        }
+      },
+      "head" : {
+        "tags" : [ "reserved-namespaces-controller" ],
+        "operationId" : "reserved_19",
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch" : {
+        "tags" : [ "reserved-namespaces-controller" ],
+        "operationId" : "reserved_18",
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/assistant/**" : {
+      "get" : {
+        "tags" : [ "reserved-namespaces-controller" ],
+        "operationId" : "reserved_21",
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put" : {
+        "tags" : [ "reserved-namespaces-controller" ],
+        "operationId" : "reserved_23",
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post" : {
+        "tags" : [ "reserved-namespaces-controller" ],
+        "operationId" : "reserved_22",
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete" : {
+        "tags" : [ "reserved-namespaces-controller" ],
+        "operationId" : "reserved_24",
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        }
+      },
+      "options" : {
+        "tags" : [ "reserved-namespaces-controller" ],
+        "operationId" : "reserved_27",
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        }
+      },
+      "head" : {
+        "tags" : [ "reserved-namespaces-controller" ],
+        "operationId" : "reserved_26",
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch" : {
+        "tags" : [ "reserved-namespaces-controller" ],
+        "operationId" : "reserved_25",
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
                 }
               }
             }
@@ -1432,6 +1937,16 @@
           "allLive" : {
             "type" : "boolean"
           },
+          "includesLocal" : {
+            "type" : "boolean"
+          },
+          "oldestLocalObservedAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "anyPossiblyOutdated" : {
+            "type" : "boolean"
+          },
           "includesStale" : {
             "type" : "boolean"
           },
@@ -1512,7 +2027,7 @@
           },
           "source" : {
             "type" : "string",
-            "enum" : [ "LIVE", "MANUAL", "STALE" ]
+            "enum" : [ "LIVE", "MANUAL", "LOCAL", "STALE" ]
           },
           "asOf" : {
             "type" : "string",
@@ -1527,47 +2042,22 @@
           },
           "productUrl" : {
             "type" : "string"
+          },
+          "possiblyOutdated" : {
+            "type" : "boolean"
           }
         }
       },
-      "NetworkStatus" : {
+      "PriceImportResponse" : {
         "type" : "object",
         "properties" : {
-          "mode" : {
-            "type" : "string",
-            "enum" : [ "ONLINE", "OFFLINE" ]
+          "imported" : {
+            "type" : "integer",
+            "format" : "int32"
           },
-          "reason" : {
-            "type" : "string",
-            "enum" : [ "NOT_CHECKED", "UNREACHABLE", "TIMEOUT", "TLS_ERROR", "REDIRECT", "HTTP_STATUS", "NOT_JSON", "INVALID_BODY", "WRONG_SERVICE", "INCOMPATIBLE" ]
-          },
-          "reasonGroup" : {
-            "type" : "string",
-            "enum" : [ "UNREACHABLE", "INVALID_RESPONSE", "INCOMPATIBLE" ]
-          },
-          "degraded" : {
-            "type" : "boolean"
-          },
-          "services" : {
-            "type" : "object",
-            "additionalProperties" : {
-              "type" : "string",
-              "enum" : [ "OK", "DOWN", "UNKNOWN" ]
-            }
-          },
-          "lastCheckedAt" : {
-            "type" : "string",
-            "format" : "date-time"
-          },
-          "nextCheckAt" : {
-            "type" : "string",
-            "format" : "date-time"
-          },
-          "retrying" : {
-            "type" : "boolean"
-          },
-          "serverUrl" : {
-            "type" : "string"
+          "totalRows" : {
+            "type" : "integer",
+            "format" : "int32"
           }
         }
       },
@@ -1651,6 +2141,63 @@
           }
         }
       },
+      "PriceListing" : {
+        "type" : "object",
+        "properties" : {
+          "rows" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "pricedComponents" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "best" : {
+            "type" : "object",
+            "additionalProperties" : {
+              "$ref" : "#/components/schemas/ResolvedPrice"
+            }
+          }
+        }
+      },
+      "LocalPrice" : {
+        "type" : "object",
+        "properties" : {
+          "componentId" : {
+            "type" : "string"
+          },
+          "priceUah" : {
+            "type" : "number"
+          },
+          "seller" : {
+            "type" : "string"
+          },
+          "url" : {
+            "type" : "string"
+          },
+          "observedAt" : {
+            "type" : "string",
+            "format" : "date"
+          }
+        }
+      },
+      "PriceRows" : {
+        "type" : "object",
+        "properties" : {
+          "componentId" : {
+            "type" : "string"
+          },
+          "best" : {
+            "$ref" : "#/components/schemas/ResolvedPrice"
+          },
+          "rows" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/LocalPrice"
+            }
+          }
+        }
+      },
       "HealthResponse" : {
         "type" : "object",
         "properties" : {
@@ -1729,6 +2276,33 @@
           "itemCount" : {
             "type" : "integer",
             "format" : "int32"
+          }
+        }
+      },
+      "ProblemDetail" : {
+        "type" : "object",
+        "properties" : {
+          "type" : {
+            "type" : "string",
+            "format" : "uri"
+          },
+          "title" : {
+            "type" : "string"
+          },
+          "status" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "detail" : {
+            "type" : "string"
+          },
+          "instance" : {
+            "type" : "string",
+            "format" : "uri"
+          },
+          "properties" : {
+            "type" : "object",
+            "additionalProperties" : { }
           }
         }
       }

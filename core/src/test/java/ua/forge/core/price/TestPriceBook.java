@@ -10,6 +10,17 @@ public final class TestPriceBook implements PriceBook {
     public static final String TEST_URL = "https://test.invalid/fixture/";
     private final Map<String, List<PriceOffer>> live = new HashMap<>();
     private final Map<String, List<PriceOffer>> cached = new HashMap<>();
+    private final Map<String, List<LocalPrice>> local = new HashMap<>();
+
+    public TestPriceBook local(LocalPrice price) {
+        local.computeIfAbsent(price.componentId(), k -> new ArrayList<>()).add(price);
+        return this;
+    }
+
+    @Override
+    public List<LocalPrice> localPrices(String componentId) {
+        return local.getOrDefault(componentId, List.of());
+    }
 
     public TestPriceBook live(PriceOffer offer) {
         live.computeIfAbsent(offer.componentId(), k -> new ArrayList<>()).add(offer);

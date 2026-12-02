@@ -40,8 +40,14 @@ public final class CompatibleFirstStrategy implements RecommendationStrategy {
     private final CatalogRepository catalog;
     private final CompatibilityEngine engine;
     private final SearchService search;
+    private final java.time.Clock clock;
 
     public CompatibleFirstStrategy(CatalogRepository catalog, CompatibilityEngine engine) {
+        this(catalog, engine, java.time.Clock.systemUTC());
+    }
+
+    public CompatibleFirstStrategy(CatalogRepository catalog, CompatibilityEngine engine, java.time.Clock clock) {
+        this.clock = clock;
         this.catalog = catalog;
         this.engine = engine;
         this.search = new SearchService(catalog, engine);
@@ -49,7 +55,7 @@ public final class CompatibleFirstStrategy implements RecommendationStrategy {
 
     @Override
     public RecommendationResult recommend(RecommendationRequest request, PriceBook prices) {
-        Search s = new Search(request, new PriceResolver(prices));
+        Search s = new Search(request, new PriceResolver(prices, clock));
         PCBuild start = PCBuild.create("recommendation", "Рекомендація", Instant.EPOCH);
         boolean complete = s.fill(0, start, BigDecimal.ZERO);
         PCBuild proposal = complete ? s.best : s.deepest;
@@ -59,7 +65,7 @@ public final class CompatibleFirstStrategy implements RecommendationStrategy {
         BudgetEvaluation budget = null;
         boolean budgetVerified = false;
         if (request.budgetUah() != null) {
-            budget = new BudgetEvaluator(prices).evaluate(proposal, request.budgetUah());
+            budget = new BudgetEvaluator(prices, clock).evaluate(proposal, request.budgetUah());
             if (budget.status() == BudgetStatus.FITS && !report.complete()) {
                 budget = withStatus(budget, BudgetStatus.UNKNOWN); // never FITS for a build that cannot be completed
             }

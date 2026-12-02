@@ -68,6 +68,16 @@ public final class Dtos {
     public record RecommendationResponse(RecommendationResult recommendation, String savedBuildId) {
     }
 
+    /** @param rows number of local price rows (component x seller); @param pricedComponents components with a price */
+    public record PriceListing(int rows, int pricedComponents, java.util.Map<String, ua.forge.core.price.ResolvedPrice> best) {
+    }
+
+    public record PriceRows(String componentId, ua.forge.core.price.ResolvedPrice best, List<ua.forge.core.price.LocalPrice> rows) {
+    }
+
+    public record PriceImportResponse(int imported, int totalRows) {
+    }
+
     /** Build plus its current compatibility report, so the UI renders both from one consistent snapshot. */
     public record BuildView(PCBuild build, CompatibilityReport compatibility) {
     }

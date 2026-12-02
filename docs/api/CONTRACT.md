@@ -1,5 +1,5 @@
-# FORGE local API — contract v1
-Status: frozen for the 0–4h gate of issue #1 (PRD v1.1) once independently reviewed; changes after that are additive
+# FORGE local API — contract v1 (PRD v1.2, offline release)
+Status: frozen for the 0–4h gate of issue #1 once independently reviewed; changes after that are additive
 or go through a versioned change. Agreement with Antigravity (#2), review by Codex (#3). Generated OpenAPI: [openapi.json](openapi.json).
 Sample data for the frontend: [data/samples](../../data/samples) (demo fixtures, not real products).
 
@@ -38,7 +38,10 @@ Sample data for the frontend: [data/samples](../../data/samples) (demo fixtures,
 | GET | `/builds/{id}/budget?budgetUah=` | `BudgetEvaluation` (FR09) |
 | POST | `/compatibility/check` | `{entries:[{componentId, quantity?}]}` → `CompatibilityReport` for an unsaved selection |
 | POST | `/recommendations` | `{purpose: GAMING\|WORKSTATION\|BALANCED, budgetUah?, saveAsName?}` → `{recommendation, savedBuildId}` |
-| GET / POST | `/network`, `/network/check` | remote connectivity status (FR12a); POST schedules an immediate re-check and returns at once; re-checks within 2 s of the last one (or while one runs) are coalesced |
+| GET | `/prices` | best LOCAL price per priced component `{rows, pricedComponents, best{componentId: ResolvedPrice}}` |
+| GET | `/prices/{componentId}` | `{componentId, best, rows[LocalPrice]}` |
+| POST | `/prices/import` | `text/csv` price file (FR10 format below); all-or-nothing, errors name the line |
+| any | `/offers/**`, `/assistant/**` | reserved for bonuses B1/B2: always `501 not-implemented` |
 | GET / POST | `/builds/{id}/export`, `/builds/import` | build document; import always gets a new id |
 
 ## Data model (JSON, `schemaVersion: 1`)
@@ -67,42 +70,44 @@ Sample data for the frontend: [data/samples](../../data/samples) (demo fixtures,
   Known limitation: a candidate that only worsens a conflict a cumulative rule already reports (power, PSU connectors,
   slot counts) and fits on its own is not hidden; the build's own report keeps showing that conflict.
 
-## Prices and budget (PRD v1.1 "Offline budget flow")
-- Unit price precedence per component: **LIVE offer > MANUAL (user-entered) > STALE (cached snapshot) > unknown**.
-  Several offers: lowest IN_STOCK, else lowest UNKNOWN availability, else lowest OUT_OF_STOCK.
+## Prices and budget (PRD v1.2 FR09, FR10)
+- Sources in this release: **MANUAL** (user-entered per build, with `enteredAt`) and **LOCAL** (curated file shipped with the release
+  plus user CSV imports, with `observedAt`). `LIVE`/`STALE` exist in the enum for bonus B1 and never occur in the offline release.
+  Precedence: LIVE > MANUAL > LOCAL > STALE > unknown. LOCAL rows carry no availability (`availability` is `null`).
+- LOCAL rows are keyed by (componentId, seller): the latest `observedAt` wins (an import replaces an equally dated or older row,
+  an older imported row is ignored); then the lowest price across sellers is used (ties: seller name).
+- `ResolvedPrice`: `unitPriceUah, source, asOf (LOCAL: start of observedAt day UTC), availability|null, merchant (seller)|null,
+  productUrl|null, possiblyOutdated`. `possiblyOutdated` = LOCAL price older than 30 days; show "ціна станом на <date>" always and
+  "може бути неактуальною" when the flag is set.
+- **CSV format** (`POST /prices/import`, body `text/csv`): UTF-8 (BOM allowed), header exactly `componentId;priceUah;seller;url;observedAt`,
+  `;` separator, `.` or `,` decimal separator (≤ 2 decimals, positive), `observedAt` ISO date, `componentId` must exist in the catalog,
+  `url` optional (https only; required in the shipped file). Max 4 MB / 20 000 rows. Any bad row rejects the whole file (400
+  `invalid-document`, message names the line) and leaves memory and `<dataDir>/prices-user.csv` untouched.
+- Shipped price file: optional classpath resource `seed/prices.csv` built from `data/prices/prices.csv` (data PR by Codex);
+  without it the app starts with zero price records (budget UNKNOWN, no totals).
 - `BudgetEvaluation`: `budgetUah, status (FITS|OVER|UNKNOWN), knownTotalUah (null when nothing is priced), unpricedLineCount,
-  unpricedComponentIds, pricesAvailable, provenance{allLive, includesStale, oldestStaleObservedAt, includesManual,
-  earliestManualEnteredAt}, lines[{componentId, category, quantity, price{unitPriceUah, source, asOf, availability, merchant,
-  productUrl}|null, lineTotalUah|null}]`. FITS only if every line is priced and total ≤ budget; OVER if known prices alone
-  exceed it; else UNKNOWN. Unknown price is never zero. Show FITS/OVER plain only when `provenance.allLive`, otherwise
-  qualify it ("stale, oldest observedAt …" / "includes manual prices, entered …").
-- Market offers are not available yet (`PriceBook.EMPTY` until FR10/FR12c snapshots); manual prices work offline.
-  Money is JSON number with ≤ 2 decimals (`8999.50`), never a string.
-- `RecommendationResult`: `purpose, entries (proposal, unsaved unless saveAsName), candidates{category:[ids ranked, chosen
-  first]} (keys in category enum order), compatibility, budget, budgetVerified, unpricedCandidateIds, notes[uk]`.
-  Deterministic bounded depth-first search: categories in assembly order (CPU, board, memory, storage, case, GPU, cooler,
-  PSU); per category only candidates introducing no conflict, ordered compatibility-first (worst rule status involving the
-  candidate PASS < WARNING < UNKNOWN), then documented purpose attributes, then id; up to 5 alternatives per category and
-  4000 placements; backtracks when a later required category cannot be filled. PSU must give a PASS/UNKNOWN power result.
-  `budget` is present whenever `budgetUah` is given (UNKNOWN with `knownTotalUah=null` when nothing is priced) and is never
-  FITS for an incomplete proposal. With known prices a candidate is skipped only if its known price plus the cheapest known
-  price reserved for each later category exceeds the budget; unpriced candidates are never excluded. `budgetVerified` is true
-  only when every proposed part is priced; otherwise a note says the budget is not (or only partly) verified. Notes for an
-  unfilled category say whether the catalog has none, none fits the budget, or none fits with the other choices.
+  unpricedComponentIds, pricesAvailable, provenance{allLive, includesLocal, oldestLocalObservedAt, anyPossiblyOutdated,
+  includesStale, oldestStaleObservedAt, includesManual, earliestManualEnteredAt}, lines[{componentId, category, quantity,
+  price|null, lineTotalUah|null}]`. FITS only if every line is priced and total ≤ budget; OVER if known prices alone exceed it;
+  else UNKNOWN. Unknown price is never zero. Qualify FITS/OVER by the weakest source: LOCAL "ціни станом на <oldestLocalObservedAt>",
+  MANUAL "includes manual prices, entered <date>"; unqualified only when `allLive` (B1).
+  Money is a JSON number with ≤ 2 decimals (`8999.50`), never a string.
+- `RecommendationResult`: `purpose, entries (proposal, unsaved unless saveAsName), candidates{category:[ids, chosen first]}
+  (enum key order), compatibility, budget, budgetVerified, unpricedCandidateIds, notes[uk]`. Deterministic bounded depth-first
+  search: categories in assembly order (CPU, board, memory, storage, case, GPU, cooler, PSU); per category only candidates that
+  introduce no conflict, ordered compatibility-first (worst rule status involving the candidate), then documented purpose
+  attributes, then id; up to 5 affordable alternatives per category, 4000 placements; backtracks when a later required category
+  cannot be filled. A CPU without integrated graphics is fine (the display rule only warns until a GPU is added; GPU is added
+  for GAMING/WORKSTATION always and for BALANCED unless the CPU is known to have iGPU). `budget` is present whenever `budgetUah`
+  is given (UNKNOWN with `knownTotalUah=null` when nothing is priced), never FITS for an incomplete proposal; a candidate is
+  skipped only if its known price plus the cheapest known price of each still-needed later category exceeds the budget; unpriced
+  candidates are never excluded. `budgetVerified` only when every proposed part is priced. Notes explain empty catalog / budget /
+  no fit with the other choices, and a capped search.
 
-## Remote connectivity (PRD v1.1 "Connectivity validation", FR12a)
-- Server endpoint from configuration only: `forge.network.server-url` / env `FORGE_SERVER_URL`, default
-  `https://api.zalupagriz.dev` (Cloudflare Tunnel). `FORGE_NETWORK_ENABLED=false` disables polling.
-- The local API polls `GET <server>/api/v1/health?_=<cache-buster>` on a background thread: 3 s timeout, no redirects,
-  retry backoff 3 s → 60 s (doubling), 30 s while ONLINE; an unsupported `apiVersion` stops retries until restart.
-- ONLINE only for HTTP 200 + `application/json` + body `{"service":"forge-server","apiVersion":1,"status":"ok"|"degraded",
-  "serverTime":ISO-8601,"services":{"market":"ok"|"down","assistant":"ok"|"down"}}` with `status` consistent with services.
-  Everything else is OFFLINE (Cloudflare 52x/1xxx pages, challenges, 3xx, 429, timeouts, TLS errors, non-JSON, wrong service).
-- `NetworkStatus`: `mode (ONLINE|OFFLINE), reason (NOT_CHECKED, UNREACHABLE, TIMEOUT, TLS_ERROR, REDIRECT, HTTP_STATUS,
-  NOT_JSON, INVALID_BODY, WRONG_SERVICE, INCOMPATIBLE)|null, reasonGroup (UNREACHABLE|INVALID_RESPONSE|INCOMPATIBLE)|null,
-  degraded, services{market, assistant: OK|DOWN|UNKNOWN}, lastCheckedAt, nextCheckAt, retrying, serverUrl`.
-  Reading it never waits for the network. A `serverTime` more than 5 min off is logged as `clock_skew` only.
-- `ua.forge.core.network.ServerHealth` is the frozen server health DTO for the Java server (FR12b, hour 48–72).
+## Remote connectivity (bonus B2, not in the offline release)
+The release makes no outgoing network calls. `ua.forge.core.network` (frozen `ServerHealth` DTO, pure `HealthClassifier` per PRD
+"Connectivity validation", tested, network-free) stays in core as the B2 contract. The nonblocking `NetworkMonitor` client and
+`GET/POST /network` live on branch `feature/b2-network-client`, to be revived only after the hour-72 go/no-go.
 
 ## Mapping for the UI proposal (PR #10 `desktop/docs/API_CONTRACT_PROPOSAL.md`)
 | UI proposal | Contract v1 |
@@ -114,10 +119,10 @@ Sample data for the frontend: [data/samples](../../data/samples) (demo fixtures,
 | `overallStatus`, `issues[]`, `affectedSlots` | `overall`, `results[]` (`ruleId`, `status`, `message`, `affectedIds`, `evidence`), `verifiedCompatible` |
 | `estimatedPowerW` | `estimatedPowerDrawW` (null if any draw unknown); power rule evidence gives the basis |
 | `NA` | `NOT_APPLICABLE` |
-| `offer` inside component, `freshness` | separate price model: `BudgetLine.price.source` LIVE/MANUAL/STALE, unpriced = null; no DEMO prices are ever served |
-| price filters `minPriceUah`/`sort=price_asc` | not in v1 (no market data yet); planned with FR10 snapshot |
+| `offer` inside component, `freshness` | separate price model: `GET /prices`, `BudgetLine.price.source` LOCAL/MANUAL, `possiblyOutdated`; unpriced = null; no DEMO prices are ever served |
+| price filters `minPriceUah`/`sort=price_asc` | not in v1; the UI can join `GET /prices` client-side (planned server-side after the price file lands) |
 | `suggestedFilter` | `GET /catalog/components?category=…&compatibleWith=<buildId>` |
-| health `remoteStatus`, `services.copilot` `UP/UNAVAILABLE` | `GET /network` (`mode`, `services.assistant` `OK/DOWN/UNKNOWN`); `/health` is the local API only |
+| health `remoteStatus`, `services.copilot` | not in the offline release (bonus B2); the UI shows OFFLINE/local-only; `GET /health` is the local API only |
 | component `brand`, nested `specs{…}` | `manufacturer`; typed fields are flat on the component (see data model) |
 | `wattageW`, `coolerMaxHeightMm`, `maxRadiatorMm` | `wattage`, `maxCoolerHeightMm`, `radiatorSizesMm` (set of supported lengths) |
 | `PUT /builds/{id}` (full replace) | `PATCH /builds/{id}` (name) + item endpoints with `expectedRevision` |
@@ -134,6 +139,5 @@ Sample data for the frontend: [data/samples](../../data/samples) (demo fixtures,
 and `<dataDir>/builds/<id>.json`. Writes are temp-file + fsync + atomic rename.
 
 ## Not in this slice
-Market offers/snapshots (FR10, FR12c), server module and health endpoint (FR12b), assistant tools (FR11), guides and
-Windows packaging. Price fields are intentionally absent
+Server module, live offers and the assistant (bonuses B1/B2), guides, Windows packaging. Price fields are intentionally absent
 from Component: offers are a separate model (ARCHITECTURE.md).

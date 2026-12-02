@@ -116,7 +116,7 @@ public class BuildService {
     }
 
     public BudgetEvaluation budget(String id, java.math.BigDecimal budgetUah) {
-        return new BudgetEvaluator(prices).evaluate(get(id), budgetUah);
+        return new BudgetEvaluator(prices, clock).evaluate(get(id), budgetUah);
     }
 
     /** Checks an unsaved selection; every id must exist in the catalog. */

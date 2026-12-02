@@ -39,7 +39,6 @@ class DesktopApiIntegrationTest {
     static void props(DynamicPropertyRegistry registry) {
         registry.add("forge.data-dir", () -> dataDir.resolve("run-" + System.nanoTime()).toString());
         registry.add("forge.api-token", () -> TOKEN);
-        registry.add("forge.network.enabled", () -> "false");
     }
 
     @Value("${local.server.port}")
@@ -294,13 +293,68 @@ class DesktopApiIntegrationTest {
     }
 
     @Test
-    void networkStatusIsOfflineNotCheckedWhenPollingIsDisabled() throws Exception {
-        Res net = call("GET", "/api/v1/network", null);
-        assertEquals(200, net.status());
-        assertEquals("OFFLINE", net.body().get("mode").asString());
-        assertEquals("NOT_CHECKED", net.body().get("reason").asString());
-        assertEquals("https://api.zalupagriz.dev", net.body().get("serverUrl").asString());
+    void localHealthReportsServiceAndNoNetworkRoutesExist() throws Exception {
         assertEquals("forge-desktop-api", call("GET", "/api/v1/health", null).body().get("service").asString());
+        assertEquals(404, call("GET", "/api/v1/network", null).status(), "remote client is bonus B2, not in this release");
+        for (String path : new String[]{"/api/v1/offers", "/api/v1/offers/x", "/api/v1/assistant/chat"}) {
+            Res r = call("GET", path, null);
+            assertEquals(501, r.status(), path);
+            assertEquals("not-implemented", r.body().get("code").asString());
+        }
+    }
+
+    HttpResponse<String> postCsv(String path, byte[] body) throws Exception {
+        HttpRequest req = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + path))
+                .header("X-Forge-Token", TOKEN).header("Content-Type", "text/csv; charset=utf-8")
+                .POST(HttpRequest.BodyPublishers.ofByteArray(body)).build();
+        return http.send(req, HttpResponse.BodyHandlers.ofString());
+    }
+
+    @Test
+    void csvPriceImportDrivesBudgetWithLocalSourceAndRejectsBadFiles() throws Exception { // FR10, cases (b), (g)
+        Path userFile = currentDataDir.resolve("prices-user.csv");
+        assertEquals(0, call("GET", "/api/v1/prices", null).body().get("rows").asInt(), "no price file ships yet");
+
+        String header = "componentId;priceUah;seller;url;observedAt\n";
+        String ok = "\uFEFF" + header + "demo-cpu-am5-6c;8999,50;shop-a;https://test.invalid/cpu;2026-11-30\n"
+                + "demo-ram-ddr5-2x16;4000;shop-a;;2026-11-30\n";
+        HttpResponse<String> imported = postCsv("/api/v1/prices/import", ok.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        assertEquals(200, imported.statusCode(), imported.body());
+        assertEquals(2, json.readTree(imported.body()).get("imported").asInt());
+        byte[] before = Files.readAllBytes(userFile);
+
+        HttpResponse<String> bad = postCsv("/api/v1/prices/import",
+                (header + "demo-cpu-am5-6c;1;shop-b;;2026-11-30\nunknown-part;5;shop-b;;2026-11-30\n").getBytes());
+        assertEquals(400, bad.statusCode());
+        assertEquals("invalid-document", json.readTree(bad.body()).get("code").asString());
+        assertTrue(json.readTree(bad.body()).get("detail").asString().contains("line 3"), bad.body());
+        assertArrayEquals(before, Files.readAllBytes(userFile), "rejected import leaves prior prices intact");
+
+        JsonNode listing = call("GET", "/api/v1/prices", null).body();
+        assertEquals(2, listing.get("pricedComponents").asInt());
+        JsonNode cpu = listing.get("best").get("demo-cpu-am5-6c");
+        assertEquals("LOCAL", cpu.get("source").asString());
+        assertEquals("shop-a", cpu.get("merchant").asString());
+        assertTrue(cpu.get("availability").isNull());
+        assertEquals(404, call("GET", "/api/v1/prices/not-in-catalog", null).status());
+        assertEquals(1, call("GET", "/api/v1/prices/demo-cpu-am5-6c", null).body().get("rows").size());
+
+        String id = call("POST", "/api/v1/builds", "{\"name\":\"Local\"}").body().get("build").get("id").asString();
+        call("POST", "/api/v1/builds/" + id + "/items", "{\"componentId\":\"demo-cpu-am5-6c\"}");
+        call("POST", "/api/v1/builds/" + id + "/items", "{\"componentId\":\"demo-ram-ddr5-2x16\"}");
+        JsonNode fits = call("GET", "/api/v1/builds/" + id + "/budget?budgetUah=13000", null).body();
+        assertEquals("FITS", fits.get("status").asString(), fits.toString());
+        assertTrue(fits.get("provenance").get("includesLocal").asBoolean());
+        assertEquals("2026-11-30T00:00:00Z", fits.get("provenance").get("oldestLocalObservedAt").asString());
+        // manual price beats the file price (case (f))
+        call("PUT", "/api/v1/builds/" + id + "/manual-prices/demo-cpu-am5-6c", "{\"priceUah\":1000}");
+        JsonNode manual = call("GET", "/api/v1/builds/" + id + "/budget?budgetUah=13000", null).body();
+        assertEquals("MANUAL", manual.get("lines").get(0).get("price").get("source").asString());
+        assertEquals(0, new java.math.BigDecimal("5000").compareTo(manual.get("knownTotalUah").decimalValue()));
+
+        // restart safety: the persisted CSV reloads
+        JsonNode again = call("GET", "/api/v1/prices/demo-ram-ddr5-2x16", null).body();
+        assertEquals("shop-a", again.get("best").get("merchant").asString());
     }
 
     @Test

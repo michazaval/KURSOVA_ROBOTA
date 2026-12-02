@@ -14,7 +14,11 @@ public final class BudgetEvaluator {
     private final PriceResolver resolver;
 
     public BudgetEvaluator(PriceBook book) {
-        this.resolver = new PriceResolver(book);
+        this(book, java.time.Clock.systemUTC());
+    }
+
+    public BudgetEvaluator(PriceBook book, java.time.Clock clock) {
+        this.resolver = new PriceResolver(book, clock);
     }
 
     public Optional<ResolvedPrice> unitPrice(PCBuild build, String componentId) {
@@ -29,6 +33,9 @@ public final class BudgetEvaluator {
         int priced = 0;
         boolean stale = false;
         boolean manual = false;
+        boolean local = false;
+        boolean outdated = false;
+        Instant oldestLocal = null;
         Instant oldestStale = null;
         Instant earliestManual = null;
         for (BuildEntry entry : build.getEntries()) {
@@ -46,6 +53,11 @@ public final class BudgetEvaluator {
                 case STALE -> {
                     stale = true;
                     oldestStale = oldestStale == null || p.asOf().isBefore(oldestStale) ? p.asOf() : oldestStale;
+                }
+                case LOCAL -> {
+                    local = true;
+                    outdated |= p.possiblyOutdated();
+                    oldestLocal = oldestLocal == null || p.asOf().isBefore(oldestLocal) ? p.asOf() : oldestLocal;
                 }
                 case MANUAL -> {
                     manual = true;
@@ -68,7 +80,8 @@ public final class BudgetEvaluator {
             status = BudgetStatus.FITS;
         }
         boolean anyPrice = priced > 0;
-        BudgetProvenance provenance = new BudgetProvenance(anyPrice && !stale && !manual, stale, oldestStale, manual, earliestManual);
+        BudgetProvenance provenance = new BudgetProvenance(anyPrice && !stale && !manual && !local, local, oldestLocal, outdated,
+                stale, oldestStale, manual, earliestManual);
         return new BudgetEvaluation(budget, status, anyPrice ? total : null, unpriced.size(), unpriced, anyPrice,
                 provenance, lines);
     }

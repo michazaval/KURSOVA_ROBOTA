@@ -46,6 +46,14 @@
                     <include>catalog.sample.json</include>
                 </includes>
             </resource>
+            <!-- Curated price file (FR10, data PR): optional until it lands in data/prices/prices.csv. -->
+            <resource>
+                <directory>${project.basedir}/../data/prices</directory>
+                <targetPath>seed</targetPath>
+                <includes>
+                    <include>prices.csv</include>
+                </includes>
+            </resource>
         </resources>
         <plugins>
             <plugin>

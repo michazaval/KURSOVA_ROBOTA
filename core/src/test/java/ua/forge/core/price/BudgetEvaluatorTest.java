@@ -12,7 +12,7 @@ import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-/** PRD v1.1 "Offline budget flow" acceptance cases (a)-(f) with TEST-ONLY prices. */
+/** Offer-based (bonus B1: LIVE/STALE) budget behaviour with TEST-ONLY prices; LOCAL cases are in LocalPriceTest. */
 class BudgetEvaluatorTest {
     static final Instant T0 = Instant.parse("2026-11-20T10:00:00Z");
     static final Instant T1 = Instant.parse("2026-11-25T10:00:00Z");
