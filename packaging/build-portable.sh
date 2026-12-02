@@ -6,31 +6,25 @@
 # override with JRE_RELEASE) and Electron for win32-x64 (version from desktop/package-lock.json). The expected checksums
 # come from the same publishers (Adoptium API, Electron release SHASUMS256.txt) over HTTPS: this detects corruption,
 # not a compromised release.
-# The UI must be wired to the Java API (renderer uses forgeBridge.apiRequest). Otherwise the build is refused, unless
-# ALLOW_UNWIRED_UI=1 is set for an internal build; that zip is named ...-unwired and its README says so.
+# Release builds require the UI integration test that checks Java data reaches the desktop renderer.
+# ALLOW_UNWIRED_UI=1 permits an internal archive with an explicit -unwired label.
 set -euo pipefail
 
 VERSION="${1:-0.1-preview}"
+if [[ ! "$VERSION" =~ ^[0-9][0-9A-Za-z._-]*$ ]]; then
+  echo "Invalid version label: use digits, letters, dots, underscores or hyphens, starting with a digit." >&2
+  exit 2
+fi
 JRE_RELEASE="${JRE_RELEASE:-jdk-21.0.13.1+2}"
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 CACHE="$ROOT/packaging/.cache"
 OUT="$ROOT/packaging/out"
 NAME_SUFFIX=""
-mkdir -p "$CACHE" "$OUT"
-
-if grep -rqE 'forgeBridge\??\.apiRequest|apiRequest\(' "$ROOT/desktop/src" --include='*.ts' --include='*.tsx' --exclude-dir=__tests__; then
-  UI_STATUS="wired"
-elif [ "${ALLOW_UNWIRED_UI:-0}" = "1" ]; then
-  UI_STATUS="unwired"
-  NAME_SUFFIX="-unwired"
-  echo "WARNING: the UI does not call the Java API yet; building an INTERNAL zip (-unwired)."
-else
-  echo "REFUSED: desktop/src does not use forgeBridge.apiRequest, so the UI would show demo fixtures instead of Java data." >&2
-  echo "         Set ALLOW_UNWIRED_UI=1 to build an internal (not for release) zip." >&2
+if [ ! -f "$ROOT/desktop/package-lock.json" ]; then
+  echo "REFUSED: desktop source is missing; integrate the desktop UI before packaging." >&2
   exit 2
 fi
-NAME="FORGE-$VERSION-win-x64$NAME_SUFFIX"
-STAGE="$OUT/$NAME"
+mkdir -p "$CACHE" "$OUT"
 
 # Downloads to a temporary name, verifies SHA-256, and only then keeps the file. A cached file that fails the check
 # is deleted and fetched again once; a second mismatch aborts.
@@ -52,12 +46,51 @@ download_verified() {
   echo "$sha  $dest" | sha256sum -c -
 }
 
-echo "==> 1/6 Java API (mvn clean install, tests included)"
+echo "==> 1/6 UI (npm ci, typecheck, tests, build)"
+UI_REPORT="$(mktemp)"
+trap 'rm -f -- "$UI_REPORT"' EXIT
+(cd "$ROOT/desktop" && npm ci --no-audit --no-fund && npm run typecheck &&
+  npx vitest run --reporter=default --reporter=json --outputFile.json="$UI_REPORT" && npm run build)
+if python3 - "$UI_REPORT" <<'PYTEST'
+import json
+import sys
+
+with open(sys.argv[1], encoding="utf-8") as report:
+    files = json.load(report)["testResults"]
+passed = any(
+    test["status"] == "passed"
+    and test["title"].startswith("shows honest Java Core unavailable error state ")
+    for file in files if file["name"].endswith("/src/__tests__/uiIntegration.test.tsx")
+    for test in file["assertionResults"]
+)
+sys.exit(0 if passed else 1)
+PYTEST
+then
+  UI_STATUS="wired"
+elif [ "${ALLOW_UNWIRED_UI:-0}" = "1" ]; then
+  UI_STATUS="unwired"
+  NAME_SUFFIX="-unwired"
+  echo "WARNING: renderer integration not verified; building an INTERNAL zip (-unwired)."
+else
+  echo "REFUSED: the renderer Java integration test did not run successfully." >&2
+  echo "         Set ALLOW_UNWIRED_UI=1 to build an internal (not for release) zip." >&2
+  exit 2
+fi
+NAME="FORGE-$VERSION-win-x64$NAME_SUFFIX"
+STAGE="$OUT/$NAME"
+
+echo "==> 2/6 Java API (mvn clean install, tests included)"
 (cd "$ROOT" && mvn -B -q clean install)
 JAR="$(ls "$ROOT"/desktop-api/target/forge-desktop-api-*-SNAPSHOT.jar | head -1)"
-
-echo "==> 2/6 UI (npm ci, typecheck, tests, build)"
-(cd "$ROOT/desktop" && npm ci --no-audit --no-fund && npm run typecheck && npx vitest run && npm run build)
+JAR_ENTRIES="$(jar tf "$JAR")"
+CATALOG_NOTE="Каталог демонстраційний: записи [DEMO] містять непідтверджені дані."
+if grep -qx 'BOOT-INF/classes/seed/catalog.json' <<< "$JAR_ENTRIES"; then
+  CATALOG_NOTE="Архів містить локальний каталог компонентів."
+fi
+PRICE_NOTE="Архів не містить готових цін. Доступні ручні ціни та імпорт CSV."
+if grep -qx 'BOOT-INF/classes/seed/prices.csv' <<< "$JAR_ENTRIES"; then
+  PRICE_NOTE="Архів містить локальні ціни. Компоненти без запису мають невідому ціну."
+fi
 
 echo "==> 3/6 Windows JRE (Temurin 21)"
 JRE_ENC="${JRE_RELEASE//+/%2B}"
@@ -101,10 +134,11 @@ else
 fi
 cp "$ROOT/packaging/README-preview.txt" "$STAGE/README.txt"
 sed -i "s/@VERSION@/$VERSION/g" "$STAGE/README.txt"
-python3 - "$STAGE/README.txt" "$UI_NOTE" <<'PY'
+python3 - "$STAGE/README.txt" "$UI_NOTE" "$CATALOG_NOTE" "$PRICE_NOTE" <<'PY'
 import sys
-path, note = sys.argv[1], sys.argv[2]
-text = open(path, encoding="utf-8").read().replace("@UI_STATUS@", note)
+path, ui, catalog, prices = sys.argv[1:]
+text = open(path, encoding="utf-8").read()
+text = text.replace("@UI_STATUS@", ui).replace("@CATALOG_STATUS@", catalog).replace("@PRICE_STATUS@", prices)
 open(path, "w", encoding="utf-8").write(text)
 PY
 GIT_REV="$(git -C "$ROOT" describe --always --dirty --abbrev=8 2>/dev/null || echo unknown)"
