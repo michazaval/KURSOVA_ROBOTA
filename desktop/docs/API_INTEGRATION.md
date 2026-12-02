@@ -1,6 +1,6 @@
 # FORGE Desktop — Local Java API & Offline Prices Integration (Aligned with Claude PR #6 & PRD v1.2)
 
-**Авторитетний контракт:** `docs/api/CONTRACT.md` та `docs/api/openapi.json` у PR #6 (**Claude**, Issue #1), а також розділи **Offline budget flow (FR09)** і **Local Price File & CSV Import (FR10)** у `docs/PRD.md` (v1.2).  
+**Авторитетний контракт:** `docs/api/CONTRACT.md` та `docs/api/openapi.json` у PR #6 (**Claude**, Issue #1), а також розділи **Offline budget flow (FR09)** і **Local Price File & CSV Import (FR10)** у `docs/PRD.md` (v1.2).
 Релізний клієнт (`desktop/`) працює **повністю офлайн**, не виконує жодних зовнішніх мережевих запитів (CSP `connect-src 'self'`), не містить `DEMO_FIXTURE`-даних у продакшн-збірці й не дублює авторитетну Java-логіку сумісності.
 
 ## 1. Локальний Java `desktop-api` (Electron IPC, `127.0.0.1`, без CORS — PR #21 + PR #6)
