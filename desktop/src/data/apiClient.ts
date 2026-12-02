@@ -17,6 +17,8 @@ import type {
   RecommendationResultDto,
   RuleSeverity,
   StorageInterface,
+  UpgradeProposalDto,
+  UpgradeSuggestionsResultDto,
 } from '../types/domain';
 import { CATEGORY_META, CATEGORY_ORDER } from '../types/domain';
 import type { CatalogFilters } from '../types/ui';
@@ -1532,5 +1534,204 @@ export async function requestJavaRecommendation(
     };
   } catch {
     return { ok: false, errorUk: 'Помилка розбору відповіді Java-рекомендацій.' };
+  }
+}
+
+export type FetchJavaUpgradesResult =
+  | { ok: true; data: UpgradeSuggestionsResultDto }
+  | { ok: false; endpointNotReady: true; errorUk: string }
+  | { ok: false; endpointNotReady?: false; errorUk: string; bridgeUnavailable?: boolean };
+
+/**
+ * Parses Java FR14 `POST /api/v1/builds/{id}/upgrades` response (#52).
+ * Never invents missing price deltas (`null` remains `null` + `UNKNOWN`).
+ */
+export function parseJavaUpgradeSuggestions(
+  raw: unknown,
+  extraBudgetUah: number | null,
+): UpgradeSuggestionsResultDto | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const root = raw as Record<string, unknown>;
+  const rawList = Array.isArray(root.proposals)
+    ? root.proposals
+    : Array.isArray(root.upgrades)
+      ? root.upgrades
+      : Array.isArray(root.suggestions)
+        ? root.suggestions
+        : null;
+  if (!rawList) return null;
+
+  const proposals: UpgradeProposalDto[] = [];
+  for (let i = 0; i < rawList.length && proposals.length < 3; i += 1) {
+    const entry = rawList[i];
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) continue;
+    const obj = entry as Record<string, unknown>;
+    const cat = typeof obj.category === 'string' ? obj.category : '';
+    const toId =
+      typeof obj.toComponentId === 'string'
+        ? obj.toComponentId
+        : typeof obj.proposedComponentId === 'string'
+          ? obj.proposedComponentId
+          : typeof obj.candidateComponentId === 'string'
+            ? obj.candidateComponentId
+            : '';
+    if (!VALID_CATEGORIES.has(cat) || toId.trim().length === 0) continue;
+
+    const fromIdRaw =
+      typeof obj.fromComponentId === 'string'
+        ? obj.fromComponentId
+        : typeof obj.currentComponentId === 'string'
+          ? obj.currentComponentId
+          : null;
+
+    const deltaRaw =
+      obj.priceDeltaUah !== undefined
+        ? obj.priceDeltaUah
+        : obj.deltaUah !== undefined
+          ? obj.deltaUah
+          : null;
+    const deltaNum =
+      deltaRaw === null || deltaRaw === undefined
+        ? null
+        : typeof deltaRaw === 'number'
+          ? deltaRaw
+          : Number(deltaRaw);
+    const priceDeltaUah =
+      deltaNum !== null && Number.isFinite(deltaNum) ? Math.round(deltaNum * 100) / 100 : null;
+
+    const srcRaw =
+      typeof obj.priceSource === 'string'
+        ? obj.priceSource
+        : typeof obj.source === 'string'
+          ? obj.source
+          : 'UNKNOWN';
+    const priceSource: EffectivePriceSource =
+      priceDeltaUah === null
+        ? 'UNKNOWN'
+        : srcRaw === 'LIVE' || srcRaw === 'MANUAL' || srcRaw === 'LOCAL' || srcRaw === 'STALE'
+          ? srcRaw
+          : 'UNKNOWN';
+
+    const priceAsOf =
+      typeof obj.priceAsOf === 'string'
+        ? obj.priceAsOf
+        : typeof obj.asOf === 'string'
+          ? obj.asOf
+          : null;
+
+    const compatObj =
+      obj.compatibility && typeof obj.compatibility === 'object' && !Array.isArray(obj.compatibility)
+        ? (obj.compatibility as Record<string, unknown>)
+        : null;
+    const compatRaw =
+      typeof obj.compatibilityStatus === 'string'
+        ? obj.compatibilityStatus
+        : typeof compatObj?.overall === 'string'
+          ? compatObj.overall
+          : 'UNKNOWN';
+    const compatibilityStatus: RuleSeverity = VALID_SEVERITIES.has(compatRaw)
+      ? (compatRaw as RuleSeverity)
+      : 'UNKNOWN';
+
+    const explanationUk =
+      typeof obj.explanationUk === 'string' && obj.explanationUk.trim().length > 0
+        ? obj.explanationUk.trim()
+        : typeof obj.explanation === 'string' && obj.explanation.trim().length > 0
+          ? obj.explanation.trim()
+          : 'Сумісний апгрейд, рекомендований Java Core.';
+
+    const valueRuleUk =
+      typeof obj.valueRuleUk === 'string' && obj.valueRuleUk.trim().length > 0
+        ? obj.valueRuleUk.trim()
+        : typeof obj.valueRule === 'string' && obj.valueRule.trim().length > 0
+          ? obj.valueRule.trim()
+          : null;
+
+    const rankNum =
+      typeof obj.rank === 'number' && Number.isInteger(obj.rank) && obj.rank >= 1
+        ? obj.rank
+        : proposals.length + 1;
+
+    proposals.push({
+      rank: rankNum,
+      category: cat as ComponentCategory,
+      fromComponentId: fromIdRaw && fromIdRaw.trim().length > 0 ? fromIdRaw : null,
+      toComponentId: toId,
+      priceDeltaUah,
+      priceSource,
+      priceAsOf,
+      possiblyOutdated: obj.possiblyOutdated === true,
+      compatibilityStatus,
+      valueRuleUk,
+      explanationUk,
+    });
+  }
+
+  const notes = Array.isArray(root.notes)
+    ? root.notes.filter((x): x is string => typeof x === 'string')
+    : [];
+
+  return {
+    authority: 'JAVA_API',
+    extraBudgetUah,
+    proposals,
+    notes,
+  };
+}
+
+/**
+ * Calls Java FR14 `POST /api/v1/builds/{id}/upgrades` (#52).
+ * Returns `endpointNotReady: true` on 404/405/501 so the UI can cleanly display the
+ * contract preview until #52 is merged into desktop-api.
+ */
+export async function requestJavaUpgradeSuggestions(
+  remoteBuildId: string,
+  extraBudgetUah?: number | null,
+  externalSignal?: AbortSignal,
+): Promise<FetchJavaUpgradesResult> {
+  if (externalSignal?.aborted) {
+    return { ok: false, errorUk: 'Пошук апгрейдів скасовано.' };
+  }
+  const cleanExtra =
+    typeof extraBudgetUah === 'number' && Number.isFinite(extraBudgetUah) && extraBudgetUah > 0
+      ? Math.round(extraBudgetUah * 100) / 100
+      : null;
+  try {
+    const body: Record<string, unknown> = {};
+    if (cleanExtra !== null) body.extraBudgetUah = cleanExtra;
+    const res = await invokeJavaBridge({
+      method: 'POST',
+      path: `/api/v1/builds/${encodeURIComponent(remoteBuildId)}/upgrades`,
+      body,
+    });
+    if (!res) {
+      return { ok: false, errorUk: 'Локальний Java API недоступний.', bridgeUnavailable: true };
+    }
+    if (res.status === 404 || res.status === 405 || res.status === 501) {
+      return {
+        ok: false,
+        endpointNotReady: true,
+        errorUk: 'Java endpoint POST /api/v1/builds/{id}/upgrades (#52) ще не розгорнутий.',
+      };
+    }
+    if (!res.ok) {
+      return {
+        ok: false,
+        errorUk: `Помилка пошуку апгрейдів у Java API (HTTP ${res.status}).`,
+        bridgeUnavailable: isBridgeUnavailableStatus(res.status),
+      };
+    }
+    const raw: unknown = JSON.parse(res.bodyText);
+    const parsed = parseJavaUpgradeSuggestions(raw, cleanExtra);
+    if (!parsed) {
+      return { ok: false, errorUk: 'Некоректний формат відповіді POST /api/v1/builds/{id}/upgrades.' };
+    }
+    return { ok: true, data: parsed };
+  } catch {
+    return {
+      ok: false,
+      errorUk: 'Збій обміну з Java Core під час пошуку апгрейдів.',
+      bridgeUnavailable: true,
+    };
   }
 }

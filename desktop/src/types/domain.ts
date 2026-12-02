@@ -284,3 +284,28 @@ export interface GlossaryEntry {
   shortUk: string;
   detailUk: string;
 }
+
+/**
+ * FR14 Upgrade Suggestions DTOs aligned with Issue #52 (`POST /api/v1/builds/{id}/upgrades`)
+ * and Issue #54 (Upgrade Suggestions UI).
+ */
+export interface UpgradeProposalDto {
+  rank: number;
+  category: ComponentCategory;
+  fromComponentId: string | null;
+  toComponentId: string;
+  priceDeltaUah: number | null;
+  priceSource: EffectivePriceSource;
+  priceAsOf: string | null;
+  possiblyOutdated: boolean;
+  compatibilityStatus: RuleSeverity;
+  valueRuleUk: string | null;
+  explanationUk: string;
+}
+
+export interface UpgradeSuggestionsResultDto {
+  authority: 'JAVA_API' | 'CONTRACT_PREVIEW';
+  extraBudgetUah: number | null;
+  proposals: UpgradeProposalDto[];
+  notes: string[];
+}

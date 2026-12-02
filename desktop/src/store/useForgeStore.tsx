@@ -19,6 +19,7 @@ import type {
   PCBuildDto,
   RecommendationPurpose,
   RecommendationResultDto,
+  UpgradeSuggestionsResultDto,
 } from '../types/domain';
 import type {
   CameraPreset,
@@ -38,6 +39,7 @@ import {
 } from '../data/buildSchema';
 import { MAX_PRICE_UAH, parsePriceCsv } from '../data/localPrices';
 import { evaluateOfflineBudget, resolveEffectiveComponentPrice } from '../data/budget';
+import { buildContractPreviewUpgrades } from '../data/upgradesPreview';
 import {
   fetchJavaBuildBudget,
   fetchJavaCompatibleIds,
@@ -47,6 +49,7 @@ import {
   loadJavaLocalPrices,
   probeLocalJavaCore,
   requestJavaRecommendation,
+  requestJavaUpgradeSuggestions,
   syncBuildAndFetchCompatibility,
 } from '../data/apiClient';
 
@@ -105,6 +108,9 @@ export interface ForgeStateContextValue {
     purpose: RecommendationPurpose,
     budgetUah?: number | null,
   ) => Promise<{ ok: true; data: RecommendationResultDto } | { ok: false; errorUk: string }>;
+  requestUpgradeSuggestions: (
+    extraBudgetUah?: number | null,
+  ) => Promise<{ ok: true; data: UpgradeSuggestionsResultDto } | { ok: false; errorUk: string }>;
   renameBuild: (name: string) => void;
   commitBuildName: () => void;
   setBudgetUah: (budgetUah: number | null) => void;
@@ -129,8 +135,8 @@ export interface ForgeStateContextValue {
 
   studioInspectorOpen: boolean;
   setStudioInspectorOpen: (open: boolean) => void;
-  studioInspectorTab: 'swap' | 'diagnostics';
-  setStudioInspectorTab: (tab: 'swap' | 'diagnostics') => void;
+  studioInspectorTab: 'swap' | 'diagnostics' | 'upgrades';
+  setStudioInspectorTab: (tab: 'swap' | 'diagnostics' | 'upgrades') => void;
 
   guideOpen: boolean;
   setGuideOpen: (open: boolean) => void;
@@ -400,7 +406,9 @@ export const ForgeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const savedCameraRef = useRef<SavedCameraState | null>(null);
 
   const [studioInspectorOpen, setStudioInspectorOpen] = useState<boolean>(true);
-  const [studioInspectorTab, setStudioInspectorTab] = useState<'swap' | 'diagnostics'>('swap');
+  const [studioInspectorTab, setStudioInspectorTab] = useState<'swap' | 'diagnostics' | 'upgrades'>(
+    'swap',
+  );
 
   const [validation, setValidation] = useState<BuildValidationDto | null>(null);
   const [validationErrorUk, setValidationErrorUk] = useState<string | null>(null);
@@ -793,6 +801,65 @@ export const ForgeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     [],
   );
 
+  const requestUpgradeSuggestions = useCallback(
+    async (
+      extraBudgetUah?: number | null,
+    ): Promise<{ ok: true; data: UpgradeSuggestionsResultDto } | { ok: false; errorUk: string }> => {
+      const cleanBudget =
+        typeof extraBudgetUah === 'number' &&
+        Number.isFinite(extraBudgetUah) &&
+        extraBudgetUah > 0 &&
+        extraBudgetUah <= MAX_PRICE_UAH
+          ? Math.round(extraBudgetUah * 100) / 100
+          : null;
+
+      if (javaApiState !== 'ready' || !remoteSyncState) {
+        return {
+          ok: false,
+          errorUk: 'Зачекайте завершення синхронізації збірки з локальним Java Core.',
+        };
+      }
+
+      const javaRes = await requestJavaUpgradeSuggestions(
+        remoteSyncState.remoteBuildId,
+        cleanBudget,
+      );
+      if (javaRes.ok) {
+        return javaRes;
+      }
+      if (!javaRes.endpointNotReady) {
+        if (javaRes.bridgeUnavailable) {
+          setJavaApiErrorUk(javaRes.errorUk);
+          setJavaApiState('unavailable');
+        }
+        return { ok: false, errorUk: javaRes.errorUk };
+      }
+
+      // Java #52 endpoint not yet deployed (404/405/501): build honest preview on current Java contract
+      const targetCats: ComponentCategory[] = ['GPU', 'CPU', 'MEMORY', 'STORAGE'];
+      const compatResults = await Promise.all(
+        targetCats.map(async (cat) => {
+          const ids = await fetchJavaCompatibleIds(cat, remoteSyncState.remoteBuildId);
+          return [cat, ids] as const;
+        }),
+      );
+      const compatibleByCategory: Partial<Record<ComponentCategory, Set<string>>> = {};
+      for (const [cat, ids] of compatResults) {
+        if (ids) compatibleByCategory[cat] = ids;
+      }
+
+      const preview = buildContractPreviewUpgrades({
+        build: buildRef.current,
+        catalog,
+        localPrices,
+        compatibleByCategory,
+        extraBudgetUah: cleanBudget,
+      });
+      return { ok: true, data: preview };
+    },
+    [javaApiState, remoteSyncState, catalog, localPrices],
+  );
+
   const renameBuild = useCallback((name: string) => {
     setBuild((prev) => ({
       ...prev,
@@ -1025,6 +1092,7 @@ export const ForgeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       applyPresetSlots,
       applyRecommendedEntries,
       requestRecommendation,
+      requestUpgradeSuggestions,
       renameBuild,
       commitBuildName,
       setBudgetUah,
@@ -1080,6 +1148,7 @@ export const ForgeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       applyPresetSlots,
       applyRecommendedEntries,
       requestRecommendation,
+      requestUpgradeSuggestions,
       renameBuild,
       commitBuildName,
       setBudgetUah,

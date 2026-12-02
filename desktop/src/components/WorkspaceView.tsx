@@ -22,6 +22,7 @@ import { resolveEffectiveComponentPrice } from '../data/budget';
 import { openSafeExternalUrl } from '../data/apiClient';
 import { CategoryIcon } from './Icons';
 import { DiagnosticsPanel, SEVERITY_STYLE } from './DiagnosticsPanel';
+import { UpgradePanel } from './UpgradePanel';
 
 const ForgeViewport3D = lazy(() => import('../scene/ForgeViewport3D'));
 const MAX_CSV_IMPORT_BYTES = 4 * 1024 * 1024;
@@ -89,6 +90,7 @@ export const WorkspaceView: React.FC = () => {
   } = useForge();
 
   const csvInputRef = useRef<HTMLInputElement | null>(null);
+  const [rightPanelTab, setRightPanelTab] = useState<'diagnostics' | 'upgrades'>('diagnostics');
   const activeSlotComponentId = build.slots[filters.category];
   const savedManualPrice = activeSlotComponentId
     ? build.manualPrices[activeSlotComponentId]?.priceUah
@@ -1154,8 +1156,35 @@ export const WorkspaceView: React.FC = () => {
           </div>
         </div>
 
+        <div className="flex items-center gap-1 border-b border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-4 py-2">
+          <button
+            type="button"
+            onClick={() => setRightPanelTab('diagnostics')}
+            aria-pressed={rightPanelTab === 'diagnostics'}
+            className={`rounded-[8px] px-3 py-1 text-[11.5px] font-medium transition-colors ${
+              rightPanelTab === 'diagnostics'
+                ? 'bg-[var(--bg-surface-hover)] text-[var(--text-primary)]'
+                : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+            }`}
+          >
+            Діагностика
+          </button>
+          <button
+            type="button"
+            onClick={() => setRightPanelTab('upgrades')}
+            aria-pressed={rightPanelTab === 'upgrades'}
+            className={`rounded-[8px] px-3 py-1 text-[11.5px] font-medium transition-colors ${
+              rightPanelTab === 'upgrades'
+                ? 'bg-[var(--bg-surface-hover)] text-[var(--text-primary)]'
+                : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+            }`}
+          >
+            Апгрейд (FR14)
+          </button>
+        </div>
+
         <div className="flex-1 overflow-y-auto p-4">
-          <DiagnosticsPanel />
+          {rightPanelTab === 'diagnostics' ? <DiagnosticsPanel /> : <UpgradePanel />}
         </div>
       </aside>
     </main>
