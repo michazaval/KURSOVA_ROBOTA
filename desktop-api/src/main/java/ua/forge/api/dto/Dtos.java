@@ -84,6 +84,10 @@ public final class Dtos {
     public record GuideProgress(String guideId, String buildId, List<ua.forge.core.guide.GuideService.StepProgress> steps) {
     }
 
+    /** @param extraBudgetUah optional limit for the price of one replacement */
+    public record UpgradeRequest(BigDecimal extraBudgetUah) {
+    }
+
     /** Build plus its current compatibility report, so the UI renders both from one consistent snapshot. */
     public record BuildView(PCBuild build, CompatibilityReport compatibility) {
     }

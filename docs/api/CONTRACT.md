@@ -34,6 +34,7 @@ Sample data for the frontend: [data/samples](../../data/samples) (demo fixtures,
 | POST | `/builds/{id}/duplicate` | `{name?}` |
 | POST | `/builds/{id}/items` | `{componentId, quantity?, expectedRevision?}`; single-slot categories are replaced |
 | PUT / DELETE | `/builds/{id}/items/{componentId}` | `{quantity, expectedRevision?}` (0 removes) / `?expectedRevision=` |
+| POST | `/builds/{id}/upgrades` | body optional `{extraBudgetUah?}` → `UpgradeResult` (FR14); read-only |
 | GET | `/builds/{id}/compatibility` | `CompatibilityReport` |
 | PUT / DELETE | `/builds/{id}/manual-prices/{componentId}` | `{priceUah, expectedRevision?}` user-entered unit price (UAH, ≤ 2 decimals), stored with the build and its `enteredAt` |
 | GET | `/builds/{id}/budget?budgetUah=` | `BudgetEvaluation` (FR09) |
@@ -118,6 +119,21 @@ matters", what to check) and `expert-compatibility-checklist`. No product specs 
   a category cannot otherwise be filled (status UNKNOWN, unpriced lines listed, and a hint when a category has no priced part
   at all). Without a budget the ranking is unchanged. `budgetVerified` only when every proposed part is priced. Notes explain empty catalog / budget /
   no fit with the other choices, and a capped search.
+
+## Upgrade suggestions (FR14)
+- `UpgradeResult`: `buildId, buildRevision, extraBudgetUah|null, proposals[≤3], unpricedSkipped, notes[uk]`. `UpgradeProposal`:
+  `currentComponentId, replacementComponentId, category, quantity, price (ResolvedPrice), costUah (unit price × quantity; resale of
+  the old part is never assumed), gains[{attribute, labelUk, from, to, percent}], gainPercent, gainPerThousandUah, compatibility,
+  explanationUk`. Nothing is applied: change the item with `expectedRevision = buildRevision`.
+- Compared attributes (higher is better; none may get worse or become unknown, at least one must rise): CPU cores, threads,
+  boost clock; GPU VRAM, only between cards on the same `gpuChip`; memory total capacity, speed; storage capacity (interface may not get slower); PSU wattage, offered only
+  when the power rule is WARNING or CONFLICT and only if the replacement improves that status. Motherboard, case and cooler get no proposals. This is a comparison of catalog
+  specifications, **not** measured performance.
+- Ranking: `gainPercent` (average relative gain of the compared attributes) per 1000 UAH, ties by cost then id; at most one
+  proposal per category. Every proposal is revalidated: no rule may get worse than in the current build and the replacement may
+  not take part in a conflict. While the `power` rule is WARNING, UNKNOWN or CONFLICT, a replacement must either make it PASS
+  or be known not to raise the part's estimated draw. Parts without a known price are never proposed (`unpricedSkipped`). `extraBudgetUah` limits the
+  cost of one replacement.
 
 ## Remote connectivity (bonus B2, not in the offline release)
 The release makes no outgoing network calls. `ua.forge.core.network` (frozen `ServerHealth` DTO, pure `HealthClassifier` per PRD

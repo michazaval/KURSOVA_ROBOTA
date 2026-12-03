@@ -5,7 +5,7 @@
     "version" : "v0"
   },
   "servers" : [ {
-    "url" : "http://127.0.0.1:42747",
+    "url" : "http://127.0.0.1:38637",
     "description" : "Generated server url"
   } ],
   "paths" : {
@@ -575,6 +575,41 @@
               "*/*" : {
                 "schema" : {
                   "$ref" : "#/components/schemas/BuildView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/builds/{id}/upgrades" : {
+      "post" : {
+        "tags" : [ "build-controller" ],
+        "operationId" : "upgrades",
+        "parameters" : [ {
+          "name" : "id",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/UpgradeRequest"
+              }
+            }
+          }
+        },
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/UpgradeResult"
                 }
               }
             }
@@ -2225,6 +2260,108 @@
         "properties" : {
           "name" : {
             "type" : "string"
+          }
+        }
+      },
+      "UpgradeRequest" : {
+        "type" : "object",
+        "properties" : {
+          "extraBudgetUah" : {
+            "type" : "number"
+          }
+        }
+      },
+      "AttributeGain" : {
+        "type" : "object",
+        "properties" : {
+          "attribute" : {
+            "type" : "string"
+          },
+          "labelUk" : {
+            "type" : "string"
+          },
+          "from" : {
+            "type" : "number"
+          },
+          "to" : {
+            "type" : "number"
+          },
+          "percent" : {
+            "type" : "number"
+          }
+        }
+      },
+      "UpgradeProposal" : {
+        "type" : "object",
+        "properties" : {
+          "currentComponentId" : {
+            "type" : "string"
+          },
+          "replacementComponentId" : {
+            "type" : "string"
+          },
+          "category" : {
+            "type" : "string",
+            "enum" : [ "CPU", "MOTHERBOARD", "MEMORY", "GPU", "STORAGE", "PSU", "CASE", "COOLER" ]
+          },
+          "quantity" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "price" : {
+            "$ref" : "#/components/schemas/ResolvedPrice"
+          },
+          "costUah" : {
+            "type" : "number"
+          },
+          "gains" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/AttributeGain"
+            }
+          },
+          "gainPercent" : {
+            "type" : "number"
+          },
+          "gainPerThousandUah" : {
+            "type" : "number"
+          },
+          "compatibility" : {
+            "$ref" : "#/components/schemas/CompatibilityReport"
+          },
+          "explanationUk" : {
+            "type" : "string"
+          }
+        }
+      },
+      "UpgradeResult" : {
+        "type" : "object",
+        "properties" : {
+          "buildId" : {
+            "type" : "string"
+          },
+          "buildRevision" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "extraBudgetUah" : {
+            "type" : "number"
+          },
+          "proposals" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/UpgradeProposal"
+            }
+          },
+          "unpricedSkipped" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "notes" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
           }
         }
       },
