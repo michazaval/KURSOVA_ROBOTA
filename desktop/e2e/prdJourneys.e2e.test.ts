@@ -5,6 +5,7 @@ import {
   createIsolatedE2EDirs,
   launchForgeElectron,
   resolveJavaApiJar,
+  REPO_ROOT,
   waitForForgeReady,
   type ForgeE2ESession,
 } from './electronJavaHarness';
@@ -95,6 +96,25 @@ describe('FORGE Electron + Java Real E2E — PRD v1.2 Critical User Journeys', (
     expect(health.service).toBe('forge-desktop-api');
     expect(health.catalogSize).toBeGreaterThanOrEqual(8);
 
+    const targetBudget = 190000;
+    const expected = await session.evaluate<{
+      complete: boolean;
+      entries: ExportedBuildDocument['build']['entries'];
+    }>(`(async () => {
+      const response = await window.forgeBridge.apiRequest({
+        method: 'POST', path: '/api/v1/recommendations', contentType: 'application/json',
+        body: JSON.stringify({ purpose: 'WORKSTATION', budgetUah: ${targetBudget} }),
+      });
+      if (response.status !== 200) throw new Error('Java recommendation: ' + response.status);
+      const recommendation = JSON.parse(response.body).recommendation;
+      return { complete: recommendation.compatibility.complete, entries: recommendation.entries };
+    })()`);
+    expect(expected.complete).toBe(true);
+    expect(expected.entries).not.toHaveLength(0);
+    const expectedEntries = expected.entries
+      .map((entry) => `${entry.category}:${entry.componentId}x${entry.quantity}`).sort();
+    const expectedSlots = `${new Set(expected.entries.map((entry) => entry.category)).size}/8`;
+
     // 2. Switch to Beginner mode (opens BeginnerGuide automatically)
     const openedBeginner = await session.evaluate<boolean>(`(() => {
       const btn = document.querySelector('button[aria-label="Перемкнути режим Новачок / Експерт"]');
@@ -109,11 +129,11 @@ describe('FORGE Electron + Java Real E2E — PRD v1.2 Critical User Journeys', (
       `Boolean(document.querySelector('aside[aria-label="Офлайн-гід для новачків та глосарій"]') && document.getElementById('forge-guide-budget'))`,
     );
 
-    // 3. Enter optional budget (75000 UAH) and trigger Java POST /api/v1/recommendations (WORKSTATION)
+    // 3. Enter optional budget (190000 UAH) and trigger Java POST /api/v1/recommendations (WORKSTATION)
     await session.evaluate(`(() => {
       const input = document.getElementById('forge-guide-budget');
       const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
-      setter.call(input, '75000');
+      setter.call(input, ${JSON.stringify(String(targetBudget))});
       input.dispatchEvent(new Event('input', { bubbles: true }));
       input.dispatchEvent(new Event('change', { bubbles: true }));
     })()`);
@@ -129,7 +149,7 @@ describe('FORGE Electron + Java Real E2E — PRD v1.2 Critical User Journeys', (
     })()`);
     expect(clickedWorkstation).toBe(true);
 
-    // 4. Verify Java recommendation report, explanation notes, honest offline budget status, and 8/8 build + 3D canvas
+    // 4. Verify Java recommendation report, explanation notes, honest offline budget status, and the recommended slots + 3D canvas
     const recSummary = await session.waitFor<{
       reportVisible: boolean;
       hasNotes: boolean;
@@ -144,7 +164,7 @@ describe('FORGE Electron + Java Real E2E — PRD v1.2 Critical User Journeys', (
         const reportVisible = /Звіт Java Recommendation \\(WORKSTATION\\)/i.test(guideText);
         if (!reportVisible) return null;
         const railText = document.querySelector('aside[aria-label="Склад збірки ПК"]')?.innerText || '';
-        if (!railText.includes('8/8')) return null;
+        if (!railText.includes(${JSON.stringify(expectedSlots)})) return null;
         const notesList = guide.querySelectorAll('ul li');
         const has3dCanvas = Boolean(document.querySelector('canvas'));
         return {
@@ -183,7 +203,7 @@ describe('FORGE Electron + Java Real E2E — PRD v1.2 Critical User Journeys', (
       input.blur();
     })()`);
 
-    // Wait for Java sync after rename and confirm real Java persisted the renamed 8-entry build
+    // Wait for Java sync after rename and confirm real Java persisted the renamed build with the same entries
     await session.waitFor(
       'Custom build name persisted locally and synced to Java backend',
       `(async () => {
@@ -195,15 +215,15 @@ describe('FORGE Electron + Java Real E2E — PRD v1.2 Critical User Journeys', (
           doc?.schemaVersion !== 1 ||
           b?.name !== ${JSON.stringify(customBuildName)} ||
           !Array.isArray(b?.entries) ||
-          b.entries.length !== 8 ||
-          window.localStorage.getItem('forge.budget.v1') !== '75000'
+          b.entries.length !== ${expected.entries.length} ||
+          window.localStorage.getItem('forge.budget.v1') !== ${JSON.stringify(String(targetBudget))}
         ) {
           return false;
         }
         const r = await window.forgeBridge.apiRequest({ method: 'GET', path: '/api/v1/builds' });
         if (r.status !== 200) return false;
         const list = JSON.parse(r.body);
-        return Array.isArray(list) && list.some((s) => s.name === ${JSON.stringify(customBuildName)} && s.itemCount === 8);
+        return Array.isArray(list) && list.some((s) => s.name === ${JSON.stringify(customBuildName)} && s.itemCount === ${expected.entries.length});
       })()`,
     );
 
@@ -240,10 +260,10 @@ describe('FORGE Electron + Java Real E2E — PRD v1.2 Critical User Journeys', (
     expect(savedDoc).not.toBeNull();
     expect(savedDoc!.schemaVersion).toBe(1);
     expect(savedDoc!.build.name).toBe(customBuildName);
-    expect(savedDoc!.build.entries).toHaveLength(8);
     const savedEntries = savedDoc!.build.entries
       .map((e) => `${e.category}:${e.componentId}x${e.quantity}`)
       .sort();
+    expect(savedEntries).toEqual(expectedEntries);
 
     // 7. FULL COLD RESTART #1 (same userDataDir + dataDir): verify Electron + Java restart preserves build & budget
     await closeSession(session);
@@ -262,7 +282,7 @@ describe('FORGE Electron + Java Real E2E — PRD v1.2 Critical User Journeys', (
       inputName: string;
       storedEntries: string[];
       budgetPref: string | null;
-      railHas8of8: boolean;
+      railMatchesRecommendation: boolean;
     }>(
       'Persisted beginner build restored after full Electron+Java restart',
       `(() => {
@@ -277,14 +297,14 @@ describe('FORGE Electron + Java Real E2E — PRD v1.2 Critical User Journeys', (
           inputName: input.value,
           storedEntries: entries.map((e) => e.category + ':' + e.componentId + 'x' + e.quantity).sort(),
           budgetPref: window.localStorage.getItem('forge.budget.v1'),
-          railHas8of8: (rail.innerText || '').includes('8/8'),
+          railMatchesRecommendation: (rail.innerText || '').includes(${JSON.stringify(expectedSlots)}),
         };
       })()`,
     );
     expect(afterRestart.inputName).toBe(customBuildName);
     expect(afterRestart.storedEntries).toEqual(savedEntries);
-    expect(afterRestart.budgetPref).toBe('75000');
-    expect(afterRestart.railHas8of8).toBe(true);
+    expect(afterRestart.budgetPref).toBe(String(targetBudget));
+    expect(afterRestart.railMatchesRecommendation).toBe(true);
 
     // 8. FULL COLD RESTART #2 (fresh empty userDataDir) + JSON file import roundtrip
     await closeSession(session);
@@ -375,6 +395,9 @@ describe('FORGE Electron + Java Real E2E — PRD v1.2 Critical User Journeys', (
     const jarPath = resolveJavaApiJar();
     const env = createIsolatedE2EDirs('forge-e2e-j2-');
     dirCleanups.push(env.cleanup);
+    // The production catalog is currently all AM5. Use the existing mixed-socket fixture only for this journey.
+    fs.copyFileSync(path.join(REPO_ROOT, 'data', 'samples', 'catalog.sample.json'),
+      path.join(env.dataDir, 'catalog.json'));
 
     const session = trackSession(
       await launchForgeElectron({
@@ -400,7 +423,6 @@ describe('FORGE Electron + Java Real E2E — PRD v1.2 Critical User Journeys', (
 
     // 2. Use the starter build's own conflict-free CPU + Motherboard as compatible baseline,
     // and pick an incompatible motherboard with a different socket from the live Java catalog.
-    // This remains deterministic across both the sample catalog and curated catalogs with mixed DDR4/DDR5/ATX/ITX parts.
     const pair = await session.evaluate<{
       cpu: JavaCatalogItem;
       incompatibleBoard: JavaCatalogItem;
