@@ -9,7 +9,7 @@ import java.util.function.Function;
 /**
  * Which catalog attributes of a category are comparable ("higher is better"). Only quantitative attributes are used;
  * categories without a meaningful one (motherboard, case, cooler) get no upgrade proposals. A power supply is offered
- * only to fix a power warning or conflict.
+ * only if it improves a power warning or conflict.
  */
 record UpgradeMetric(String attribute, String labelUk, Function<Component, BigDecimal> value) {
 

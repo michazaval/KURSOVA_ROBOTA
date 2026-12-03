@@ -94,7 +94,10 @@ public final class UpgradeAdvisor {
                 CompatibilityReport after = replaced(build, entry, candidate);
                 if (after == null || !noRuleGetsWorse(before, after) || takesPartInConflict(after, candidate)
                         || (powerUnconfirmed && statuses(after).get(PowerRule.ID) != CompatibilityStatus.PASS
-                                && mayDrawMore(old, candidate))) {
+                                && mayDrawMore(old, candidate))
+                        // a power supply is offered only as a fix, so a bigger one that leaves the problem is not enough
+                        || (entry.category() == ComponentCategory.PSU
+                                && statuses(after).get(PowerRule.ID).severity() >= power.severity())) {
                     continue;
                 }
                 Optional<ResolvedPrice> price = resolver.resolve(candidate.getId(), null);

@@ -127,7 +127,7 @@ matters", what to check) and `expert-compatibility-checklist`. No product specs 
   explanationUk`. Nothing is applied: change the item with `expectedRevision = buildRevision`.
 - Compared attributes (higher is better; none may get worse or become unknown, at least one must rise): CPU cores, threads,
   boost clock; GPU VRAM, only between cards on the same `gpuChip`; memory total capacity, speed; storage capacity (interface may not get slower); PSU wattage, offered only
-  when the power rule is WARNING or CONFLICT. Motherboard, case and cooler get no proposals. This is a comparison of catalog
+  when the power rule is WARNING or CONFLICT and only if the replacement improves that status. Motherboard, case and cooler get no proposals. This is a comparison of catalog
   specifications, **not** measured performance.
 - Ranking: `gainPercent` (average relative gain of the compared attributes) per 1000 UAH, ties by cost then id; at most one
   proposal per category. Every proposal is revalidated: no rule may get worse than in the current build and the replacement may

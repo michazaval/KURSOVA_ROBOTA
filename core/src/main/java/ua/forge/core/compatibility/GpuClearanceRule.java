@@ -25,6 +25,8 @@ public final class GpuClearanceRule implements CompatibilityRule {
         boolean unknown = max == null;
         int longest = 0;
         List<String> ids = new ArrayList<>(List.of(pcCase.get().getId()));
+        List<String> tooLong = new ArrayList<>(); // every card that does not fit takes part in the conflict
+        int tooLongMm = 0;
         for (ResolvedBuild.Item<GraphicsCard> gpu : gpus) {
             ids.add(gpu.component().getId());
             Integer length = gpu.component().getLengthMm();
@@ -34,10 +36,14 @@ public final class GpuClearanceRule implements CompatibilityRule {
             }
             longest = Math.max(longest, length);
             if (max != null && length > max) {
-                return result(ID, CONFLICT, "Відеокарта довжиною " + length + " мм не поміщається: максимум корпусу "
-                        + max + " мм.", List.of(gpu.component().getId(), pcCase.get().getId()),
-                        "gpu.lengthMm", length, "case.maxGpuLengthMm", max);
+                tooLong.add(gpu.component().getId());
+                tooLongMm = Math.max(tooLongMm, length);
             }
+        }
+        if (!tooLong.isEmpty()) {
+            tooLong.add(pcCase.get().getId());
+            return result(ID, CONFLICT, "Відеокарта довжиною " + tooLongMm + " мм не поміщається: максимум корпусу "
+                    + max + " мм.", tooLong, "gpu.lengthMm", tooLongMm, "case.maxGpuLengthMm", max);
         }
         if (unknown) {
             return result(ID, UNKNOWN, "Довжина відеокарти або допустима довжина в корпусі невідома.", ids,

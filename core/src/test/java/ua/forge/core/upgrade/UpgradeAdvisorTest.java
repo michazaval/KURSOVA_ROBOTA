@@ -192,6 +192,24 @@ class UpgradeAdvisorTest {
     }
 
     @Test
+    void powerSupplyThatKeepsTheWarningIsNotProposed() {
+        List<Component> parts = catalogParts(Fixtures.psu("t-psu-450", 450, Map.of(PowerConnector.PCIE_8PIN, 4)),
+                Fixtures.psu("t-psu-460", 460, Map.of(PowerConnector.PCIE_8PIN, 4)));
+        String[] weak = {"t-cpu-am5", "t-mb-am5", "t-ram-ddr5", "t-gpu-mid", "t-ssd-1", "t-psu-450", "t-case-atx", "t-cooler"};
+        // 460 W leaves the load above 80 %; being cheap must not make it beat the 750 W unit that fixes the warning
+        UpgradeResult r = suggest(parts, build(parts, weak), prices(Map.of("t-psu-460", "1", "t-psu-750", "4000")), null);
+        assertEquals(List.of("t-psu-750"), replacements(r), r.notes().toString());
+    }
+
+    @Test
+    void aTooLongCardIsRejectedEvenBehindAnotherClearanceConflict() {
+        List<Component> parts = catalogParts(gpu("t-gpu-owned-long", "TGPU-OTHER", 8, 400, 100), gpu("t-gpu-long", 48, 400, 100));
+        PCBuild b = build(parts, "t-gpu-owned-long", "t-gpu-mid", "t-case-atx");
+        UpgradeResult r = suggest(parts, b, prices(Map.of("t-gpu-long", "1")), null);
+        assertEquals(List.of(), replacements(r), r.notes().toString());
+    }
+
+    @Test
     void memoryKitQuantityIsKeptAndCostMultiplied() {
         List<Component> parts = catalogParts(Fixtures.memory("t-ram-big", MemoryType.DDR5, 2, 32));
         PCBuild b = build(parts, BASE);
