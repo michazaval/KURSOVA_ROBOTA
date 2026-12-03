@@ -47,8 +47,9 @@ public final class Processor extends Component {
     }
 
     /**
-     * Ліміт потужності корпусу від виробника (PPT/PL2), якщо відомий, інакше номінальний TDP, який може бути значно
-     * нижчим за реальне тривале споживання. Яке значення взято, повідомляє {@link #powerEstimateBasis()}.
+     * Ліміт потужності процесора (package power, PPT/PL2) від виробника, якщо відомий, інакше номінальний TDP,
+     * який може бути значно нижчим за реальне тривале споживання. Яке значення взято, повідомляє
+     * {@link #powerEstimateBasis()}.
      */
     @Override
     public OptionalInt estimatedPowerDrawW() {
