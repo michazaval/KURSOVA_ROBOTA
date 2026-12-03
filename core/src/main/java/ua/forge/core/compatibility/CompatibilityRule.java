@@ -1,11 +1,13 @@
 package ua.forge.core.compatibility;
 
 /**
- * A hard or advisory compatibility check. Implementations are stateless and must return
- * {@link CompatibilityStatus#UNKNOWN} (never PASS) when a fact they need is missing.
+ * Одна перевірка сумісності, жорстка чи рекомендаційна («Стратегія»). Реалізації не мають стану і, якщо бракує
+ * потрібного факту, повертають {@link CompatibilityStatus#UNKNOWN}, а не PASS.
  */
 public interface CompatibilityRule {
+    /** Сталий ідентифікатор правила, наприклад для посилань із гідів. */
     String id();
 
+    /** Перевіряє збірку й повертає статус, пояснення, задіяні компоненти та порівняні значення. */
     RuleResult evaluate(ResolvedBuild build);
 }

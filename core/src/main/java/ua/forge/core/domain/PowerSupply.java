@@ -5,15 +5,14 @@ import com.fasterxml.jackson.annotation.JsonCreator;
 import java.util.Map;
 import java.util.OptionalInt;
 
+/** Блок живлення: номінальна потужність, форм-фактор, клас ефективності та роз’єми для відеокарти. */
 public final class PowerSupply extends Component {
     private final Integer wattage;
     private final PsuFormFactor formFactor;
     private final String efficiency;
     private final Map<PowerConnector, Integer> connectors;
 
-    /**
-     * @param connectors available GPU power connectors (native, not via adapters); null = unknown
-     */
+    /** @param connectors наявні роз’єми живлення відеокарти (власні, без перехідників); null — невідомо */
     @JsonCreator
     public PowerSupply(String id, String name, String manufacturer, String mpn, Verification verification,
                        String sourceUrl, Integer wattage, PsuFormFactor formFactor, String efficiency,
@@ -30,7 +29,7 @@ public final class PowerSupply extends Component {
         return ComponentCategory.PSU;
     }
 
-    /** A PSU supplies power; its own losses are not counted against its rated output. */
+    /** Блок живлення віддає енергію; власні втрати не віднімаються від номінальної потужності. */
     @Override
     public OptionalInt estimatedPowerDrawW() {
         return OptionalInt.of(0);

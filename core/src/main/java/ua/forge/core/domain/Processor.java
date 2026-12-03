@@ -6,6 +6,7 @@ import java.util.Map;
 import java.util.OptionalInt;
 import java.util.Set;
 
+/** Процесор: сокет, ядра й потоки, частота, теплові межі, підтримувані типи пам’яті та вбудована графіка. */
 public final class Processor extends Component {
     private final String socket;
     private final Integer cores;
@@ -46,8 +47,8 @@ public final class Processor extends Component {
     }
 
     /**
-     * Uses the vendor package power limit (PPT/PL2) when known, otherwise the rated TDP, which can be well below
-     * real sustained draw. {@link #powerEstimateBasis()} tells which one was used.
+     * Ліміт потужності корпусу від виробника (PPT/PL2), якщо відомий, інакше номінальний TDP, який може бути значно
+     * нижчим за реальне тривале споживання. Яке значення взято, повідомляє {@link #powerEstimateBasis()}.
      */
     @Override
     public OptionalInt estimatedPowerDrawW() {

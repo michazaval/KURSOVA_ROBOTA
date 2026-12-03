@@ -16,9 +16,9 @@ import java.util.Objects;
 import java.util.Optional;
 
 /**
- * A user build: an ordered composition of catalog references with per-category slot limits.
- * The build stores ids only, so editing the catalog never silently rewrites saved builds.
- * Every mutation increments {@link #getRevision()} which lets callers reject stale changes.
+ * Збірка користувача: впорядкована композиція записів із лімітами слотів для кожної категорії. Зберігаються лише id
+ * компонентів, тому редагування каталогу не переписує збережені збірки. Кожна зміна збільшує
+ * {@link #getRevision()}, і застарілу зміну можна відхилити.
  */
 @JsonPropertyOrder({"id", "name", "revision", "createdAt", "updatedAt", "entries", "manualPrices"})
 public final class PCBuild {
@@ -35,9 +35,7 @@ public final class PCBuild {
         this(id, name, createdAt, updatedAt, revision, entries, null);
     }
 
-    /**
-     * @param manualPrices user-entered unit prices keyed by component id; each key must be an entry of this build
-     */
+    /** @param manualPrices ручні ціни за одиницю за id компонента; кожен ключ має бути записом цієї збірки */
     @JsonCreator
     public PCBuild(String id, String name, Instant createdAt, Instant updatedAt, long revision,
                    List<BuildEntry> entries, Map<String, ManualPrice> manualPrices) {
@@ -77,7 +75,7 @@ public final class PCBuild {
         return new PCBuild(id, name, now, now, 0, List.of(), null);
     }
 
-    /** Stores a user-entered unit price for a component of this build (labeled manual, with entry time). */
+    /** Зберігає введену користувачем ціну за одиницю (джерело «вручну», з часом введення). */
     public void setManualPrice(String componentId, ManualPrice price, Instant now) {
         if (findEntry(componentId).isEmpty()) {
             throw new ValidationException("component " + componentId + " is not in build " + id);
@@ -95,8 +93,8 @@ public final class PCBuild {
     }
 
     /**
-     * Adds units of a component. For single-slot categories (CPU, board, PSU, case, cooler) the
-     * existing component of that category is replaced; for others the quantity is accumulated.
+     * Додає одиниці компонента. У категоріях з одним слотом (процесор, плата, блок живлення, корпус, охолодження)
+     * наявний компонент замінюється; в інших кількість накопичується.
      */
     public void add(Component component, int quantity, Instant now) {
         Objects.requireNonNull(component, "component");
@@ -122,7 +120,7 @@ public final class PCBuild {
         touch(now);
     }
 
-    /** Sets the quantity of an existing entry; zero removes it. */
+    /** Задає кількість наявного запису; нуль видаляє його. */
     public void setQuantity(String componentId, int quantity, Instant now) {
         BuildEntry entry = findEntry(componentId)
                 .orElseThrow(() -> new ValidationException("component " + componentId + " is not in build " + id));
@@ -142,6 +140,7 @@ public final class PCBuild {
         touch(now);
     }
 
+    /** Видаляє компонент разом із його ручною ціною; false, якщо його не було. */
     public boolean remove(String componentId, Instant now) {
         boolean removed = entries.removeIf(e -> e.componentId().equals(componentId));
         if (removed) {
@@ -156,17 +155,17 @@ public final class PCBuild {
         touch(now);
     }
 
-    /** Copy with a new identity; entries are value objects and are shared safely. */
+    /** Копія з новим ідентифікатором; записи незмінні, тому їх безпечно використовувати спільно. */
     public PCBuild duplicate(String newId, String newName, Instant now) {
         return new PCBuild(newId, newName, now, now, 0, entries, manualPrices);
     }
 
-    /** Independent copy with the same identity and revision; mutate the copy and save it to avoid half-applied edits. */
+    /** Незалежна копія з тим самим id і ревізією: змініть копію та збережіть, щоб не лишити зміну наполовину. */
     public PCBuild copy() {
         return new PCBuild(id, name, createdAt, updatedAt, revision, entries, manualPrices);
     }
 
-    /** Rejects a change prepared against another revision of this build. */
+    /** Відхиляє зміну, підготовлену для іншої ревізії цієї збірки. */
     public void requireRevision(long expectedRevision) {
         if (expectedRevision != revision) {
             throw new StaleBuildException(id, expectedRevision, revision);
