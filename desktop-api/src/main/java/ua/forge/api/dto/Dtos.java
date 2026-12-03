@@ -78,6 +78,12 @@ public final class Dtos {
     public record PriceImportResponse(int imported, int totalRows) {
     }
 
+    public record GuideSummary(String id, String title, String summary, ua.forge.core.guide.Audience audience, int stepCount) {
+    }
+
+    public record GuideProgress(String guideId, String buildId, List<ua.forge.core.guide.GuideService.StepProgress> steps) {
+    }
+
     /** Build plus its current compatibility report, so the UI renders both from one consistent snapshot. */
     public record BuildView(PCBuild build, CompatibilityReport compatibility) {
     }
