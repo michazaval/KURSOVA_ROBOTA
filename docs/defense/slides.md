@@ -42,7 +42,7 @@
 ## Слайд 5 — Ключові алгоритми
 - **Перевірка сумісності (FR05):** агрегування найгіршого статусу (`CONFLICT > UNKNOWN > WARNING > PASS > N/A`), What-If фільтр `compatibleWith` (виключає лише нові `CONFLICT`), докази та пояснення українською.
 - **Оцінка бюджету та цін (FR09 / FR10):** пріоритет `MANUAL > LOCAL (CSV) > UNKNOWN`; `BigDecimal` (до 2 знаків після коми); атомарний CSV-імпорт (`;`, ≤4 МБ, без майбутніх дат); маркування `>30 UTC днів` як «може бути неактуальною».
-- **Рекомендації та апгрейди (FR08 / FR14):** `CompatibleFirstStrategy` (GAMING / WORKSTATION / BALANCED) та `UpgradeAdvisor` (PR #57, задача #52) — до 3 сумісних однокомпонентних замін за прозорим індексом `gainPercent / 1 000 ₴` лише за відомими цінами без припущення перепродажу старої деталі.
+- **Рекомендації та апгрейди (FR09 / FR14):** `CompatibleFirstStrategy` (GAMING / WORKSTATION / BALANCED) та `UpgradeAdvisor` (PR #57, задача #52; ще не в `develop`) — до 3 сумісних однокомпонентних замін за прозорим індексом `gainPercent / 1 000 ₴` лише за відомими цінами без припущення перепродажу старої деталі.
 
 ---
 
@@ -91,12 +91,12 @@
 - **`desktop-api/` (Spring Boot):** 18 вихідних Java-файлів, **4 тест-класи** (`DesktopApiIntegrationTest`, `ApiGuardFilterTest`, `NoOutboundNetworkTest`, `StdinWatchdogTest`).
 - **`desktop/` (Electron + React 19 + TS):** **6 Vitest-наборів (47 тестів)** на базі `develop` → **7 / 50** у PR #44 (`+scene3dBatching`) → **8 / 53** у PR #59 (`+upgradeSuggestions`), плюс `tsc --noEmit`, production build, zero-leaks scan і live Electron smoke test (`FORGE_ELECTRON_SMOKE_OK`).
 - **`packaging/`:** Windows portable zip (`build-portable.sh`) та NSIS installer (`forge.nsi` + `test_uninstall_manifest.py`).
-- **Процес:** двоступеневе незалежне рев’ю (внутрішнє + зовнішнє Codex) із регресійними тестами на кожен знайдений дефект.
+- **Процес:** двоступеневе незалежне рев’ю (внутрішнє + зовнішнє Codex) із регресійними тестами для знайдених дефектів.
 
 ---
 
 ## Слайд 12 — Обмеження та наступний етап (B1 / B2)
 - **Чесні обмеження v1.2:** орієнтовна 3D-геометрія (не CAD/CFD), локальні/ручні ціни без живого скрейпінгу, FR14 порівнює специфікації каталогу (не ігровий FPS), замір Windows iGPU виконується на цільовій Windows-машині (не фабрикується).
 - **Точки розширення (закладені в архітектурі):**
-  - **B1 (живі ціни):** інтерфейс `PriceBook` / `PriceProvider`, статуси `LIVE`/`STALE` вже присутні в домені та DTO.
-  - **B2 (AI-асистент Qwen + сервер):** офлайн-протестований контракт `ua.forge.core.network` (`ServerHealth`, `HealthClassifier`) готовий до підключення через Cloudflare Tunnel із `read-only` інструментами та суворими лімітами безпеки.
+  - **B1 (живі ціни, не реалізовано):** у домені є інтерфейс `PriceBook` (роль `PriceProvider` з PRD) та джерела `LIVE`/`STALE`; живого адаптера немає.
+  - **B2 (AI-асистент Qwen + сервер, не реалізовано):** є лише офлайн-протестований контракт стану сервера `ua.forge.core.network` (`ServerHealth`, `HealthClassifier`); сервер, тунель, автентифікація та інструменти асистента — наступний етап.

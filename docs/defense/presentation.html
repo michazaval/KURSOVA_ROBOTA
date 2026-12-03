@@ -532,12 +532,12 @@
             </ul>
           </div>
           <div class="card">
-            <span class="pill" style="margin-bottom:10px;">FR08 / FR14 · Підбір і апгрейд</span>
+            <span class="pill" style="margin-bottom:10px;">FR09 / FR14 · Підбір і апгрейд</span>
             <h3>Рекомендації та апгрейди</h3>
             <p style="font-family:var(--font-mono);font-size:11.5px;color:var(--text-primary);margin-bottom:8px;">gainPercent / 1 000 ₴ (лише відомі ціни)</p>
             <ul>
               <li><span class="mono">CompatibleFirstStrategy</span> формує повну сумісну збірку під ціль (GAMING / WORKSTATION / BALANCED) та бюджет.</li>
-              <li><span class="mono">UpgradeAdvisor</span> (PR #57, задача #52) пропонує ≤3 однокомпонентні заміни з повторною перевіркою сумісності без перепродажу старої деталі.</li>
+              <li><span class="mono">UpgradeAdvisor</span> (PR #57, задача #52; ще не в <span class="mono">develop</span>) пропонує ≤3 однокомпонентні заміни з повторною перевіркою сумісності без перепродажу старої деталі.</li>
             </ul>
           </div>
         </div>
@@ -844,8 +844,8 @@
           <div class="card card-accent">
             <h3 style="color:var(--accent);">Наступний етап — закладені точки розширення</h3>
             <ul>
-              <li><strong>Бонус B1 (Живі ринкові ціни):</strong> інтерфейс <span class="mono">PriceBook</span> / <span class="mono">PriceProvider</span> та статуси <span class="mono">LIVE</span> / <span class="mono">STALE</span> вже закладено в домені та DTO без зміни UI-компонентів.</li>
-              <li><strong>Бонус B2 (AI-асистент Qwen + сервер):</strong> виділений контракт <span class="mono">ua.forge.core.network</span> (<code>ServerHealth</code>, <code>HealthClassifier</code>, <code>NetworkMode</code>) протестований офлайн і готовий до підключення через Cloudflare Tunnel із жорсткою автентифікацією та <code>read-only</code> інструментами.</li>
+              <li><strong>Бонус B1 (Живі ринкові ціни, не реалізовано):</strong> у домені є інтерфейс <span class="mono">PriceBook</span> (роль <span class="mono">PriceProvider</span> з PRD) та джерела <span class="mono">LIVE</span> / <span class="mono">STALE</span>; живого адаптера немає.</li>
+              <li><strong>Бонус B2 (AI-асистент Qwen + сервер, не реалізовано):</strong> є лише контракт стану сервера <span class="mono">ua.forge.core.network</span> (<code>ServerHealth</code>, <code>HealthClassifier</code>, <code>NetworkMode</code>), протестований офлайн; сервер, тунель, автентифікація та інструменти асистента — наступний етап.</li>
               <li><strong>Розширення каталогу:</strong> підтримка імпорту розширених JSON-каталогів через типізований CRUD UI (FR02).</li>
             </ul>
           </div>
