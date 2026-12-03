@@ -1047,8 +1047,13 @@ export function parseBuildView(raw: unknown): ParsedBuildView | null {
 }
 
 export type SyncCompatibilityResult =
-  | { ok: true; validation: BuildValidationDto; remoteBuildId: string }
+  | { ok: true; validation: BuildValidationDto; remoteBuildId: string; remoteRevision: number }
   | { ok: false; errorUk: string; bridgeUnavailable?: boolean };
+
+interface ExpectedBuildRevision {
+  remoteBuildId: string;
+  remoteRevision: number;
+}
 
 function isBridgeUnavailableStatus(status: number): boolean {
   return status === 0 || status === 502 || status === 503;
@@ -1058,6 +1063,7 @@ async function runSerializedBuildSync(
   build: PCBuildDto,
   catalog: ComponentDto[],
   externalSignal?: AbortSignal,
+  expected?: ExpectedBuildRevision,
 ): Promise<SyncCompatibilityResult> {
   if (typeof window === 'undefined' || !window.forgeBridge?.apiRequest || externalSignal?.aborted) {
     return { ok: false, errorUk: 'Локальний Java API недоступний.' };
@@ -1098,6 +1104,9 @@ async function runSerializedBuildSync(
 
     // Only a missing build confirms that the saved mapping is invalid. A stale
     // revision or missing item leaves the build in place for the next sync.
+    if (expected && existingRes.status === 404) {
+      return { ok: false, errorUk: 'Збірка Java змінилася. Повторіть пошук апгрейдів.' };
+    }
     if (existingRes.status === 404) {
       deleteRemoteBuildMapping(build.id);
       const created = await proxy({
@@ -1141,6 +1150,10 @@ async function runSerializedBuildSync(
         errorUk: `Помилка читання збірки з Java API (HTTP ${existingRes.status}).`,
         bridgeUnavailable: isBridgeUnavailableStatus(existingRes.status),
       };
+    }
+
+    if (expected && (expected.remoteBuildId !== remoteId || expected.remoteRevision !== serverRevision)) {
+      return { ok: false, errorUk: 'Збірка Java змінилася. Повторіть пошук апгрейдів.' };
     }
 
     const desiredMap = new Map(build.entries.map((e) => [e.componentId, e.quantity]));
@@ -1321,7 +1334,7 @@ async function runSerializedBuildSync(
         catalog,
         build.entries,
       );
-      if (mapped) return { ok: true, validation: mapped, remoteBuildId: remoteId };
+      if (mapped) return { ok: true, validation: mapped, remoteBuildId: remoteId, remoteRevision: serverRevision };
     }
 
     const compatRes = await proxy({
@@ -1331,7 +1344,7 @@ async function runSerializedBuildSync(
     if (compatRes.ok && !externalSignal?.aborted) {
       const raw: unknown = JSON.parse(compatRes.bodyText);
       const mapped = parseClaudeCompatibilityReport(raw, build.slots, catalog, build.entries);
-      if (mapped) return { ok: true, validation: mapped, remoteBuildId: remoteId };
+      if (mapped) return { ok: true, validation: mapped, remoteBuildId: remoteId, remoteRevision: serverRevision };
     }
     return {
       ok: false,
@@ -1354,12 +1367,13 @@ export async function syncBuildAndFetchCompatibility(
   build: PCBuildDto,
   catalog: ComponentDto[],
   externalSignal?: AbortSignal,
+  expected?: ExpectedBuildRevision,
 ): Promise<SyncCompatibilityResult> {
   const prev = javaSyncQueues.get(build.id) ?? Promise.resolve();
   let result: SyncCompatibilityResult = { ok: false, errorUk: 'Синхронізацію скасовано.' };
   const next = prev.then(async () => {
     if (externalSignal?.aborted) return;
-    result = await runSerializedBuildSync(build, catalog, externalSignal);
+    result = await runSerializedBuildSync(build, catalog, externalSignal, expected);
   });
   javaSyncQueues.set(build.id, next);
   try {

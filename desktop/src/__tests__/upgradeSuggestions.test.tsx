@@ -11,8 +11,8 @@ import {
   pickStarterSlotsFromCatalog,
   slotsToEntries,
 } from '../data/buildSchema';
-import type { LocalPriceRecord, PCBuildDto, UpgradeProposalDto } from '../types/domain';
-import { createMockJavaBridge, TEST_CATALOG } from './testFixtures';
+import type { LocalPriceRecord, PCBuildDto } from '../types/domain';
+import { createMockJavaBridge, RAW_JAVA_CATALOG_ITEMS, TEST_CATALOG } from './testFixtures';
 
 vi.mock('../scene/ForgeViewport3D', () => ({
   default: () => <div data-testid="mock-viewport-3d">3D Viewport</div>,
@@ -164,24 +164,109 @@ describe('FR14 Upgrade Suggestions API Client & Contract Preview (#54 + Claude #
     expect(partialFit.notes.some((n) => n.includes('Пропущено сумісних кандидатів без ціни'))).toBe(true);
   });
 
-  it('replaces the proposed secondary storage entry and preserves its quantity through undo', async () => {
-    const { result } = renderHook(() => useForge(), { wrapper: ForgeProvider });
-    await waitFor(() => expect(result.current.javaApiState).toBe('unavailable'));
+  it('prices every unit of a preview replacement and skips empty categories', () => {
+    const current = 'ram-gskill-32-ddr5';
+    const candidate = 'ram-corsair-64-ddr5';
+    const build = {
+      ...createEmptyBuild('Memory preview'),
+      slots: { ...createEmptyBuild().slots, MEMORY: current },
+      entries: [{ componentId: current, category: 'MEMORY' as const, quantity: 2 }],
+    };
+    const props = {
+      build,
+      catalog: TEST_CATALOG,
+      localPrices: [
+        { componentId: current, priceUah: 3000, seller: 'Test', url: null, observedAt: '2026-12-01' },
+        { componentId: candidate, priceUah: 4000, seller: 'Test', url: null, observedAt: '2026-12-01' },
+      ],
+      compatibleByCategory: { MEMORY: new Set([candidate]), GPU: new Set(['gpu-rtx-4070-super']) },
+    };
+    expect(buildContractPreviewUpgrades({ ...props, extraBudgetUah: 7999 }).proposals).toEqual([]);
+    expect(buildContractPreviewUpgrades({ ...props, extraBudgetUah: 8000 }).proposals)
+      .toEqual([expect.objectContaining({ fromComponentId: current, quantity: 2, costUah: 8000, priceDeltaUah: 2000 })]);
+  });
+
+  it('rejects a stale Java proposal before mutation and preserves the exact storage entry through undo', async () => {
     const primary = { componentId: 'ssd-primary', category: 'STORAGE', quantity: 1 } as const;
     const secondary = { componentId: 'ssd-secondary', category: 'STORAGE', quantity: 2 } as const;
     const replacement = { ...secondary, componentId: 'ssd-upgrade' };
-    const proposal: UpgradeProposalDto = {
-      rank: 1, category: 'STORAGE', fromComponentId: secondary.componentId,
-      toComponentId: replacement.componentId, quantity: 2, costUah: 8000, priceDeltaUah: null,
-      priceSource: 'LOCAL', priceAsOf: null, possiblyOutdated: false, compatibilityStatus: 'PASS',
-      gains: [], gainPercent: null, gainPerThousandUah: null, valueRuleUk: null, explanationUk: '',
+    const storage = RAW_JAVA_CATALOG_ITEMS.find((item) => item.category === 'STORAGE');
+    const mock = createMockJavaBridge({
+      catalogItems: [primary, secondary, replacement].map((e) => ({ ...storage, id: e.componentId })),
+    });
+    let remotePath = '';
+    let staleResponse = false;
+    let staleOnApply = false;
+    let applyWrites = 0;
+    let upgradeRequests = 0;
+    let delayManualPrice = false;
+    let releaseManualPrice: (() => void) | undefined;
+    window.forgeBridge = {
+      ...mock.bridge,
+      apiRequest: async (req) => {
+        if (delayManualPrice && req.method === 'PUT' && req.path.includes('/manual-prices/')) {
+          await new Promise<void>((resolve) => { releaseManualPrice = resolve; });
+        }
+        if (req.method === 'POST' && req.path.endsWith('/upgrades')) {
+          upgradeRequests += 1;
+          remotePath = req.path.slice(0, -'/upgrades'.length);
+          const remote = await mock.bridge.apiRequest({ method: 'GET', path: remotePath });
+          const { build } = JSON.parse(remote.body);
+          return {
+            status: 200, contentType: 'application/json',
+            body: JSON.stringify({
+              buildId: build.id, buildRevision: build.revision + (staleResponse ? 1 : 0),
+              proposals: [{
+                currentComponentId: secondary.componentId, replacementComponentId: replacement.componentId,
+                category: 'STORAGE', quantity: 2,
+              }],
+            }),
+          };
+        }
+        if (staleOnApply && req.method === 'GET' && req.path === remotePath) {
+          const remote = await mock.bridge.apiRequest(req);
+          const view = JSON.parse(remote.body);
+          view.build.revision += 1;
+          return { ...remote, body: JSON.stringify(view) };
+        }
+        if (staleOnApply && req.path.startsWith(remotePath + '/items')) applyWrites += 1;
+        return mock.bridge.apiRequest(req);
+      },
     };
+    const { result } = renderHook(() => useForge(), { wrapper: ForgeProvider });
+    await waitFor(() => expect(result.current.javaApiState).toBe('ready'));
     act(() => result.current.applyRecommendedEntries('Storage test', [primary, secondary]));
-    act(() => result.current.applyUpgradeProposal(proposal));
+    await waitFor(() => expect(result.current.validation).not.toBeNull());
+
+    delayManualPrice = true;
+    act(() => result.current.setManualPrice(secondary.componentId, 3000));
+    await waitFor(() => expect(releaseManualPrice).toBeDefined());
+    await act(async () => { expect((await result.current.requestUpgradeSuggestions()).ok).toBe(false); });
+    expect(upgradeRequests).toBe(0);
+    delayManualPrice = false;
+    await act(async () => releaseManualPrice?.());
+
+    staleResponse = true;
+    await act(async () => { expect((await result.current.requestUpgradeSuggestions()).ok).toBe(false); });
+    expect(result.current.upgradeResult).toBeNull();
+
+    staleResponse = false;
+    await act(async () => { expect((await result.current.requestUpgradeSuggestions()).ok).toBe(true); });
+    staleOnApply = true;
+    await act(async () => result.current.applyUpgradeProposal(result.current.upgradeResult!.proposals[0]));
+    expect(result.current.build.entries).toEqual([primary, secondary]);
+    expect(result.current.upgradeErrorUk).toMatch(/Збірка Java змінилася/);
+    expect(applyWrites).toBe(0);
+
+    staleOnApply = false;
+    await act(async () => { expect((await result.current.requestUpgradeSuggestions()).ok).toBe(true); });
+    await act(async () => result.current.applyUpgradeProposal(result.current.upgradeResult!.proposals[0]));
     expect(result.current.build.entries).toEqual([primary, replacement]);
     expect(result.current.build.slots.STORAGE).toBe(primary.componentId);
+    expect(result.current.build.manualPrices[secondary.componentId]).toBeUndefined();
     act(() => result.current.undoLastUpgrade());
     expect(result.current.build.entries).toEqual([primary, secondary]);
+    expect(result.current.build.manualPrices[secondary.componentId].priceUah).toBe(3000);
   });
 
   it('persists Undo across tab switches, aborts in-flight Cancel cleanly, and surfaces Java What-If errors instead of 0 proposals', async () => {
@@ -201,12 +286,16 @@ describe('FR14 Upgrade Suggestions API Client & Contract Preview (#54 + Claude #
           if (mode === 'compat-fail') {
             return { status: 404, contentType: 'application/json', body: '{}' };
           }
+          const remote = await mock.bridge.apiRequest({
+            method: 'GET', path: req.path.slice(0, -'/upgrades'.length),
+          });
+          const { build } = JSON.parse(remote.body);
           return {
             status: 200,
             contentType: 'application/json',
             body: JSON.stringify({
-              buildId: 'b-mock-1',
-              buildRevision: 1,
+              buildId: build.id,
+              buildRevision: build.revision,
               extraBudgetUah: null,
               unpricedSkipped: 0,
               proposals: [

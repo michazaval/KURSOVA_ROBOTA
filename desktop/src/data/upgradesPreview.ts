@@ -5,7 +5,6 @@ import type {
   ComponentDto,
   EffectivePriceSource,
   LocalPriceRecord,
-  ManualPriceEntry,
   PCBuildDto,
   UpgradeAttributeGainDto,
   UpgradeProposalDto,
@@ -126,16 +125,14 @@ export function buildContractPreviewUpgrades(params: {
     const compatIds = compatibleByCategory[category];
     if (!compatIds || compatIds.size === 0) continue;
 
-    const currentId = build.slots[category];
-    const currentComp = currentId ? (catalog.find((c) => c.id === currentId) ?? null) : null;
-    const currentTier = currentComp ? scoreComponentTier(currentComp) : { score: 0, metricUk: '' };
-    const currentPrice = currentComp
-      ? resolveEffectiveComponentPrice(currentComp, build.manualPrices, localPrices, nowMs)
-      : null;
-
-    const catItems = catalog.filter(
-      (c) => c.category === category && c.id !== currentId && compatIds.has(c.id),
-    );
+    const currentEntry = build.entries.find((entry) => entry.componentId === build.slots[category]);
+    if (!currentEntry) continue;
+    const currentComp = catalog.find((c) => c.id === currentEntry.componentId);
+    if (!currentComp) continue;
+    const currentTier = scoreComponentTier(currentComp);
+    const currentPrice = resolveEffectiveComponentPrice(currentComp, build.manualPrices, localPrices, nowMs);
+    const catItems = catalog.filter((c) => c.category === category && compatIds.has(c.id)
+      && !build.entries.some((entry) => entry.componentId === c.id));
 
     let bestForCategory: RankedCandidate | null = null;
     for (const cand of catItems) {
@@ -145,26 +142,21 @@ export function buildContractPreviewUpgrades(params: {
 
       const candPrice = resolveEffectiveComponentPrice(
         cand,
-        build.manualPrices as Record<string, ManualPriceEntry>,
+        build.manualPrices,
         localPrices,
         nowMs,
       );
 
-      const costUah = candPrice.unitPriceUah;
+      const costUah = candPrice.unitPriceUah === null
+        ? null
+        : Math.round(candPrice.unitPriceUah * currentEntry.quantity * 100) / 100;
       let priceDeltaUah: number | null = null;
       let priceSource: EffectivePriceSource = 'UNKNOWN';
       let priceAsOf: string | null = null;
       let possiblyOutdated = false;
 
-      if (currentComp === null) {
-        if (costUah !== null) {
-          priceDeltaUah = costUah;
-          priceSource = candPrice.source;
-          priceAsOf = candPrice.timestamp;
-          possiblyOutdated = candPrice.isAgedOver30Days;
-        }
-      } else if (currentPrice?.unitPriceUah !== null && currentPrice && costUah !== null) {
-        priceDeltaUah = Math.round((costUah - currentPrice.unitPriceUah) * 100) / 100;
+      if (currentPrice.unitPriceUah !== null && costUah !== null) {
+        priceDeltaUah = Math.round((costUah - currentPrice.unitPriceUah * currentEntry.quantity) * 100) / 100;
         priceSource = pickWeakestUpgradeSource(currentPrice.source, candPrice.source);
         const dates = [currentPrice.timestamp, candPrice.timestamp].filter(
           (d): d is string => typeof d === 'string' && d.length > 0,
@@ -205,7 +197,7 @@ export function buildContractPreviewUpgrades(params: {
             ? (gain / (costUah / 1000)) * 10
             : gain;
 
-      const fromLabel = currentComp ? `${currentComp.name} (${currentTier.metricUk})` : 'порожній слот';
+      const fromLabel = `${currentComp.name} (${currentTier.metricUk})`;
       const priceNoteUk =
         costUah !== null
           ? priceSource === 'LOCAL'
@@ -225,9 +217,9 @@ export function buildContractPreviewUpgrades(params: {
         sortScore: valueScore,
         proposal: {
           category,
-          fromComponentId: currentId,
+          fromComponentId: currentEntry.componentId,
           toComponentId: cand.id,
-          quantity: 1,
+          quantity: currentEntry.quantity,
           costUah,
           priceDeltaUah,
           priceSource,

@@ -128,7 +128,7 @@ interface ForgeStateContextValue {
     extraBudgetUah?: number | null,
   ) => Promise<{ ok: true; data: UpgradeSuggestionsResultDto } | { ok: false; errorUk: string }>;
   cancelUpgradeSuggestions: () => void;
-  applyUpgradeProposal: (proposal: UpgradeProposalDto) => void;
+  applyUpgradeProposal: (proposal: UpgradeProposalDto) => Promise<void>;
   undoLastUpgrade: () => void;
   renameBuild: (name: string) => void;
   commitBuildName: () => void;
@@ -437,6 +437,8 @@ export const ForgeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const [validationErrorUk, setValidationErrorUk] = useState<string | null>(null);
   const [remoteSyncState, setRemoteSyncState] = useState<{
     remoteBuildId: string;
+    remoteRevision: number;
+    snapshot: PCBuildDto;
     seq: number;
   } | null>(null);
   const [javaCompatibleState, setJavaCompatibleState] = useState<{
@@ -608,6 +610,10 @@ export const ForgeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     [build.id, committedBuildName, buildEntriesSignature, manualPricesSignature],
   );
 
+  const syncBuildSnapshotRef = useRef(syncBuildSnapshot);
+  syncBuildSnapshotRef.current = syncBuildSnapshot;
+  const upgradeApplicationPending = useRef(false);
+
   // The untouched startup draft is local until the user adds parts or commits a name.
   const hasBuildToSync = !isUntouchedDraft(build, committedBuildName);
 
@@ -630,6 +636,8 @@ export const ForgeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           setValidationErrorUk(null);
           setRemoteSyncState((prev) => ({
             remoteBuildId: res.remoteBuildId,
+            remoteRevision: res.remoteRevision,
+            snapshot: syncBuildSnapshot,
             seq: (prev?.seq ?? 0) + 1,
           }));
         } else if (res.bridgeUnavailable) {
@@ -871,7 +879,7 @@ export const ForgeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     } else {
       setLastAppliedUpgrade(null);
     }
-  }, [buildUpgradeEpoch]);
+  }, [buildUpgradeEpoch, syncBuildSnapshot]);
 
   const cancelUpgradeSuggestions = useCallback(() => {
     upgradeAbortRef.current?.abort();
@@ -894,7 +902,7 @@ export const ForgeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           ? Math.round(extraBudgetUah * 100) / 100
           : null;
 
-      if (javaApiState !== 'ready' || !remoteSyncState) {
+      if (javaApiState !== 'ready' || remoteSyncState?.snapshot !== syncBuildSnapshot) {
         const errorUk = 'Зачекайте завершення синхронізації збірки з локальним Java Core.';
         setUpgradeErrorUk(errorUk);
         return { ok: false, errorUk };
@@ -911,7 +919,8 @@ export const ForgeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       const isStale = () =>
         controller.signal.aborted ||
         reqSeq !== upgradeSeqRef.current ||
-        buildUpgradeEpochRef.current !== snapshotEpoch;
+        buildUpgradeEpochRef.current !== snapshotEpoch ||
+        syncBuildSnapshotRef.current !== syncBuildSnapshot;
 
       setUpgradeLoading(true);
       setUpgradeErrorUk(null);
@@ -927,6 +936,13 @@ export const ForgeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
       if (javaRes.ok) {
         setUpgradeLoading(false);
+        if (javaRes.data.buildId !== remoteBuildId
+          || javaRes.data.buildRevision !== remoteSyncState.remoteRevision) {
+          const errorUk = 'Збірка Java змінилася. Повторіть пошук апгрейдів.';
+          setUpgradeResult(null);
+          setUpgradeErrorUk(errorUk);
+          return { ok: false, errorUk };
+        }
         setUpgradeResult(javaRes.data);
         return javaRes;
       }
@@ -977,7 +993,7 @@ export const ForgeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       setUpgradeResult(preview);
       return { ok: true, data: preview };
     },
-    [javaApiState, remoteSyncState, catalog, localPrices],
+    [javaApiState, remoteSyncState, syncBuildSnapshot, catalog, localPrices],
   );
 
   const renameBuild = useCallback((name: string) => {
@@ -1162,12 +1178,41 @@ export const ForgeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   );
 
   const applyUpgradeProposal = useCallback(
-    (proposal: UpgradeProposalDto) => {
+    async (proposal: UpgradeProposalDto) => {
+      if (upgradeApplicationPending.current) return;
+      if (!upgradeResult?.proposals.includes(proposal)
+        || remoteSyncState?.snapshot !== syncBuildSnapshot) {
+        showToast('Склад збірки змінився. Повторіть пошук апгрейдів.');
+        return;
+      }
       const current = buildRef.current;
       const from = current.entries.find((entry) => entry.componentId === proposal.fromComponentId
         && entry.category === proposal.category && entry.quantity === proposal.quantity);
       if (!from || current.entries.some((entry) => entry.componentId === proposal.toComponentId)) {
         showToast('Склад збірки змінився. Повторіть пошук апгрейдів.');
+        return;
+      }
+
+      const entries = current.entries.map((entry) => entry === from
+        ? { ...entry, componentId: proposal.toComponentId }
+        : entry);
+      upgradeApplicationPending.current = true;
+      const synced = await syncBuildAndFetchCompatibility({
+        ...syncBuildSnapshot,
+        entries,
+        slots: entriesToSlots(entries),
+        manualPrices: pruneManualPrices(current.manualPrices, entries),
+      }, catalog, undefined, remoteSyncState);
+      upgradeApplicationPending.current = false;
+      if (syncBuildSnapshotRef.current !== syncBuildSnapshot) return;
+      if (!synced.ok) {
+        setUpgradeResult(null);
+        setUpgradeErrorUk(synced.errorUk);
+        showToast(synced.errorUk);
+        if (synced.bridgeUnavailable) {
+          setJavaApiErrorUk(synced.errorUk);
+          setJavaApiState('unavailable');
+        }
         return;
       }
 
@@ -1184,7 +1229,7 @@ export const ForgeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       replaceUpgradeEntry(from, proposal.toComponentId);
       showToast(`Застосовано апгрейд: ${toName} (ресумісність перевіряється Java Core)`);
     },
-    [catalog, replaceUpgradeEntry, showToast],
+    [catalog, remoteSyncState, syncBuildSnapshot, upgradeResult, replaceUpgradeEntry, showToast],
   );
 
   const undoLastUpgrade = useCallback(() => {
