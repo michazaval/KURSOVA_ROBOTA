@@ -1182,9 +1182,11 @@ async function runSerializedBuildSync(
       mutated = true;
     }
 
-    // 1. Delete removed items first
-    for (const [compId] of serverMap) {
-      if (!desiredMap.has(compId)) {
+    // Delete removed items. Normally first (frees slots); an upgrade replacement (`expected`) does it last, so a
+    // failed write never leaves Java without the part being replaced. A single-slot add has already removed it.
+    const deleteRemoved = async (): Promise<SyncCompatibilityResult | null> => {
+      for (const compId of serverEntries.map((e) => e.componentId)) {
+        if (desiredMap.has(compId)) continue;
         if (externalSignal?.aborted) return { ok: false, errorUk: 'Синхронізацію скасовано.' };
         const del = await proxy({
           method: 'DELETE',
@@ -1200,10 +1202,18 @@ async function runSerializedBuildSync(
         const delView = parseBuildView(JSON.parse(del.bodyText));
         if (!delView) return { ok: false, errorUk: 'Некоректна відповідь BuildView після DELETE.' };
         serverRevision = delView.build.revision;
+        serverEntries = delView.build.entries;
         serverManualPrices = delView.build.manualPrices;
         latestCompatibility = delView.compatibility;
         mutated = true;
       }
+      return null;
+    };
+
+    // 1. Delete removed items first
+    if (!expected) {
+      const failed = await deleteRemoved();
+      if (failed) return failed;
     }
 
     // 2. Apply quantity decreases before additions/increases
@@ -1252,6 +1262,7 @@ async function runSerializedBuildSync(
         const addView = parseBuildView(JSON.parse(add.bodyText));
         if (!addView) return { ok: false, errorUk: 'Некоректна відповідь BuildView після POST.' };
         serverRevision = addView.build.revision;
+        serverEntries = addView.build.entries;
         serverManualPrices = addView.build.manualPrices;
         latestCompatibility = addView.compatibility;
         mutated = true;
@@ -1275,6 +1286,11 @@ async function runSerializedBuildSync(
         latestCompatibility = putView.compatibility;
         mutated = true;
       }
+    }
+
+    if (expected) {
+      const failed = await deleteRemoved();
+      if (failed) return failed;
     }
 
     // 4. Sync manualPrices inside the same serialized queue using expectedRevision (P1-4)
@@ -1554,8 +1570,7 @@ export async function requestJavaRecommendation(
 
 export type FetchJavaUpgradesResult =
   | { ok: true; data: UpgradeSuggestionsResultDto }
-  | { ok: false; endpointNotReady: true; errorUk: string }
-  | { ok: false; endpointNotReady?: false; errorUk: string; bridgeUnavailable?: boolean };
+  | { ok: false; errorUk: string; bridgeUnavailable?: boolean };
 
 function parseStrictOptionalNumber(val: unknown): number | null {
   if (typeof val === 'number') {
@@ -1740,11 +1755,7 @@ export function parseJavaUpgradeSuggestions(
   };
 }
 
-/**
- * Calls Java FR14 `POST /api/v1/builds/{id}/upgrades` (#52).
- * Returns `endpointNotReady: true` on 404/405/501 so the UI can cleanly display the
- * contract preview until #52 is merged into desktop-api.
- */
+/** Calls Java FR14 `POST /api/v1/builds/{id}/upgrades` (#52); Java is the only source of proposals. */
 export async function requestJavaUpgradeSuggestions(
   remoteBuildId: string,
   extraBudgetUah?: number | null,
@@ -1770,13 +1781,6 @@ export async function requestJavaUpgradeSuggestions(
     }
     if (!res) {
       return { ok: false, errorUk: 'Локальний Java API недоступний.', bridgeUnavailable: true };
-    }
-    if (res.status === 404 || res.status === 405 || res.status === 501) {
-      return {
-        ok: false,
-        endpointNotReady: true,
-        errorUk: 'Java endpoint POST /api/v1/builds/{id}/upgrades (#52) ще не розгорнутий.',
-      };
     }
     if (!res.ok) {
       return {

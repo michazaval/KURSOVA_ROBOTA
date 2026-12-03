@@ -41,10 +41,6 @@ import {
 import { MAX_PRICE_UAH, parsePriceCsv } from '../data/localPrices';
 import { evaluateOfflineBudget, resolveEffectiveComponentPrice } from '../data/budget';
 import {
-  buildContractPreviewUpgrades,
-  UPGRADE_PREVIEW_CATEGORIES,
-} from '../data/upgradesPreview';
-import {
   fetchJavaBuildBudget,
   fetchJavaCompatibleIds,
   fetchJavaComponentPrices,
@@ -613,6 +609,8 @@ export const ForgeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const syncBuildSnapshotRef = useRef(syncBuildSnapshot);
   syncBuildSnapshotRef.current = syncBuildSnapshot;
   const upgradeApplicationPending = useRef(false);
+  /** Bumped after a failed replacement so Java is brought back to the build the user still sees. */
+  const [resyncNonce, setResyncNonce] = useState(0);
 
   // The untouched startup draft is local until the user adds parts or commits a name.
   const hasBuildToSync = !isUntouchedDraft(build, committedBuildName);
@@ -655,7 +653,7 @@ export const ForgeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       },
     );
     return () => controller.abort();
-  }, [syncBuildSnapshot, catalog, javaApiState, hasBuildToSync]);
+  }, [syncBuildSnapshot, catalog, javaApiState, hasBuildToSync, resyncNonce]);
 
   // 3. Query Java SearchService What-If (`compatibleWith=<remoteBuildId>`) for active category
   useEffect(() => {
@@ -912,7 +910,6 @@ export const ForgeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       const controller = new AbortController();
       upgradeAbortRef.current = controller;
       const reqSeq = ++upgradeSeqRef.current;
-      const snapshotBuild = buildRef.current;
       const snapshotEpoch = buildUpgradeEpochRef.current;
       const remoteBuildId = remoteSyncState.remoteBuildId;
 
@@ -934,8 +931,8 @@ export const ForgeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         return { ok: false, errorUk: 'Пошук апгрейдів скасовано через зміну збірки.' };
       }
 
+      setUpgradeLoading(false);
       if (javaRes.ok) {
-        setUpgradeLoading(false);
         if (javaRes.data.buildId !== remoteBuildId
           || javaRes.data.buildRevision !== remoteSyncState.remoteRevision) {
           const errorUk = 'Збірка Java змінилася. Повторіть пошук апгрейдів.';
@@ -946,54 +943,15 @@ export const ForgeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         setUpgradeResult(javaRes.data);
         return javaRes;
       }
-      if (!javaRes.endpointNotReady) {
-        setUpgradeLoading(false);
-        setUpgradeErrorUk(javaRes.errorUk);
-        if (javaRes.bridgeUnavailable) {
-          setJavaApiErrorUk(javaRes.errorUk);
-          setJavaApiState('unavailable');
-        }
-        return { ok: false, errorUk: javaRes.errorUk };
+      setUpgradeResult(null);
+      setUpgradeErrorUk(javaRes.errorUk);
+      if (javaRes.bridgeUnavailable) {
+        setJavaApiErrorUk(javaRes.errorUk);
+        setJavaApiState('unavailable');
       }
-
-      // Java #52 endpoint not yet deployed (404/405/501): build honest preview on current Java contract
-      const compatResults = await Promise.all(
-        UPGRADE_PREVIEW_CATEGORIES.map(async (cat) => {
-          const ids = await fetchJavaCompatibleIds(cat, remoteBuildId, controller.signal);
-          return [cat, ids] as const;
-        }),
-      );
-      if (isStale()) {
-        return { ok: false, errorUk: 'Пошук апгрейдів скасовано через зміну збірки.' };
-      }
-
-      // Never silently mask Java What-If failures as "0 upgrades found" (#54 P1-3)
-      if (compatResults.some(([, ids]) => ids === null)) {
-        const errorUk =
-          'Не вдалося перевірити сумісність кандидатів у Java Core (compatibleWith). Повторіть спробу.';
-        setUpgradeLoading(false);
-        setUpgradeResult(null);
-        setUpgradeErrorUk(errorUk);
-        return { ok: false, errorUk };
-      }
-
-      const compatibleByCategory: Partial<Record<ComponentCategory, Set<string>>> = {};
-      for (const [cat, ids] of compatResults) {
-        if (ids) compatibleByCategory[cat] = ids;
-      }
-
-      const preview = buildContractPreviewUpgrades({
-        build: snapshotBuild,
-        catalog,
-        localPrices,
-        compatibleByCategory,
-        extraBudgetUah: cleanBudget,
-      });
-      setUpgradeLoading(false);
-      setUpgradeResult(preview);
-      return { ok: true, data: preview };
+      return { ok: false, errorUk: javaRes.errorUk };
     },
-    [javaApiState, remoteSyncState, syncBuildSnapshot, catalog, localPrices],
+    [javaApiState, remoteSyncState, syncBuildSnapshot],
   );
 
   const renameBuild = useCallback((name: string) => {
@@ -1206,6 +1164,7 @@ export const ForgeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       upgradeApplicationPending.current = false;
       if (syncBuildSnapshotRef.current !== syncBuildSnapshot) return;
       if (!synced.ok) {
+        setResyncNonce((n) => n + 1);
         setUpgradeResult(null);
         setUpgradeErrorUk(synced.errorUk);
         showToast(synced.errorUk);

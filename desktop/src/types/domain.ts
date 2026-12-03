@@ -306,7 +306,7 @@ export interface UpgradeProposalDto {
   quantity: number;
   /** Full replacement cost (`unitPrice × quantity`) per Claude UpgradeProposal.java; resale of old part is never assumed. */
   costUah: number | null;
-  /** Optional price delta (used in contract-preview comparisons when both prices are known). */
+  /** Optional price delta, only if the response carries one. */
   priceDeltaUah: number | null;
   priceSource: EffectivePriceSource;
   priceAsOf: string | null;
@@ -320,7 +320,7 @@ export interface UpgradeProposalDto {
 }
 
 export interface UpgradeSuggestionsResultDto {
-  authority: 'JAVA_API' | 'CONTRACT_PREVIEW';
+  authority: 'JAVA_API';
   buildId: string;
   buildRevision: number;
   extraBudgetUah: number | null;

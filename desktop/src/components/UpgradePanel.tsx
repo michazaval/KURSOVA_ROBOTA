@@ -74,14 +74,8 @@ export const UpgradePanel: React.FC = () => {
           <span className="forge-kicker">Апгрейд збірки (FR14)</span>
         </div>
         {upgradeResult && (
-          <span
-            className={`rounded-[var(--radius-pill)] border px-2 py-0.5 font-mono text-[9.5px] font-medium ${
-              upgradeResult.authority === 'JAVA_API'
-                ? 'border-emerald-500/30 bg-emerald-500/10 text-[var(--status-pass)]'
-                : 'border-[var(--accent-border)] bg-[var(--accent-muted)] text-[var(--accent)]'
-            }`}
-          >
-            {upgradeResult.authority === 'JAVA_API' ? 'Java FR14' : 'Попередній макет'}
+          <span className="rounded-[var(--radius-pill)] border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 font-mono text-[9.5px] font-medium text-[var(--status-pass)]">
+            Java FR14
           </span>
         )}
       </div>
@@ -167,7 +161,7 @@ export const UpgradePanel: React.FC = () => {
             </div>
           ))}
 
-          {upgradeResult.authority === 'JAVA_API' && upgradeResult.unpricedSkipped > 0 && (
+          {upgradeResult.unpricedSkipped > 0 && (
             <div className="rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-1.5 font-mono text-[10px] text-[var(--text-muted)]">
               Пропущено кандидатів без ціни: {upgradeResult.unpricedSkipped}
             </div>
@@ -181,15 +175,7 @@ export const UpgradePanel: React.FC = () => {
             upgradeResult.proposals.map((prop) => {
               const fromComp = getComponentById(catalog, prop.fromComponentId);
               const toComp = getComponentById(catalog, prop.toComponentId);
-              const compatStyle =
-                upgradeResult.authority === 'CONTRACT_PREVIEW' &&
-                prop.compatibilityStatus === 'UNKNOWN'
-                  ? {
-                      label: 'Без CONFLICT',
-                      colorVar: 'var(--accent)',
-                      bgClass: 'bg-[var(--accent-muted)] border-[var(--accent-border)]',
-                    }
-                  : SEVERITY_STYLE[prop.compatibilityStatus];
+              const compatStyle = SEVERITY_STYLE[prop.compatibilityStatus];
 
               return (
                 <article
