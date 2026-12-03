@@ -323,6 +323,34 @@ class DesktopApiIntegrationTest {
     }
 
     @Test
+    void upgradeSuggestionsUseKnownPricesAndLeaveTheBuildUntouched() throws Exception { // FR14, issue #52
+        String id = call("POST", "/api/v1/builds", "{\"name\":\"Upgrade\"}").body().get("build").get("id").asString();
+        for (String part : new String[]{"demo-cpu-am5-6c", "demo-mb-am5-atx", "demo-ram-ddr5-2x16", "demo-gpu-mid",
+                "demo-ssd-nvme-1tb", "demo-psu-850", "demo-case-atx-mid", "demo-cooler-tower"}) {
+            call("POST", "/api/v1/builds/" + id + "/items", "{\"componentId\":\"" + part + "\"}");
+        }
+        JsonNode unpriced = call("POST", "/api/v1/builds/" + id + "/upgrades", null).body();
+        assertEquals(0, unpriced.get("proposals").size());
+        assertTrue(unpriced.get("unpricedSkipped").asInt() >= 1, unpriced.toString());
+
+        String csv = "componentId;priceUah;seller;url;observedAt\ndemo-cpu-am5-8c;12000;shop;;2026-11-30\n";
+        assertEquals(200, postCsv("/api/v1/prices/import", csv.getBytes()).statusCode());
+        Res priced = call("POST", "/api/v1/builds/" + id + "/upgrades", "{\"extraBudgetUah\":20000}");
+        assertEquals(200, priced.status(), priced.raw());
+        JsonNode proposal = priced.body().get("proposals").get(0);
+        assertEquals("demo-cpu-am5-8c", proposal.get("replacementComponentId").asString());
+        assertEquals("LOCAL", proposal.get("price").get("source").asString());
+        assertTrue(proposal.get("explanationUk").asString().contains("Замінити"));
+        assertEquals(8, priced.body().get("buildRevision").asLong());
+        assertEquals(8, call("GET", "/api/v1/builds/" + id, null).body().get("build").get("revision").asLong(), "suggesting changes nothing");
+
+        assertEquals(0, call("POST", "/api/v1/builds/" + id + "/upgrades", "{\"extraBudgetUah\":100}").body().get("proposals").size());
+        assertEquals(400, call("POST", "/api/v1/builds/" + id + "/upgrades", "{\"extraBudgetUah\":-1}").status());
+        assertEquals(400, call("POST", "/api/v1/builds/" + id + "/upgrades", "{\"extra\":1}").status());
+        assertEquals(404, call("POST", "/api/v1/builds/b-missing/upgrades", null).status());
+    }
+
+    @Test
     void localHealthReportsServiceAndNoNetworkRoutesExist() throws Exception {
         assertEquals("forge-desktop-api", call("GET", "/api/v1/health", null).body().get("service").asString());
         assertEquals(404, call("GET", "/api/v1/network", null).status(), "remote client is bonus B2, not in this release");

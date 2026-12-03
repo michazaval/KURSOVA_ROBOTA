@@ -181,6 +181,44 @@ class RecommendationSearchTest {
     }
 
     @Test
+    void aBoxedCoolerDoesNotDecideTheCpuChoice() { // review of PR #46, pre-existing P1
+        List<Component> parts = new ArrayList<>(Fixtures.compatibleAm5Parts());
+        parts.removeIf(c -> c.category() == ComponentCategory.CPU);
+        parts.add(new Processor("t-cpu-boxed-6", "Boxed 6-core", "T", null, null, null, "AM5", 6, 12, 5.0, 65,
+                Set.of(MemoryType.DDR5), true, null, true));
+        parts.add(new Processor("t-cpu-tray-12", "Tray 12-core", "T", null, null, null, "AM5", 12, 24, 5.6, 105,
+                Set.of(MemoryType.DDR5), true, null, false));
+        parts.add(new Motherboard("t-mb-both", "Board", "T", null, null, null, "AM5", "X", FormFactor.ATX, MemoryType.DDR5,
+                4, 192, 2, 4, 0, Set.of("t-cpu-boxed-6", "t-cpu-tray-12")));
+        parts.removeIf(c -> c.getId().equals("t-mb-am5"));
+        for (Purpose purpose : new Purpose[]{Purpose.WORKSTATION, Purpose.GAMING}) {
+            RecommendationResult r = strategy(parts).recommend(new RecommendationRequest(purpose, null), PriceBook.EMPTY);
+            assertEquals("t-cpu-tray-12", r.entries().getFirst().componentId(), purpose + " " + ids(r));
+            assertTrue(r.entries().stream().anyMatch(e -> e.category() == ComponentCategory.COOLER), "a cooler is added");
+            assertEquals(CompatibilityStatus.PASS, r.compatibility().overall(), r.compatibility().results().toString());
+        }
+    }
+
+    @Test
+    void theOnlyBoxedCpuIsStillFoundWhenNoCoolerFitsTheCase() { // review of PR #49, P2-1
+        List<Component> parts = new ArrayList<>(Fixtures.compatibleAm5Parts());
+        parts.removeIf(c -> c.category() == ComponentCategory.CPU || c.category() == ComponentCategory.COOLER);
+        parts.add(Fixtures.airCooler("t-cooler-tall", 200, Set.of("AM5"))); // the case allows 165 mm
+        for (int i = 0; i < 6; i++) {
+            parts.add(new Processor("t-cpu-fast-" + i, "Fast " + i, "T", null, null, null, "AM5", 12, 24, 5.6 - i * 0.01, 105,
+                    Set.of(MemoryType.DDR5), true, null, false));
+        }
+        parts.add(new Processor("t-cpu-boxed", "Boxed", "T", null, null, null, "AM5", 6, 12, 5.0, 65,
+                Set.of(MemoryType.DDR5), true, null, true));
+        for (Purpose purpose : Purpose.values()) {
+            RecommendationResult r = strategy(parts).recommend(new RecommendationRequest(purpose, null), PriceBook.EMPTY);
+            assertTrue(r.compatibility().complete(), purpose + " " + ids(r) + " " + r.notes());
+            assertEquals("t-cpu-boxed", r.entries().getFirst().componentId(), purpose.name());
+            assertTrue(r.entries().stream().noneMatch(e -> e.category() == ComponentCategory.COOLER));
+        }
+    }
+
+    @Test
     void candidateOrderIsStable() { // P2-5
         RecommendationResult r = strategy(Fixtures.catalog()).recommend(new RecommendationRequest(Purpose.GAMING, null), PriceBook.EMPTY);
         List<ComponentCategory> keys = List.copyOf(r.candidates().keySet());
