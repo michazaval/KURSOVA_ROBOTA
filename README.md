@@ -16,13 +16,14 @@ FORGE — навчальний проєкт інтерактивного під�
 - **Academy:** пояснення для початківців, покрокові гайди та експертний режим.
 
 ## Architecture
-Java 21 + Spring Boot (локальний API та серверні модулі); React + TypeScript + Electron; Three.js / React Three Fiber; Tailwind CSS, Motion; JSON / Jackson для каталогу та збереження збірок; SQLite для кешу та історії цін. Остаточні версії залежностей визначаються після технічного spike.
+Java 21 + Spring Boot (локальний API та серверні модулі); React + TypeScript + Electron; Three.js / React Three Fiber; Tailwind CSS, Motion; JSON / Jackson для каталогу та збереження збірок; SQLite для кешу та історії цін — лише з бонусом B1. Остаточні версії залежностей визначаються після технічного spike.
 
-Основні функції працюють офлайн. Автоматичне HTTPS-підключення через Cloudflare Tunnel; лише ONLINE / OFFLINE, графіка лише Ultra. Оновлення цін та Copilot залежать від сервера. Бюджет нових витрат — 0 €, ціль першої версії — 96 годин інтенсивної розробки, P0 — до 48-ї години (не гарантія повного Ultimate). Модель не є джерелом істини для сумісності.
+Курсова версія працює повністю офлайн, ціни — з локального файлу з датою, графіка лише Ultra. Живі ціни магазинів і Copilot на сервері з Cloudflare Tunnel — відкладені бонуси після P0 (PRD v1.2). Бюджет нових витрат — 0 €, ціль першої версії — 96 годин інтенсивної розробки, P0 — до 48-ї години (не гарантія повного Ultimate). Модель не є джерелом істини для сумісності.
 
 ## Documentation
 - [PRD](docs/PRD.md)
 - [Architecture](docs/ARCHITECTURE.md)
+- [UML-діаграми](docs/UML.md) · [Збірка та запуск](docs/BUILD.md)
 - [Design brief](docs/DESIGN.md)
 - [Roadmap](docs/ROADMAP.md)
 - [Data and AI](docs/DATA_AI.md)
@@ -31,6 +32,11 @@ Java 21 + Spring Boot (локальний API та серверні модулі
 - [Contribution guide](CONTRIBUTING.md)
 
 ## Development
-Розробка ще не розпочалася. Інструкції запуску, тести та інсталятор будуть додані після реалізації відповідних етапів.
+Потрібні JDK 21 і Maven 3.9+. Збірка й тести Java-ядра та локального API:
+```
+mvn install
+```
+Повні інструкції (збірка, тести, запуск API, пакування): [docs/BUILD.md](docs/BUILD.md). Контракт локального API:
+[docs/api/CONTRACT.md](docs/api/CONTRACT.md). Діаграми класів (UML, Mermaid): [docs/UML.md](docs/UML.md).
 
 Проєкт для курсової роботи. Ліцензія на поширення ще не визначена.

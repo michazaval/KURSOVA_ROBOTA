@@ -1,5 +1,6 @@
 # Architecture v1.0 baseline
-Status: proposed technical baseline. Approved constraints: Java OOP authority, Windows desktop, central market and server-only Qwen.
+Status: proposed technical baseline. Approved constraints: Java OOP authority, Windows desktop; central market and server-only Qwen are deferred bonuses B1/B2 (PRD v1.2).
+> PRD v1.2 (2026-12-02): server/, market ingestion, assistant and Cloudflare Tunnel are deferred bonuses B1/B2; the release ships core/, desktop-api/ and desktop/ only, with `PriceProvider` backed by a local price file.
 
 ## Modules (planned)
 - core/: Java 21 domain models, rules, services, repositories and tests; no UI/network dependency.
@@ -12,7 +13,7 @@ Use Maven multi-module or equivalent after spike; do not introduce parallel fram
 ## OOP domain
 abstract Component: immutable identity, name, manufacturer; validated typed subclasses Processor, GraphicsCard, Motherboard, Memory, Storage, PowerSupply, ComputerCase, Cooling; later categories added deliberately. PCBuild aggregates components with slot/quantity constraints. ProductVariant distinguishes exact MPN/SKU, revision, kit and condition. PriceOffer is separate from component; money BigDecimal + currency, observedAt, availability, merchant and exact URL.
 CompatibilityRule interface -> SocketRule, MemoryRule, BiosRule, ClearanceRule, LaneRule, ConnectorRule, PowerRule etc. CompatibilityEngine executes applicable rules; result PASS / CONFLICT / WARNING / UNKNOWN / NOT_APPLICABLE, explanation, affected IDs, evidence and suggested alternatives. Do not equate PCIe generation difference with incompatibility. Unknown facts cannot become PASS. Separate heuristic optimization from hard rules; no universal bottleneck percentage.
-Repository interfaces: CatalogRepository, BuildRepository, OfferRepository; JSON implementations for catalog/builds, SQLite offer cache/history. JSON schema version, atomic write, validation, migration, corruption handling and import/export.
+Repository interfaces: CatalogRepository, BuildRepository, OfferRepository; JSON implementations for catalog/builds, SQLite offer cache (bonus B1 only)/history. JSON schema version, atomic write, validation, migration, corruption handling and import/export.
 PriceProvider adapters return normalized offers via permitted sources; provenance recorded. RecommendationStrategy ranks only validated candidates with transparent budget/usage rules. GuideStep and GuideService provide educational content. AssistantTool and AIProvider interfaces isolate inference.
 Use encapsulation, inheritance, abstraction and polymorphism with behavior, not empty subclasses. Prefer composition for rules, builds and strategies.
 
