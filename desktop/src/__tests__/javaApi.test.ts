@@ -28,19 +28,35 @@ describe('javaApi bridge', () => {
     }
   });
 
-  it('prefers the bundled JRE and jar next to the executable', () => {
-    const spec = resolveLaunch({
-      appDir: 'C:\\FORGE',
-      dataDir: 'C:\\data',
-      env: {},
-      platform: 'win32',
-      exists: () => true,
-    });
-    expect(spec.command).toMatch(/jre.bin.java\.exe$/);
-    expect(spec.args.at(-1)).toMatch(/api.forge-desktop-api\.jar$/);
-    expect(spec.env).toMatchObject({ FORGE_DATA_DIR: 'C:\\data', FORGE_API_PORT: '0' });
-    expect(resolveLaunch({ appDir: '/x', dataDir: '/d', env: {}, platform: 'linux', exists: () => false }).command).toBe('java');
-    expect(resolveLaunch({ appDir: '/x', dataDir: '/d', env: { FORGE_JAVA: '/opt/j/java' }, platform: 'linux' }).command).toBe('/opt/j/java');
+  const launch = {
+    appDir: '/forge',
+    dataDir: '/data',
+    env: { FORGE_JAVA: '/dev/java', FORGE_API_JAR: '/dev/custom.jar' },
+    platform: 'linux',
+  } as const;
+
+  it('uses the bundled runtime and jar in a packaged app even when dev overrides are set', () => {
+    const spec = resolveLaunch({ ...launch, packaged: true, exists: () => true });
+    expect(spec.command).toBe('/forge/jre/bin/java');
+    expect(spec.args.at(-1)).toBe('/forge/api/forge-desktop-api.jar');
+    expect(spec.env).toMatchObject({ FORGE_DATA_DIR: '/data', FORGE_API_PORT: '0' });
+    expect(resolveLaunch({ ...launch, packaged: true, platform: 'win32', exists: () => true }).command)
+      .toMatch(/jre.bin.java\.exe$/);
+  });
+
+  it('fails before launching when either packaged file is absent', () => {
+    expect(() => resolveLaunch({ ...launch, packaged: true, exists: () => false }))
+      .toThrow(/Вбудована Java не знайдена/);
+    expect(() => resolveLaunch({ ...launch, packaged: true, exists: (file) => file.endsWith('/java') }))
+      .toThrow(/Файл сервісу не знайдено/);
+  });
+
+  it('accepts overrides and the PATH fallback in development', () => {
+    const dev = resolveLaunch({ ...launch, packaged: false, exists: () => false });
+    expect(dev.command).toBe('/dev/java');
+    expect(dev.args.at(-1)).toBe('/dev/custom.jar');
+    expect(resolveLaunch({ ...launch, env: {}, packaged: false, exists: () => false }).command)
+      .toBe('java');
   });
 
   it('starts a process, adds the token and proxies requests', async () => {
