@@ -33,3 +33,5 @@ runtime/
 .local/
 .DS_Store
 Thumbs.db
+packaging/.cache/
+packaging/out/

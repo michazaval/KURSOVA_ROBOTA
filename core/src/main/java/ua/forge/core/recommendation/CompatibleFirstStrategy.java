@@ -24,6 +24,12 @@ import java.util.*;
  * next candidate of an earlier category, so a complete compatible build is found whenever one exists within the
  * search bounds. With known prices a candidate is skipped only when its known price plus the cheapest known price
  * reserved for each remaining category exceeds the budget; unpriced candidates are never excluded by budget.
+ * <p>
+ * <b>Budget-aware ranking</b> (only when a budget is given; without one nothing changes): a first search uses
+ * <i>priced candidates only</i>, so a build that can be fully priced is found whenever one exists within the budget and
+ * the search bounds, and the result can be FITS. Only when that search finds no complete build does a second search allow
+ * unpriced candidates, ranked after the priced ones, so unpriced parts are used only where the category (or the budget)
+ * leaves no priced alternative. The result is then UNKNOWN with the unpriced lines listed; nothing is hidden.
  */
 public final class CompatibleFirstStrategy implements RecommendationStrategy {
     /**
@@ -55,9 +61,16 @@ public final class CompatibleFirstStrategy implements RecommendationStrategy {
 
     @Override
     public RecommendationResult recommend(RecommendationRequest request, PriceBook prices) {
-        Search s = new Search(request, new PriceResolver(prices, clock));
+        PriceResolver resolver = new PriceResolver(prices, clock);
+        boolean budgetMode = request.budgetUah() != null;
         PCBuild start = PCBuild.create("recommendation", "Рекомендація", Instant.EPOCH);
+        // Pass 1 (budget mode only): priced candidates only. Pass 2 / the only pass otherwise: everything allowed.
+        Search s = new Search(request, resolver, budgetMode);
         boolean complete = s.fill(0, start, BigDecimal.ZERO);
+        if (!complete && budgetMode) {
+            s = new Search(request, resolver, false);
+            complete = s.fill(0, start, BigDecimal.ZERO);
+        }
         PCBuild proposal = complete ? s.best : s.deepest;
 
         List<String> notes = new ArrayList<>(s.notesFor(proposal, complete));
@@ -72,7 +85,7 @@ public final class CompatibleFirstStrategy implements RecommendationStrategy {
             budgetVerified = budget.pricesAvailable() && budget.unpricedLineCount() == 0;
         } else {
             budgetVerified = proposal.getEntries().stream()
-                    .allMatch(e -> s.resolver.resolve(e.componentId(), null).isPresent()) && !proposal.isEmpty();
+                    .allMatch(e -> resolver.resolve(e.componentId(), null).isPresent()) && !proposal.isEmpty();
         }
         if (request.budgetUah() != null && !budgetVerified) {
             if (budget != null && budget.pricesAvailable()) {
@@ -82,6 +95,9 @@ public final class CompatibleFirstStrategy implements RecommendationStrategy {
             } else if (!proposal.isEmpty()) {
                 notes.add("Бюджет не перевірено: для запропонованих компонентів немає цін.");
             }
+        }
+        if (budgetMode) {
+            notes.addAll(s.pricingHints(proposal));
         }
         return new RecommendationResult(request.purpose(), proposal.getEntries(), s.candidatesOf(proposal), report,
                 budget, budgetVerified, new ArrayList<>(s.unpricedKept), notes);
@@ -100,15 +116,18 @@ public final class CompatibleFirstStrategy implements RecommendationStrategy {
         final Map<ComponentCategory, List<String>> candidatesAtChoice = new EnumMap<>(ComponentCategory.class);
         final Map<ComponentCategory, String> failure = new EnumMap<>(ComponentCategory.class);
         final Set<String> unpricedKept = new TreeSet<>();
+        /** Budget mode, pass 1: candidates without a known price are not considered at all. */
+        final boolean pricedOnly;
         PCBuild best;
         PCBuild deepest;
         int deepestCount = -1;
         int steps;
         boolean limitReached;
 
-        Search(RecommendationRequest request, PriceResolver resolver) {
+        Search(RecommendationRequest request, PriceResolver resolver, boolean pricedOnly) {
             this.request = request;
             this.resolver = resolver;
+            this.pricedOnly = pricedOnly;
             for (ComponentCategory category : ORDER) {
                 reserve.put(category, cheapestKnownOrZero(category));
             }
@@ -139,6 +158,10 @@ public final class CompatibleFirstStrategy implements RecommendationStrategy {
             Map<String, PCBuild> nextBuild = new HashMap<>();
             for (Component candidate : ranked) {
                 Optional<ResolvedPrice> price = resolver.resolve(candidate.getId(), null);
+                if (price.isEmpty() && pricedOnly) {
+                    failure.putIfAbsent(category, "unpriced");
+                    continue;
+                }
                 if (price.isEmpty() && request.budgetUah() != null) {
                     unpricedKept.add(candidate.getId());
                 }
@@ -192,7 +215,12 @@ public final class CompatibleFirstStrategy implements RecommendationStrategy {
                 severity.put(c.getId(), worstStatusInvolving(build, c));
                 ok.add(c);
             }
-            Comparator<Component> order = Comparator.<Component>comparingInt(c -> severity.get(c.getId()))
+            // With a budget, parts with a known price come first (they can make the result FITS/OVER); unpriced parts
+            // follow and are only reached when no priced alternative works. Without a budget the order is unchanged.
+            boolean budgetMode = request.budgetUah() != null;
+            Comparator<Component> order = Comparator.<Component>comparingInt(c ->
+                            budgetMode && resolver.resolve(c.getId(), null).isEmpty() ? 1 : 0)
+                    .thenComparingInt(c -> severity.get(c.getId()))
                     .thenComparing(PurposeRanking.forCategory(category, request.purpose()));
             ok.sort(order);
             return ok;
@@ -232,11 +260,34 @@ public final class CompatibleFirstStrategy implements RecommendationStrategy {
             for (Component c : catalog.findByCategory(category)) {
                 Optional<ResolvedPrice> p = resolver.resolve(c.getId(), null);
                 if (p.isEmpty()) {
+                    if (pricedOnly) {
+                        continue; // never chosen in this pass
+                    }
                     return BigDecimal.ZERO; // an unpriced candidate might be chosen: reserve nothing
                 }
                 min = min == null || p.get().unitPriceUah().compareTo(min) < 0 ? p.get().unitPriceUah() : min;
             }
             return min == null ? BigDecimal.ZERO : min;
+        }
+
+        /**
+         * Hints for the unpriced parts of a budget proposal: a category in which the catalog has no priced part at all
+         * cannot be priced by choosing differently, so the user is told to enter a price manually or import a file.
+         */
+        List<String> pricingHints(PCBuild proposal) {
+            List<String> hints = new ArrayList<>();
+            for (BuildEntry e : proposal.getEntries()) {
+                if (resolver.resolve(e.componentId(), null).isPresent()) {
+                    continue;
+                }
+                boolean anyPricedInCategory = catalog.findByCategory(e.category()).stream()
+                        .anyMatch(c -> resolver.resolve(c.getId(), null).isPresent());
+                if (!anyPricedInCategory && catalogHasPrices()) {
+                    hints.add("У каталозі немає жодного компонента категорії «" + e.category().displayNameUk()
+                            + "» з відомою ціною: введіть ціну вручну або імпортуйте файл цін, щоб перевірити бюджет.");
+                }
+            }
+            return hints;
         }
 
         Map<ComponentCategory, List<String>> candidatesOf(PCBuild proposal) {

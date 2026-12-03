@@ -39,6 +39,9 @@ Sample data for the frontend: [data/samples](../../data/samples) (demo fixtures,
 | GET | `/builds/{id}/budget?budgetUah=` | `BudgetEvaluation` (FR09) |
 | POST | `/compatibility/check` | `{entries:[{componentId, quantity?}]}` → `CompatibilityReport` for an unsaved selection |
 | POST | `/recommendations` | `{purpose: GAMING\|WORKSTATION\|BALANCED, budgetUah?, saveAsName?}` → `{recommendation, savedBuildId}` |
+| GET | `/guides`, `/guides/{id}` | offline guides (FR08): summaries `{id,title,summary,audience BEGINNER\|EXPERT,stepCount}` / full guide with `steps[{id,title,category|null,why,whatToCheck[],ruleIds[],glossaryIds[]}]` |
+| GET | `/guides/{id}/progress?buildId=` | `{guideId, buildId, steps[{stepId, done}]}`: `done` = the build has a part of the step's category; `null` for general steps |
+| GET | `/glossary?q=`, `/glossary/{id}` | ≥ 20 terms `{id,term,shortText,detail,aliases[],related[]}`, sorted by Ukrainian collation; `q` = all tokens match term/aliases/shortText (≤ 100 chars) |
 | GET | `/prices` | best LOCAL price per priced component `{rows, pricedComponents, best{componentId: ResolvedPrice}}` |
 | GET | `/prices/{componentId}` | `{componentId, best, rows[LocalPrice]}` |
 | POST | `/prices/import` | `text/csv` price file (FR10 format below); all-or-nothing, errors name the line |
@@ -71,6 +74,13 @@ Sample data for the frontend: [data/samples](../../data/samples) (demo fixtures,
   Known limitation: a candidate that only worsens a conflict a cumulative rule already reports (power, PSU connectors,
   slot counts) and fits on its own is not hidden; the build's own report keeps showing that conflict.
 
+## Guides and glossary (FR08)
+Original Ukrainian educational content in `data/guides/{guides,glossary}.json` (`schemaVersion: 1`), packaged as a resource and
+validated at startup (invalid or inconsistent content stops the app; it is a packaging defect): unique ids, bounded plain text
+(no `<`, `>` or control characters), glossary `related` and step `glossaryIds` must exist, step `ruleIds` must be rule ids of the
+compatibility engine, steps in array order. Shipped: `beginner-first-build` (a step for each of the 8 categories, "why it
+matters", what to check) and `expert-compatibility-checklist`. No product specs or prices in the content.
+
 ## Prices and budget (PRD v1.2 FR09, FR10)
 - Sources in this release: **MANUAL** (user-entered per build, with `enteredAt`) and **LOCAL** (curated file shipped with the release
   plus user CSV imports, with `observedAt`). `LIVE`/`STALE` exist in the enum for bonus B1 and never occur in the offline release.
@@ -102,7 +112,11 @@ Sample data for the frontend: [data/samples](../../data/samples) (demo fixtures,
   for GAMING/WORKSTATION always and for BALANCED unless the CPU is known to have iGPU). `budget` is present whenever `budgetUah`
   is given (UNKNOWN with `knownTotalUah=null` when nothing is priced), never FITS for an incomplete proposal; a candidate is
   skipped only if its known price plus the cheapest known price of each still-needed later category exceeds the budget; unpriced
-  candidates are never excluded. `budgetVerified` only when every proposed part is priced. Notes explain empty catalog / budget /
+  candidates are never excluded. **Budget-aware ranking** (only when `budgetUah` is given): a first search considers only parts
+  with a known price, so a fully priced proposal (FITS/OVER) is found whenever one exists within the budget and the search
+  bounds; only if none exists, a second search allows unpriced parts, ranked after the priced ones, so they appear only where
+  a category cannot otherwise be filled (status UNKNOWN, unpriced lines listed, and a hint when a category has no priced part
+  at all). Without a budget the ranking is unchanged. `budgetVerified` only when every proposed part is priced. Notes explain empty catalog / budget /
   no fit with the other choices, and a capped search.
 
 ## Remote connectivity (bonus B2, not in the offline release)
@@ -140,5 +154,5 @@ The release makes no outgoing network calls. `ua.forge.core.network` (frozen `Se
 and `<dataDir>/builds/<id>.json`. Writes are temp-file + fsync + atomic rename.
 
 ## Not in this slice
-Server module, live offers and the assistant (bonuses B1/B2), guides, Windows packaging. Price fields are intentionally absent
+Server module, live offers and the assistant (bonuses B1/B2), Windows packaging. Price fields are intentionally absent
 from Component: offers are a separate model (ARCHITECTURE.md).
