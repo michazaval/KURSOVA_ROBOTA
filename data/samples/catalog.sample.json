@@ -1,0 +1,252 @@
+{
+  "schemaVersion": 1,
+  "components": [
+    {
+      "category": "CPU",
+      "id": "demo-cpu-am5-6c",
+      "name": "[DEMO] AM5 6-core desktop CPU",
+      "manufacturer": "Demo",
+      "verification": "UNVERIFIED",
+      "socket": "AM5",
+      "cores": 6,
+      "threads": 12,
+      "boostClockGhz": 5.1,
+      "tdpW": 65,
+      "memoryTypes": [
+        "DDR5"
+      ],
+      "integratedGraphics": true
+    },
+    {
+      "category": "CPU",
+      "id": "demo-cpu-am5-8c",
+      "name": "[DEMO] AM5 8-core desktop CPU",
+      "manufacturer": "Demo",
+      "verification": "UNVERIFIED",
+      "socket": "AM5",
+      "cores": 8,
+      "threads": 16,
+      "boostClockGhz": 5.4,
+      "tdpW": 120,
+      "memoryTypes": [
+        "DDR5"
+      ],
+      "integratedGraphics": true
+    },
+    {
+      "category": "CPU",
+      "id": "demo-cpu-lga1700-6c",
+      "name": "[DEMO] LGA1700 6-core desktop CPU (no iGPU)",
+      "manufacturer": "Demo",
+      "verification": "UNVERIFIED",
+      "socket": "LGA1700",
+      "cores": 6,
+      "threads": 12,
+      "boostClockGhz": 4.6,
+      "tdpW": 65,
+      "memoryTypes": [
+        "DDR4",
+        "DDR5"
+      ],
+      "integratedGraphics": false
+    },
+    {
+      "category": "MOTHERBOARD",
+      "id": "demo-mb-am5-atx",
+      "name": "[DEMO] AM5 ATX board",
+      "manufacturer": "Demo",
+      "verification": "UNVERIFIED",
+      "socket": "AM5",
+      "chipset": "B650",
+      "formFactor": "ATX",
+      "memoryType": "DDR5",
+      "memorySlots": 4,
+      "maxMemoryGb": 192,
+      "m2Slots": 2,
+      "sataPorts": 4,
+      "supportedCpuIds": [
+        "demo-cpu-am5-6c",
+        "demo-cpu-am5-8c"
+      ]
+    },
+    {
+      "category": "MOTHERBOARD",
+      "id": "demo-mb-lga1700-matx",
+      "name": "[DEMO] LGA1700 mATX DDR4 board",
+      "manufacturer": "Demo",
+      "verification": "UNVERIFIED",
+      "socket": "LGA1700",
+      "chipset": "B760",
+      "formFactor": "MICRO_ATX",
+      "memoryType": "DDR4",
+      "memorySlots": 2,
+      "maxMemoryGb": 64,
+      "m2Slots": 1,
+      "sataPorts": 4
+    },
+    {
+      "category": "MEMORY",
+      "id": "demo-ram-ddr5-2x16",
+      "name": "[DEMO] DDR5 32 GB kit (2x16)",
+      "manufacturer": "Demo",
+      "verification": "UNVERIFIED",
+      "memoryType": "DDR5",
+      "modules": 2,
+      "capacityPerModuleGb": 16,
+      "speedMts": 6000
+    },
+    {
+      "category": "MEMORY",
+      "id": "demo-ram-ddr4-2x8",
+      "name": "[DEMO] DDR4 16 GB kit (2x8)",
+      "manufacturer": "Demo",
+      "verification": "UNVERIFIED",
+      "memoryType": "DDR4",
+      "modules": 2,
+      "capacityPerModuleGb": 8,
+      "speedMts": 3200
+    },
+    {
+      "category": "GPU",
+      "id": "demo-gpu-mid",
+      "name": "[DEMO] Mid-range graphics card",
+      "manufacturer": "Demo",
+      "verification": "UNVERIFIED",
+      "gpuChip": "Demo GPU 60",
+      "vramGb": 8,
+      "lengthMm": 245,
+      "boardPowerW": 165,
+      "powerConnectors": {
+        "PCIE_8PIN": 1
+      }
+    },
+    {
+      "category": "GPU",
+      "id": "demo-gpu-high",
+      "name": "[DEMO] High-end graphics card",
+      "manufacturer": "Demo",
+      "verification": "UNVERIFIED",
+      "gpuChip": "Demo GPU 80",
+      "vramGb": 16,
+      "lengthMm": 336,
+      "boardPowerW": 320,
+      "powerConnectors": {
+        "PCIE_12V_2X6": 1
+      }
+    },
+    {
+      "category": "STORAGE",
+      "id": "demo-ssd-nvme-1tb",
+      "name": "[DEMO] NVMe SSD 1 TB",
+      "manufacturer": "Demo",
+      "verification": "UNVERIFIED",
+      "storageInterface": "NVME_M2",
+      "capacityGb": 1000
+    },
+    {
+      "category": "STORAGE",
+      "id": "demo-hdd-2tb",
+      "name": "[DEMO] 3.5\" HDD 2 TB",
+      "manufacturer": "Demo",
+      "verification": "UNVERIFIED",
+      "storageInterface": "SATA_35",
+      "capacityGb": 2000
+    },
+    {
+      "category": "PSU",
+      "id": "demo-psu-650",
+      "name": "[DEMO] 650 W ATX power supply",
+      "manufacturer": "Demo",
+      "verification": "UNVERIFIED",
+      "wattage": 650,
+      "formFactor": "ATX",
+      "efficiency": "80+ Gold",
+      "connectors": {
+        "PCIE_8PIN": 2
+      }
+    },
+    {
+      "category": "PSU",
+      "id": "demo-psu-850",
+      "name": "[DEMO] 850 W ATX 3.1 power supply",
+      "manufacturer": "Demo",
+      "verification": "UNVERIFIED",
+      "wattage": 850,
+      "formFactor": "ATX",
+      "efficiency": "80+ Gold",
+      "connectors": {
+        "PCIE_8PIN": 3,
+        "PCIE_12V_2X6": 1
+      }
+    },
+    {
+      "category": "CASE",
+      "id": "demo-case-atx-mid",
+      "name": "[DEMO] ATX mid-tower case",
+      "manufacturer": "Demo",
+      "verification": "UNVERIFIED",
+      "motherboardFormFactors": [
+        "ATX",
+        "MICRO_ATX",
+        "MINI_ITX"
+      ],
+      "psuFormFactors": [
+        "ATX"
+      ],
+      "maxGpuLengthMm": 330,
+      "maxCoolerHeightMm": 165,
+      "radiatorSizesMm": [
+        240,
+        280,
+        360
+      ]
+    },
+    {
+      "category": "CASE",
+      "id": "demo-case-matx-compact",
+      "name": "[DEMO] Compact mATX case",
+      "manufacturer": "Demo",
+      "verification": "UNVERIFIED",
+      "motherboardFormFactors": [
+        "MICRO_ATX",
+        "MINI_ITX"
+      ],
+      "psuFormFactors": [
+        "ATX",
+        "SFX"
+      ],
+      "maxGpuLengthMm": 280,
+      "maxCoolerHeightMm": 150,
+      "radiatorSizesMm": [
+        240
+      ]
+    },
+    {
+      "category": "COOLER",
+      "id": "demo-cooler-tower",
+      "name": "[DEMO] Single-tower air cooler",
+      "manufacturer": "Demo",
+      "verification": "UNVERIFIED",
+      "coolerType": "AIR",
+      "sockets": [
+        "AM5",
+        "AM4",
+        "LGA1700"
+      ],
+      "heightMm": 155
+    },
+    {
+      "category": "COOLER",
+      "id": "demo-aio-360",
+      "name": "[DEMO] 360 mm AIO liquid cooler",
+      "manufacturer": "Demo",
+      "verification": "UNVERIFIED",
+      "coolerType": "AIO",
+      "sockets": [
+        "AM5",
+        "LGA1700"
+      ],
+      "radiatorSizeMm": 360
+    }
+  ]
+}

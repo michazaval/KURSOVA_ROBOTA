@@ -23,6 +23,7 @@ Java 21 + Spring Boot (локальний API та серверні модулі
 ## Documentation
 - [PRD](docs/PRD.md)
 - [Architecture](docs/ARCHITECTURE.md)
+- [UML-діаграми](docs/UML.md) · [Збірка та запуск](docs/BUILD.md)
 - [Design brief](docs/DESIGN.md)
 - [Roadmap](docs/ROADMAP.md)
 - [Data and AI](docs/DATA_AI.md)
@@ -31,6 +32,11 @@ Java 21 + Spring Boot (локальний API та серверні модулі
 - [Contribution guide](CONTRIBUTING.md)
 
 ## Development
-Розробка ще не розпочалася. Інструкції запуску, тести та інсталятор будуть додані після реалізації відповідних етапів.
+Потрібні JDK 21 і Maven 3.9+. Збірка й тести Java-ядра та локального API:
+```
+mvn install
+```
+Повні інструкції (збірка, тести, запуск API, пакування): [docs/BUILD.md](docs/BUILD.md). Контракт локального API:
+[docs/api/CONTRACT.md](docs/api/CONTRACT.md). Діаграми класів (UML, Mermaid): [docs/UML.md](docs/UML.md).
 
 Проєкт для курсової роботи. Ліцензія на поширення ще не визначена.

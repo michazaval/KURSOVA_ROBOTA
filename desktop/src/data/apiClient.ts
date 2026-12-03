@@ -1,4 +1,6 @@
 import type {
+  BudgetEvaluationDto,
+  BudgetFitStatus,
   BuildEntryDto,
   BuildSlots,
   BuildValidationDto,
@@ -6,6 +8,8 @@ import type {
   ComponentDto,
   ComponentSpecs,
   DiagnosticIssueDto,
+  EffectiveComponentPrice,
+  EffectivePriceSource,
   LocalPriceRecord,
   ModelArchetype3D,
   PCBuildDto,
@@ -16,6 +20,7 @@ import type {
 } from '../types/domain';
 import { CATEGORY_META, CATEGORY_ORDER } from '../types/domain';
 import type { CatalogFilters } from '../types/ui';
+import { formatIsoDateShortUk } from './localPrices';
 
 /**
  * Pure offline local Java `desktop-api` client aligned 1-to-1 with Claude PR #6 (`docs/api/CONTRACT.md`
@@ -591,29 +596,57 @@ export async function loadJavaCatalog(
   }
 }
 
+export type LoadJavaPricesResult =
+  | { ok: true; records: LocalPriceRecord[] }
+  | { ok: false; errorUk: string; bridgeUnavailable?: boolean };
+
 /**
  * Loads best LOCAL prices from Java `GET /api/v1/prices` (`PriceController.java`, FR10).
- * Non-fatal if Java has no prices loaded yet (returns empty list).
+ * Returns a discriminated result so transient 503 errors never silently wipe UI state.
  */
 export async function loadJavaLocalPrices(
   externalSignal?: AbortSignal,
-): Promise<LocalPriceRecord[]> {
-  if (externalSignal?.aborted) return [];
+): Promise<LoadJavaPricesResult> {
+  if (externalSignal?.aborted) {
+    return { ok: false, errorUk: 'Завантаження цін скасовано.' };
+  }
   try {
     const res = await invokeJavaBridge({ method: 'GET', path: '/api/v1/prices' });
-    if (!res || !res.ok || externalSignal?.aborted) return [];
+    if (!res) {
+      return { ok: false, errorUk: 'Локальний Java API недоступний.', bridgeUnavailable: true };
+    }
+    if (!res.ok) {
+      return {
+        ok: false,
+        errorUk: `Помилка завантаження цін із Java API (HTTP ${res.status}).`,
+        bridgeUnavailable: isBridgeUnavailableStatus(res.status),
+      };
+    }
+    if (externalSignal?.aborted) {
+      return { ok: false, errorUk: 'Завантаження цін скасовано.' };
+    }
     const raw: unknown = JSON.parse(res.bodyText);
-    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return [];
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+      return { ok: false, errorUk: 'Некоректна відповідь GET /api/v1/prices.' };
+    }
     const best = (raw as { best?: unknown }).best;
-    if (!best || typeof best !== 'object' || Array.isArray(best)) return [];
+    if (!best || typeof best !== 'object' || Array.isArray(best)) {
+      return { ok: true, records: [] };
+    }
     const out: LocalPriceRecord[] = [];
     for (const [componentId, val] of Object.entries(best as Record<string, unknown>)) {
       if (!val || typeof val !== 'object' || Array.isArray(val)) continue;
       const p = val as Record<string, unknown>;
       const unitPrice = typeof p.unitPriceUah === 'number' ? p.unitPriceUah : Number(p.unitPriceUah);
       const asOf = typeof p.asOf === 'string' ? p.asOf : null;
-      const merchant = typeof p.merchant === 'string' && p.merchant.trim().length > 0 ? p.merchant.trim() : 'Локальний файл';
-      const url = typeof p.productUrl === 'string' && p.productUrl.startsWith('https://') ? p.productUrl : null;
+      const merchant =
+        typeof p.merchant === 'string' && p.merchant.trim().length > 0
+          ? p.merchant.trim()
+          : 'Локальний файл';
+      const url =
+        typeof p.productUrl === 'string' && p.productUrl.startsWith('https://')
+          ? p.productUrl
+          : null;
       if (Number.isFinite(unitPrice) && unitPrice > 0 && asOf && !Number.isNaN(Date.parse(asOf))) {
         out.push({
           componentId,
@@ -624,10 +657,244 @@ export async function loadJavaLocalPrices(
         });
       }
     }
-    return out;
+    return { ok: true, records: out };
+  } catch {
+    return { ok: false, errorUk: 'Збій читання локальних цін із Java API.', bridgeUnavailable: true };
+  }
+}
+
+/**
+ * Loads all seller price rows for a specific component from Java `GET /api/v1/prices/{componentId}` (FR10).
+ */
+export async function fetchJavaComponentPrices(
+  componentId: string,
+  externalSignal?: AbortSignal,
+): Promise<LocalPriceRecord[]> {
+  if (!componentId || externalSignal?.aborted) return [];
+  try {
+    const res = await invokeJavaBridge({
+      method: 'GET',
+      path: `/api/v1/prices/${encodeURIComponent(componentId)}`,
+    });
+    if (!res || !res.ok || externalSignal?.aborted) return [];
+    const raw: unknown = JSON.parse(res.bodyText);
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return [];
+    const rows = (raw as { rows?: unknown }).rows;
+    if (!Array.isArray(rows)) return [];
+    const out: LocalPriceRecord[] = [];
+    for (const row of rows) {
+      if (!row || typeof row !== 'object' || Array.isArray(row)) continue;
+      const r = row as Record<string, unknown>;
+      const price = typeof r.priceUah === 'number' ? r.priceUah : Number(r.priceUah);
+      const seller = typeof r.seller === 'string' ? r.seller.trim() : '';
+      const observedAt = typeof r.observedAt === 'string' ? r.observedAt.trim().slice(0, 10) : '';
+      const url =
+        typeof r.url === 'string' && r.url.startsWith('https://') ? r.url : null;
+      if (Number.isFinite(price) && price > 0 && seller.length > 0 && observedAt.length === 10) {
+        out.push({
+          componentId,
+          priceUah: Math.round(price * 100) / 100,
+          seller,
+          url,
+          observedAt,
+        });
+      }
+    }
+    return out.sort((a, b) => a.priceUah - b.priceUah);
   } catch {
     return [];
   }
+}
+
+export type FetchJavaBudgetResult =
+  | { ok: true; evaluation: BudgetEvaluationDto }
+  | { ok: false; errorUk: string; bridgeUnavailable?: boolean };
+
+/**
+ * Queries authoritative Java `GET /api/v1/builds/{id}/budget?budgetUah=...` (`BuildController.java`, FR09).
+ * Never invents totals: `knownTotalUah: null` maps cleanly to `pricesAvailable: false` + `"бюджет не перевірено — немає цін"`.
+ */
+export async function fetchJavaBuildBudget(
+  remoteBuildId: string,
+  budgetUah: number,
+  externalSignal?: AbortSignal,
+): Promise<FetchJavaBudgetResult> {
+  if (externalSignal?.aborted) {
+    return { ok: false, errorUk: 'Оцінку бюджету скасовано.' };
+  }
+  const cleanBudget = Math.round(budgetUah * 100) / 100;
+  if (!Number.isFinite(cleanBudget) || cleanBudget <= 0) {
+    return { ok: false, errorUk: 'Некоректна сума бюджету.' };
+  }
+  try {
+    const res = await invokeJavaBridge({
+      method: 'GET',
+      path: `/api/v1/builds/${encodeURIComponent(remoteBuildId)}/budget?budgetUah=${encodeURIComponent(String(cleanBudget))}`,
+    });
+    if (!res) {
+      return { ok: false, errorUk: 'Локальний Java API недоступний.', bridgeUnavailable: true };
+    }
+    if (!res.ok) {
+      return {
+        ok: false,
+        errorUk: `Не вдалося розрахувати бюджет у Java API (HTTP ${res.status}).`,
+        bridgeUnavailable: isBridgeUnavailableStatus(res.status),
+      };
+    }
+    const raw: unknown = JSON.parse(res.bodyText);
+    const parsed = parseJavaBudgetEvaluation(raw);
+    if (!parsed) {
+      return { ok: false, errorUk: 'Некоректний формат BudgetEvaluation від Java API.' };
+    }
+    return { ok: true, evaluation: parsed };
+  } catch {
+    return {
+      ok: false,
+      errorUk: 'Збій отримання оцінки бюджету від Java Core.',
+      bridgeUnavailable: true,
+    };
+  }
+}
+
+export function parseJavaBudgetEvaluation(raw: unknown): BudgetEvaluationDto | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const obj = raw as Record<string, unknown>;
+  const status = obj.status;
+  if (status !== 'FITS' && status !== 'OVER' && status !== 'UNKNOWN') return null;
+
+  const budgetNum =
+    typeof obj.budgetUah === 'number' ? obj.budgetUah : Number(obj.budgetUah);
+  if (!Number.isFinite(budgetNum) || budgetNum <= 0) return null;
+
+  const pricesAvailable = obj.pricesAvailable === true;
+  const knownRaw = obj.knownTotalUah;
+  const knownParsed =
+    knownRaw === null || knownRaw === undefined
+      ? 0
+      : typeof knownRaw === 'number'
+        ? knownRaw
+        : Number(knownRaw);
+  const knownTotalUah =
+    pricesAvailable && Number.isFinite(knownParsed) && knownParsed > 0
+      ? Math.round(knownParsed * 100) / 100
+      : 0;
+
+  const unpricedLineCount =
+    typeof obj.unpricedLineCount === 'number' &&
+    Number.isInteger(obj.unpricedLineCount) &&
+    obj.unpricedLineCount >= 0
+      ? obj.unpricedLineCount
+      : 0;
+
+  const prov =
+    obj.provenance && typeof obj.provenance === 'object' && !Array.isArray(obj.provenance)
+      ? (obj.provenance as Record<string, unknown>)
+      : {};
+  const includesStale = prov.includesStale === true;
+  const includesLocal = prov.includesLocal === true;
+  const includesManual = prov.includesManual === true;
+  const allLive = prov.allLive === true;
+  const hasAgedLocalPrices = prov.anyPossiblyOutdated === true;
+  const oldestLocalObservedAt =
+    typeof prov.oldestLocalObservedAt === 'string' ? prov.oldestLocalObservedAt : null;
+  const oldestStaleObservedAt =
+    typeof prov.oldestStaleObservedAt === 'string' ? prov.oldestStaleObservedAt : null;
+  const earliestManualEnteredAt =
+    typeof prov.earliestManualEnteredAt === 'string' ? prov.earliestManualEnteredAt : null;
+
+  let weakestSource: EffectivePriceSource | null = null;
+  if (!pricesAvailable) {
+    weakestSource = null;
+  } else if (includesStale) {
+    weakestSource = 'STALE';
+  } else if (includesLocal) {
+    weakestSource = 'LOCAL';
+  } else if (includesManual) {
+    weakestSource = 'MANUAL';
+  } else if (allLive) {
+    weakestSource = 'LIVE';
+  }
+
+  const oldestObservedAt = includesStale ? oldestStaleObservedAt : oldestLocalObservedAt;
+  const unpricedSuffix =
+    unpricedLineCount > 0 ? ` · ще ${unpricedLineCount} поз. без ціни` : '';
+  const agedSuffix = hasAgedLocalPrices ? ' · може бути неактуальною' : '';
+
+  let qualifierUk = '';
+  if (status === 'UNKNOWN') {
+    if (!pricesAvailable || knownTotalUah === 0) {
+      qualifierUk = 'бюджет не перевірено — немає цін';
+    } else {
+      qualifierUk = `UNKNOWN: ${unpricedLineCount} поз. без ціни (невідома ціна не вважається 0 ₴)`;
+    }
+  } else if (weakestSource === 'LOCAL') {
+    qualifierUk = `${status} (ціни станом на ${formatIsoDateShortUk(oldestObservedAt)})${agedSuffix}${unpricedSuffix}`;
+  } else if (weakestSource === 'STALE') {
+    qualifierUk = `${status} (застарілі дані, найстаріші: ${formatIsoDateShortUk(oldestObservedAt)})${agedSuffix}${unpricedSuffix}`;
+  } else if (weakestSource === 'MANUAL') {
+    qualifierUk = `${status} (включає ручні ціни, внесено: ${formatIsoDateShortUk(earliestManualEnteredAt)})${unpricedSuffix}`;
+  } else {
+    qualifierUk = `${status}${unpricedSuffix}`;
+  }
+
+  const perComponent: Record<string, EffectiveComponentPrice> = {};
+  if (Array.isArray(obj.lines)) {
+    for (const rawLine of obj.lines) {
+      if (!rawLine || typeof rawLine !== 'object' || Array.isArray(rawLine)) continue;
+      const line = rawLine as Record<string, unknown>;
+      const cid = typeof line.componentId === 'string' ? line.componentId : null;
+      if (!cid) continue;
+      const p =
+        line.price && typeof line.price === 'object' && !Array.isArray(line.price)
+          ? (line.price as Record<string, unknown>)
+          : null;
+      if (!p) {
+        perComponent[cid] = {
+          componentId: cid,
+          unitPriceUah: null,
+          source: 'UNKNOWN',
+          seller: null,
+          productUrl: null,
+          timestamp: null,
+          isAgedOver30Days: false,
+        };
+      } else {
+        const unit = typeof p.unitPriceUah === 'number' ? p.unitPriceUah : Number(p.unitPriceUah);
+        const srcRaw = typeof p.source === 'string' ? p.source : 'UNKNOWN';
+        const src: EffectivePriceSource =
+          srcRaw === 'LIVE' || srcRaw === 'MANUAL' || srcRaw === 'LOCAL' || srcRaw === 'STALE'
+            ? srcRaw
+            : 'UNKNOWN';
+        perComponent[cid] = {
+          componentId: cid,
+          unitPriceUah: Number.isFinite(unit) && unit > 0 ? Math.round(unit * 100) / 100 : null,
+          source: src,
+          seller: typeof p.merchant === 'string' ? p.merchant : null,
+          productUrl:
+            typeof p.productUrl === 'string' && p.productUrl.startsWith('https://')
+              ? p.productUrl
+              : null,
+          timestamp: typeof p.asOf === 'string' ? p.asOf : null,
+          isAgedOver30Days: p.possiblyOutdated === true,
+        };
+      }
+    }
+  }
+
+  return {
+    budgetUah: Math.round(budgetNum * 100) / 100,
+    knownTotalUah,
+    pricesAvailable,
+    unpricedLineCount,
+    fitStatus: status as BudgetFitStatus,
+    weakestSource,
+    oldestObservedAt,
+    earliestManualEnteredAt,
+    hasAgedLocalPrices,
+    qualifierUk,
+    perComponent,
+    authority: 'JAVA_API',
+  };
 }
 
 /**

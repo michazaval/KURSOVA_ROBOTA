@@ -1,0 +1,52 @@
+{
+  "schemaVersion": 1,
+  "build": {
+    "id": "demo-build-am5",
+    "name": "Демо: ігровий ПК на AM5",
+    "revision": 0,
+    "createdAt": "2026-12-01T10:00:00Z",
+    "updatedAt": "2026-12-01T10:00:00Z",
+    "entries": [
+      {
+        "componentId": "demo-cpu-am5-6c",
+        "category": "CPU",
+        "quantity": 1
+      },
+      {
+        "componentId": "demo-mb-am5-atx",
+        "category": "MOTHERBOARD",
+        "quantity": 1
+      },
+      {
+        "componentId": "demo-ram-ddr5-2x16",
+        "category": "MEMORY",
+        "quantity": 1
+      },
+      {
+        "componentId": "demo-gpu-mid",
+        "category": "GPU",
+        "quantity": 1
+      },
+      {
+        "componentId": "demo-ssd-nvme-1tb",
+        "category": "STORAGE",
+        "quantity": 1
+      },
+      {
+        "componentId": "demo-psu-650",
+        "category": "PSU",
+        "quantity": 1
+      },
+      {
+        "componentId": "demo-case-atx-mid",
+        "category": "CASE",
+        "quantity": 1
+      },
+      {
+        "componentId": "demo-cooler-tower",
+        "category": "COOLER",
+        "quantity": 1
+      }
+    ]
+  }
+}

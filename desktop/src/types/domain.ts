@@ -249,6 +249,7 @@ export type BudgetFitStatus = 'FITS' | 'OVER' | 'UNKNOWN' | 'NO_BUDGET';
 export interface BudgetEvaluationDto {
   budgetUah: number | null;
   knownTotalUah: number;
+  pricesAvailable: boolean;
   unpricedLineCount: number;
   fitStatus: BudgetFitStatus;
   weakestSource: EffectivePriceSource | null;
@@ -257,6 +258,7 @@ export interface BudgetEvaluationDto {
   hasAgedLocalPrices: boolean;
   qualifierUk: string;
   perComponent: Record<string, EffectiveComponentPrice>;
+  authority: 'JAVA_API' | 'LOCAL_SUMMARY';
 }
 
 /** Mirrors Claude PR #6 `POST /api/v1/recommendations` (`Purpose` & `RecommendationResult`) */

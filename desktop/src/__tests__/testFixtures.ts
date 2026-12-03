@@ -1,5 +1,10 @@
 import { parseJavaComponentToDto } from '../data/apiClient';
-import { mergeLocalPriceRecords, parsePriceCsv, selectBestLocalPrice } from '../data/localPrices';
+import {
+  isPriceOlderThan30Days,
+  mergeLocalPriceRecords,
+  parsePriceCsv,
+  selectBestLocalPrice,
+} from '../data/localPrices';
 import type { ComponentDto, LocalPriceRecord } from '../types/domain';
 
 /**
@@ -280,11 +285,65 @@ export function createMockJavaBridge(options?: {
   catalogItems?: Array<Record<string, unknown>>;
 }) {
   let available = options?.available ?? true;
-  const items = options?.catalogItems ?? RAW_JAVA_CATALOG_ITEMS;
+  const items: Array<Record<string, unknown>> = (
+    options?.catalogItems ?? RAW_JAVA_CATALOG_ITEMS
+  ).map((i) => ({ ...i }));
   const byId = new Map<string, Record<string, unknown>>(items.map((i) => [String(i.id), i]));
-  const validIds = new Set(byId.keys());
   const builds = new Map<string, MockBuildRecord>();
   let storedPrices: LocalPriceRecord[] = [];
+
+  const ID_RE = /^[a-z0-9][a-z0-9-]{1,63}$/;
+  const VALID_CATS = new Set(['CPU', 'MOTHERBOARD', 'MEMORY', 'GPU', 'STORAGE', 'PSU', 'CASE', 'COOLER']);
+
+  const validateRawComponent = (
+    raw: Record<string, unknown>,
+  ): { ok: true; item: Record<string, unknown> } | { ok: false; detail: string } => {
+    const id = typeof raw.id === 'string' ? raw.id : '';
+    if (!ID_RE.test(id)) {
+      return { ok: false, detail: `id must match ^[a-z0-9][a-z0-9-]{1,63}$: ${id}` };
+    }
+    const cat = typeof raw.category === 'string' ? raw.category : '';
+    if (!VALID_CATS.has(cat)) {
+      return { ok: false, detail: `Unsupported category: ${cat}` };
+    }
+    const name = typeof raw.name === 'string' ? raw.name.trim() : '';
+    if (!name) return { ok: false, detail: 'name is required' };
+    const manufacturer = typeof raw.manufacturer === 'string' ? raw.manufacturer.trim() : '';
+    if (!manufacturer) return { ok: false, detail: 'manufacturer is required' };
+    const verification = raw.verification === 'VERIFIED' ? 'VERIFIED' : 'UNVERIFIED';
+    const sourceUrl = typeof raw.sourceUrl === 'string' ? raw.sourceUrl.trim() : '';
+    if (sourceUrl) {
+      try {
+        const u = new URL(sourceUrl);
+        if (u.protocol !== 'https:' || u.username || u.password) {
+          return { ok: false, detail: 'sourceUrl must be an absolute https URL without credentials' };
+        }
+      } catch {
+        return { ok: false, detail: 'sourceUrl is not a valid URL' };
+      }
+    }
+    if (verification === 'VERIFIED' && !sourceUrl) {
+      return { ok: false, detail: `VERIFIED component ${id} requires sourceUrl` };
+    }
+    if (cat === 'CPU') {
+      const cores = typeof raw.cores === 'number' ? raw.cores : undefined;
+      const threads = typeof raw.threads === 'number' ? raw.threads : undefined;
+      if (cores !== undefined && (cores <= 0 || cores > 256 || !Number.isInteger(cores))) {
+        return { ok: false, detail: `cores must be in 1..256: ${cores}` };
+      }
+      if (cores !== undefined && threads !== undefined && threads < cores) {
+        return { ok: false, detail: 'threads must be >= cores' };
+      }
+      const tdpW = typeof raw.tdpW === 'number' ? raw.tdpW : undefined;
+      if (tdpW !== undefined && (tdpW <= 0 || tdpW > 1000 || !Number.isInteger(tdpW))) {
+        return { ok: false, detail: `tdpW must be in 1..1000: ${tdpW}` };
+      }
+    }
+    if (cat === 'COOLER' && raw.coolerType === 'AIR' && raw.radiatorSizeMm !== undefined) {
+      return { ok: false, detail: 'AIR cooler cannot declare radiatorSizeMm' };
+    }
+    return { ok: true, item: { ...raw, id, category: cat, name, manufacturer, verification } };
+  };
 
   const evaluateBuild = (rec: MockBuildRecord) => {
     const resolved = rec.entries
@@ -407,10 +466,34 @@ export function createMockJavaBridge(options?: {
     const method = req.method.toUpperCase();
     const [pathname, queryStr] = req.path.split('?');
     const params = new URLSearchParams(queryStr ?? '');
-    const parsedBody =
-      req.body && (req.contentType ?? 'application/json').includes('json')
-        ? (JSON.parse(req.body) as Record<string, unknown>)
-        : {};
+    let parsedBody: Record<string, unknown> = {};
+    if (req.body && (req.contentType ?? 'application/json').includes('json')) {
+      try {
+        const parsed = JSON.parse(req.body) as unknown;
+        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+          return {
+            status: 400,
+            contentType: 'application/problem+json',
+            body: JSON.stringify({
+              status: 400,
+              code: 'malformed-request',
+              detail: 'Expected JSON object',
+            }),
+          };
+        }
+        parsedBody = parsed as Record<string, unknown>;
+      } catch {
+        return {
+          status: 400,
+          contentType: 'application/problem+json',
+          body: JSON.stringify({
+            status: 400,
+            code: 'malformed-request',
+            detail: 'Malformed JSON body',
+          }),
+        };
+      }
+    }
 
     if (method === 'GET' && pathname === '/api/v1/health') {
       return {
@@ -439,7 +522,7 @@ export function createMockJavaBridge(options?: {
             availability: null,
             merchant: b.seller,
             productUrl: b.url,
-            possiblyOutdated: false,
+            possiblyOutdated: isPriceOlderThan30Days(b.observedAt),
           };
         }
       }
@@ -454,8 +537,36 @@ export function createMockJavaBridge(options?: {
       };
     }
 
+    const compPricesMatch = pathname.match(/^\/api\/v1\/prices\/([^/]+)$/);
+    if (method === 'GET' && compPricesMatch && compPricesMatch[1] !== 'import') {
+      const cid = decodeURIComponent(compPricesMatch[1]);
+      const rows = storedPrices
+        .filter((p) => p.componentId === cid)
+        .sort((a, b) => a.priceUah - b.priceUah);
+      const b = selectBestLocalPrice(storedPrices, cid);
+      return {
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          componentId: cid,
+          best: b
+            ? {
+                unitPriceUah: b.priceUah,
+                source: 'LOCAL',
+                asOf: `${b.observedAt}T00:00:00Z`,
+                availability: null,
+                merchant: b.seller,
+                productUrl: b.url,
+                possiblyOutdated: isPriceOlderThan30Days(b.observedAt),
+              }
+            : null,
+          rows,
+        }),
+      };
+    }
+
     if (method === 'POST' && pathname === '/api/v1/prices/import') {
-      const parsed = parsePriceCsv(req.body ?? '', validIds, { requireUrl: false });
+      const parsed = parsePriceCsv(req.body ?? '', new Set(byId.keys()), { requireUrl: false });
       if (!parsed.ok) {
         return {
           status: 400,
@@ -493,6 +604,203 @@ export function createMockJavaBridge(options?: {
         status: 200,
         contentType: 'application/json',
         body: JSON.stringify({ items: out, total: out.length }),
+      };
+    }
+
+    if (method === 'POST' && pathname === '/api/v1/catalog/components') {
+      const checked = validateRawComponent(parsedBody);
+      if (!checked.ok) {
+        return {
+          status: 400,
+          contentType: 'application/problem+json',
+          body: JSON.stringify({ status: 400, code: 'validation', detail: checked.detail }),
+        };
+      }
+      const id = String(checked.item.id);
+      if (byId.has(id)) {
+        return {
+          status: 409,
+          contentType: 'application/problem+json',
+          body: JSON.stringify({
+            status: 409,
+            code: 'duplicate-id',
+            detail: `Duplicate component id: ${id}`,
+          }),
+        };
+      }
+      items.push(checked.item);
+      byId.set(id, checked.item);
+      return {
+        status: 201,
+        contentType: 'application/json',
+        body: JSON.stringify(checked.item),
+      };
+    }
+
+    const compMatch = pathname.match(/^\/api\/v1\/catalog\/components\/([^/]+)$/);
+    if (compMatch) {
+      const id = decodeURIComponent(compMatch[1]);
+      if (method === 'GET') {
+        const found = byId.get(id);
+        if (!found) {
+          return {
+            status: 404,
+            contentType: 'application/problem+json',
+            body: JSON.stringify({ status: 404, code: 'not-found', detail: `Component ${id} not found` }),
+          };
+        }
+        return { status: 200, contentType: 'application/json', body: JSON.stringify(found) };
+      }
+      if (method === 'PUT') {
+        const existing = byId.get(id);
+        if (!existing) {
+          return {
+            status: 404,
+            contentType: 'application/problem+json',
+            body: JSON.stringify({ status: 404, code: 'not-found', detail: `Component ${id} not found` }),
+          };
+        }
+        const checked = validateRawComponent(parsedBody);
+        if (!checked.ok) {
+          return {
+            status: 400,
+            contentType: 'application/problem+json',
+            body: JSON.stringify({ status: 400, code: 'validation', detail: checked.detail }),
+          };
+        }
+        if (String(checked.item.id) !== id) {
+          return {
+            status: 400,
+            contentType: 'application/problem+json',
+            body: JSON.stringify({
+              status: 400,
+              code: 'validation',
+              detail: `Body id ${String(checked.item.id)} does not match path id ${id}`,
+            }),
+          };
+        }
+        if (existing.category !== checked.item.category) {
+          return {
+            status: 400,
+            contentType: 'application/problem+json',
+            body: JSON.stringify({
+              status: 400,
+              code: 'validation',
+              detail: `Component ${id} is ${String(existing.category)} and cannot be replaced by ${String(checked.item.category)}`,
+            }),
+          };
+        }
+        const idx = items.findIndex((i) => i.id === id);
+        if (idx >= 0) items[idx] = checked.item;
+        byId.set(id, checked.item);
+        return { status: 200, contentType: 'application/json', body: JSON.stringify(checked.item) };
+      }
+      if (method === 'DELETE') {
+        if (!byId.has(id)) {
+          return {
+            status: 404,
+            contentType: 'application/problem+json',
+            body: JSON.stringify({ status: 404, code: 'not-found', detail: `Component ${id} not found` }),
+          };
+        }
+        byId.delete(id);
+        const idx = items.findIndex((i) => i.id === id);
+        if (idx >= 0) items.splice(idx, 1);
+        return { status: 204, contentType: null, body: '' };
+      }
+    }
+
+    if (method === 'GET' && pathname === '/api/v1/catalog/export') {
+      return {
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ schemaVersion: 1, components: items }),
+      };
+    }
+
+    if (method === 'POST' && pathname === '/api/v1/catalog/import') {
+      const mode = params.get('mode') ?? 'ADD_ONLY';
+      if (mode !== 'ADD_ONLY' && mode !== 'UPSERT') {
+        return {
+          status: 400,
+          contentType: 'application/problem+json',
+          body: JSON.stringify({ status: 400, code: 'malformed-request', detail: `Invalid mode ${mode}` }),
+        };
+      }
+      if (parsedBody.schemaVersion !== 1 || !Array.isArray(parsedBody.components)) {
+        return {
+          status: 400,
+          contentType: 'application/problem+json',
+          body: JSON.stringify({
+            status: 400,
+            code: 'invalid-document',
+            detail: 'Catalog document must have schemaVersion: 1 and components array',
+          }),
+        };
+      }
+      // All-or-nothing validation pass before mutating state
+      const staged: Array<Record<string, unknown>> = [];
+      const seenInBatch = new Set<string>();
+      for (const entry of parsedBody.components) {
+        if (!entry || typeof entry !== 'object' || Array.isArray(entry)) {
+          return {
+            status: 400,
+            contentType: 'application/problem+json',
+            body: JSON.stringify({ status: 400, code: 'invalid-document', detail: 'Invalid component entry' }),
+          };
+        }
+        const checked = validateRawComponent(entry as Record<string, unknown>);
+        if (!checked.ok) {
+          return {
+            status: 400,
+            contentType: 'application/problem+json',
+            body: JSON.stringify({ status: 400, code: 'validation', detail: checked.detail }),
+          };
+        }
+        const cid = String(checked.item.id);
+        if (seenInBatch.has(cid)) {
+          return {
+            status: 409,
+            contentType: 'application/problem+json',
+            body: JSON.stringify({ status: 409, code: 'duplicate-id', detail: `Duplicate id in batch: ${cid}` }),
+          };
+        }
+        seenInBatch.add(cid);
+        const existing = byId.get(cid);
+        if (existing) {
+          if (mode === 'ADD_ONLY') {
+            return {
+              status: 409,
+              contentType: 'application/problem+json',
+              body: JSON.stringify({ status: 409, code: 'duplicate-id', detail: `Component ${cid} already exists` }),
+            };
+          }
+          if (existing.category !== checked.item.category) {
+            return {
+              status: 400,
+              contentType: 'application/problem+json',
+              body: JSON.stringify({
+                status: 400,
+                code: 'validation',
+                detail: `Component ${cid} category mismatch`,
+              }),
+            };
+          }
+        }
+        staged.push(checked.item);
+      }
+      // Commit atomically
+      for (const item of staged) {
+        const cid = String(item.id);
+        const idx = items.findIndex((i) => i.id === cid);
+        if (idx >= 0) items[idx] = item;
+        else items.push(item);
+        byId.set(cid, item);
+      }
+      return {
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ imported: staged.length, catalogSize: items.length }),
       };
     }
 
@@ -685,6 +993,133 @@ export function createMockJavaBridge(options?: {
         status: 200,
         contentType: 'application/json',
         body: JSON.stringify(evaluateBuild(rec)),
+      };
+    }
+
+    const budgetMatch = pathname.match(/^\/api\/v1\/builds\/([^/]+)\/budget$/);
+    if (budgetMatch && method === 'GET') {
+      const id = decodeURIComponent(budgetMatch[1]);
+      const rec = builds.get(id);
+      if (!rec) return { status: 404, body: '{}', contentType: 'application/json' };
+      const budgetParam = params.get('budgetUah');
+      const budgetUah = budgetParam ? Number(budgetParam) : NaN;
+      if (!Number.isFinite(budgetUah) || budgetUah <= 0) {
+        return {
+          status: 400,
+          contentType: 'application/problem+json',
+          body: JSON.stringify({ status: 400, code: 'validation', detail: 'budgetUah must be > 0' }),
+        };
+      }
+      let knownTotal = 0;
+      let pricedCount = 0;
+      let unpricedLineCount = 0;
+      const unpricedComponentIds: string[] = [];
+      let includesLocal = false;
+      let includesManual = false;
+      let anyPossiblyOutdated = false;
+      let oldestLocalObservedAt: string | null = null;
+      let earliestManualEnteredAt: string | null = null;
+
+      const lines = rec.entries.map((entry) => {
+        const manual = rec.manualPrices[entry.componentId];
+        if (manual) {
+          includesManual = true;
+          if (!earliestManualEnteredAt || manual.enteredAt < earliestManualEnteredAt) {
+            earliestManualEnteredAt = manual.enteredAt;
+          }
+          const lineTotalUah = Math.round(manual.priceUah * entry.quantity * 100) / 100;
+          knownTotal += lineTotalUah;
+          pricedCount += 1;
+          return {
+            componentId: entry.componentId,
+            category: entry.category,
+            quantity: entry.quantity,
+            price: {
+              unitPriceUah: manual.priceUah,
+              source: 'MANUAL',
+              asOf: manual.enteredAt,
+              availability: null,
+              merchant: null,
+              productUrl: null,
+              possiblyOutdated: false,
+            },
+            lineTotalUah,
+          };
+        }
+        const best = selectBestLocalPrice(storedPrices, entry.componentId);
+        if (best) {
+          includesLocal = true;
+          const aged = isPriceOlderThan30Days(best.observedAt);
+          if (aged) anyPossiblyOutdated = true;
+          const asOf = `${best.observedAt}T00:00:00Z`;
+          if (!oldestLocalObservedAt || asOf < oldestLocalObservedAt) {
+            oldestLocalObservedAt = asOf;
+          }
+          const lineTotalUah = Math.round(best.priceUah * entry.quantity * 100) / 100;
+          knownTotal += lineTotalUah;
+          pricedCount += 1;
+          return {
+            componentId: entry.componentId,
+            category: entry.category,
+            quantity: entry.quantity,
+            price: {
+              unitPriceUah: best.priceUah,
+              source: 'LOCAL',
+              asOf,
+              availability: null,
+              merchant: best.seller,
+              productUrl: best.url,
+              possiblyOutdated: aged,
+            },
+            lineTotalUah,
+          };
+        }
+        unpricedLineCount += 1;
+        unpricedComponentIds.push(entry.componentId);
+        return {
+          componentId: entry.componentId,
+          category: entry.category,
+          quantity: entry.quantity,
+          price: null,
+          lineTotalUah: null,
+        };
+      });
+
+      const pricesAvailable = pricedCount > 0;
+      const roundedTotal = pricesAvailable ? Math.round(knownTotal * 100) / 100 : null;
+      let status: 'FITS' | 'OVER' | 'UNKNOWN';
+      if (!pricesAvailable) {
+        status = 'UNKNOWN';
+      } else if (roundedTotal! > budgetUah) {
+        status = 'OVER';
+      } else if (unpricedLineCount > 0) {
+        status = 'UNKNOWN';
+      } else {
+        status = 'FITS';
+      }
+
+      return {
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          budgetUah,
+          status,
+          knownTotalUah: roundedTotal,
+          unpricedLineCount,
+          unpricedComponentIds,
+          pricesAvailable,
+          provenance: {
+            allLive: false,
+            includesLocal,
+            oldestLocalObservedAt,
+            anyPossiblyOutdated,
+            includesStale: false,
+            oldestStaleObservedAt: null,
+            includesManual,
+            earliestManualEnteredAt,
+          },
+          lines,
+        }),
       };
     }
 

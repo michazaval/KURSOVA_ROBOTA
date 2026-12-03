@@ -1,12 +1,15 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   buildCatalogSearchQuery,
+  fetchJavaBuildBudget,
   fetchJavaCompatibleIds,
+  fetchJavaComponentPrices,
   importJavaPricesCsv,
   loadJavaCatalog,
   loadJavaLocalPrices,
   parseBuildView,
   parseClaudeCompatibilityReport,
+  parseJavaBudgetEvaluation,
   parseJavaComponentToDto,
   probeLocalJavaCore,
   requestJavaRecommendation,
@@ -74,9 +77,16 @@ describe('Electron Security & Local Loopback IPC Guards (P1-3)', () => {
     ).toBe(true);
   });
 
-  it('strictly allowlists offline local API routes (blocks /api/v1/network*, catalog mutations, traversal)', () => {
+  it('strictly allowlists offline local API routes (allows FR02 catalog CRUD/import/export; blocks /api/v1/network*, traversal, unlisted methods)', () => {
     expect(isAllowedLocalApiPath('/api/v1/health', 'GET')).toBe(true);
     expect(isAllowedLocalApiPath('/api/v1/catalog/components?category=CPU&limit=500', 'GET')).toBe(true);
+    expect(isAllowedLocalApiPath('/api/v1/catalog/components', 'POST')).toBe(true);
+    expect(isAllowedLocalApiPath('/api/v1/catalog/components/cpu-ryzen-7-7800x3d', 'GET')).toBe(true);
+    expect(isAllowedLocalApiPath('/api/v1/catalog/components/cpu-ryzen-7-7800x3d', 'PUT')).toBe(true);
+    expect(isAllowedLocalApiPath('/api/v1/catalog/components/cpu-ryzen-7-7800x3d', 'DELETE')).toBe(true);
+    expect(isAllowedLocalApiPath('/api/v1/catalog/import?mode=ADD_ONLY', 'POST')).toBe(true);
+    expect(isAllowedLocalApiPath('/api/v1/catalog/import?mode=UPSERT', 'POST')).toBe(true);
+    expect(isAllowedLocalApiPath('/api/v1/catalog/export', 'GET')).toBe(true);
     expect(isAllowedLocalApiPath('/api/v1/recommendations', 'POST')).toBe(true);
     expect(isAllowedLocalApiPath('/api/v1/prices', 'GET')).toBe(true);
     expect(isAllowedLocalApiPath('/api/v1/prices/import', 'POST')).toBe(true);
@@ -87,7 +97,12 @@ describe('Electron Security & Local Loopback IPC Guards (P1-3)', () => {
     expect(isAllowedLocalApiPath('/api/v1/network', 'GET')).toBe(false);
     expect(isAllowedLocalApiPath('/api/v1/network/check', 'POST')).toBe(false);
     expect(isAllowedLocalApiPath('/api/v1/catalog/components', 'DELETE')).toBe(false);
-    expect(isAllowedLocalApiPath('/api/v1/catalog/import', 'POST')).toBe(false);
+    expect(isAllowedLocalApiPath('/api/v1/catalog/components', 'PUT')).toBe(false);
+    expect(isAllowedLocalApiPath('/api/v1/catalog/components/.', 'GET')).toBe(false);
+    expect(isAllowedLocalApiPath('/api/v1/catalog/components/id;x=1', 'GET')).toBe(false);
+    expect(isAllowedLocalApiPath('/api/v1/catalog/components/a/b', 'GET')).toBe(false);
+    expect(isAllowedLocalApiPath('/api/v1/catalog/import', 'DELETE')).toBe(false);
+    expect(isAllowedLocalApiPath('/api/v1/catalog/export', 'POST')).toBe(false);
     expect(isAllowedLocalApiPath('/api/v1/../admin', 'GET')).toBe(false);
     expect(isAllowedLocalApiPath('/api/v1/%2e%2e/admin', 'GET')).toBe(false);
     expect(isAllowedLocalApiPath('/api/v1/health#frag', 'GET')).toBe(false);
@@ -195,16 +210,108 @@ describe('Claude PR #6 Java Contract Alignment (Offline-Local Only)', () => {
         return mock.bridge.apiRequest(req);
       },
     };
-    const prices = await loadJavaLocalPrices();
-    expect(prices).toHaveLength(1);
-    expect(prices[0].priceUah).toBe(18499.5);
-    expect(prices[0].observedAt).toBe('2026-12-01');
+    const pricesRes = await loadJavaLocalPrices();
+    expect(pricesRes.ok).toBe(true);
+    if (pricesRes.ok) {
+      expect(pricesRes.records).toHaveLength(1);
+      expect(pricesRes.records[0].priceUah).toBe(18499.5);
+      expect(pricesRes.records[0].observedAt).toBe('2026-12-01');
+    }
     const imp = await importJavaPricesCsv(
       'componentId;priceUah;seller;url;observedAt\ncpu-ryzen-7-7800x3d;18499.50;Rozetka;;2026-12-01',
     );
     expect(imp.ok).toBe(true);
 
     expect(parseJavaComponentToDto({ id: 'bad', category: 'INVALID' })).toBeNull();
+  });
+
+  it('fetches authoritative Java GET /builds/{id}/budget and GET /prices/{componentId} seller breakdown (#26)', async () => {
+    const mock = createMockJavaBridge();
+    window.forgeBridge = mock.bridge;
+
+    // Import multi-seller prices for the same component
+    const csv = [
+      'componentId;priceUah;seller;url;observedAt',
+      'cpu-ryzen-7-7800x3d;19500.00;Rozetka;https://rozetka.com.ua/cpu;2026-12-01',
+      'cpu-ryzen-7-7800x3d;18250.50;Telemart;https://telemart.ua/cpu;2026-10-01',
+      'gpu-rtx-4070-super;28000.00;Telemart;https://telemart.ua/gpu;2026-11-30',
+    ].join('\n');
+    const imp = await importJavaPricesCsv(csv);
+    expect(imp.ok).toBe(true);
+
+    // Multi-seller breakdown sorted lowest UAH first
+    const offers = await fetchJavaComponentPrices('cpu-ryzen-7-7800x3d');
+    expect(offers).toHaveLength(2);
+    expect(offers[0].seller).toBe('Telemart');
+    expect(offers[0].priceUah).toBe(18250.5);
+    expect(offers[1].seller).toBe('Rozetka');
+
+    // Sync a 2-part build and query authoritative Java /budget
+    const twoPartBuild: PCBuildDto = {
+      ...createEmptyBuild('FORGE Budget API Test'),
+      id: 'build-budget-api-1',
+      slots: {
+        CPU: 'cpu-ryzen-7-7800x3d',
+        MOTHERBOARD: null,
+        MEMORY: null,
+        GPU: 'gpu-rtx-4070-super',
+        STORAGE: null,
+        PSU: null,
+        CASE: null,
+        COOLER: null,
+      },
+      entries: [
+        { componentId: 'cpu-ryzen-7-7800x3d', category: 'CPU', quantity: 1 },
+        { componentId: 'gpu-rtx-4070-super', category: 'GPU', quantity: 1 },
+      ],
+    };
+    const synced = await syncBuildAndFetchCompatibility(twoPartBuild, TEST_CATALOG);
+    expect(synced.ok).toBe(true);
+    if (!synced.ok) return;
+
+    // FITS with aged LOCAL price warning
+    const fits = await fetchJavaBuildBudget(synced.remoteBuildId, 50000);
+    expect(fits.ok).toBe(true);
+    if (fits.ok) {
+      expect(fits.evaluation.authority).toBe('JAVA_API');
+      expect(fits.evaluation.pricesAvailable).toBe(true);
+      expect(fits.evaluation.fitStatus).toBe('FITS');
+      expect(fits.evaluation.knownTotalUah).toBe(46250.5);
+      expect(fits.evaluation.hasAgedLocalPrices).toBe(true);
+      expect(fits.evaluation.qualifierUk).toContain('може бути неактуальною');
+    }
+
+    // OVER when budget is below known total
+    const over = await fetchJavaBuildBudget(synced.remoteBuildId, 40000);
+    expect(over.ok).toBe(true);
+    if (over.ok) {
+      expect(over.evaluation.fitStatus).toBe('OVER');
+      expect(over.evaluation.knownTotalUah).toBe(46250.5);
+    }
+
+    // UNKNOWN with knownTotalUah: null NEVER invents 0 ₴
+    const zeroParsed = parseJavaBudgetEvaluation({
+      budgetUah: 50000,
+      status: 'UNKNOWN',
+      knownTotalUah: null,
+      unpricedLineCount: 2,
+      unpricedComponentIds: ['cpu-ryzen-7-7800x3d', 'gpu-rtx-4070-super'],
+      pricesAvailable: false,
+      provenance: {
+        allLive: false,
+        includesLocal: false,
+        oldestLocalObservedAt: null,
+        anyPossiblyOutdated: false,
+        includesStale: false,
+        oldestStaleObservedAt: null,
+        includesManual: false,
+        earliestManualEnteredAt: null,
+      },
+      lines: [],
+    });
+    expect(zeroParsed?.pricesAvailable).toBe(false);
+    expect(zeroParsed?.fitStatus).toBe('UNKNOWN');
+    expect(zeroParsed?.qualifierUk).toBe('бюджет не перевірено — немає цін');
   });
 
   it('builds query strings matching exact PR #6 Component.putSpecs() keys incl. storageInterface', () => {

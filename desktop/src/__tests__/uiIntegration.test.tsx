@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
 import { LOCAL_PRICE_HEADER } from '../data/localPrices';
 import { resetJavaSyncCacheForTests } from '../data/apiClient';
 import { createMockJavaBridge } from './testFixtures';
@@ -9,6 +9,7 @@ vi.mock('../scene/ForgeViewport3D', () => ({
 }));
 
 import { App } from '../App';
+import { ForgeProvider, useForge } from '../store/useForgeStore';
 
 beforeEach(() => {
   window.localStorage.clear();
@@ -68,6 +69,37 @@ describe('FORGE Desktop UI Integration (PRD v1.2 Offline Release)', () => {
     expect(screen.queryByRole('button', { name: /потоки повітря/i })).toBeNull();
 
     expect(screen.getByText(/3D-геометрія орієнтовна/i)).toBeTruthy();
+  });
+
+  it('hides the previous component’s sellers while the next selection loads', async () => {
+    const mock = createMockJavaBridge({ available: true });
+    const cpuId = 'cpu-ryzen-7-7800x3d';
+    const gpuId = 'gpu-rtx-4070-super';
+    const offers = (componentId: string, seller: string) => ({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ componentId, rows: [
+        { componentId, seller, priceUah: 10000, observedAt: '2026-12-02', url: null },
+      ] }),
+    });
+    let finishCpu!: (result: ReturnType<typeof offers>) => void;
+    const pendingCpu = new Promise<ReturnType<typeof offers>>((resolve) => { finishCpu = resolve; });
+    window.forgeBridge = {
+      ...mock.bridge,
+      apiRequest: async (req) => {
+        if (req.path === `/api/v1/prices/${gpuId}`) return offers(gpuId, 'GPU Store');
+        if (req.path === `/api/v1/prices/${cpuId}`) return pendingCpu;
+        return mock.bridge.apiRequest(req);
+      },
+    };
+    const { result } = renderHook(useForge, { wrapper: ForgeProvider });
+    await waitFor(() => expect(result.current.selectedComponentPrices[0]?.seller).toBe('GPU Store'));
+
+    act(() => result.current.setSelectedSlot('CPU'));
+    expect(result.current.selectedComponentPrices).toEqual([]);
+
+    await act(async () => { finishCpu(offers(cpuId, 'CPU Store')); });
+    await waitFor(() => expect(result.current.selectedComponentPrices[0]?.seller).toBe('CPU Store'));
   });
 
   it('wires FR09 Java POST /api/v1/recommendations inside BeginnerGuide and applies recommended build', async () => {
@@ -145,6 +177,7 @@ describe('FORGE Desktop UI Integration (PRD v1.2 Offline Release)', () => {
     const validCsv = [
       LOCAL_PRICE_HEADER,
       'gpu-rtx-4070-super;28000;Telemart;https://telemart.ua/gpu;2026-11-30',
+      'gpu-rtx-4070-super;29500;Rozetka;https://rozetka.com.ua/gpu;2026-12-01',
       'cpu-ryzen-7-7800x3d;18000;Rozetka;https://rozetka.com.ua/cpu;2026-10-01',
     ].join('\n');
 
@@ -160,16 +193,22 @@ describe('FORGE Desktop UI Integration (PRD v1.2 Offline Release)', () => {
 
     expect(screen.queryByText(/В наявності/i)).toBeNull();
 
-    // Atomic bad CSV rejection preserves prior prices
+    // Atomic bad CSV rejection preserves prior prices AND shows persistent per-line error banner with dismiss (#26)
     const badCsv = `${LOCAL_PRICE_HEADER}\nunknown-part;9999;BadShop;;2026-12-01`;
     const badFile = new File([badCsv], 'bad.csv', { type: 'text/csv' });
     Object.defineProperty(badFile, 'text', { value: async () => badCsv });
     fireEvent.change(csvInput, { target: { files: [badFile] } });
 
     await waitFor(() => {
-      expect(screen.getByText(/невідомий componentId/i)).toBeTruthy();
+      expect(screen.getByRole('alert')).toBeTruthy();
+      expect(screen.getAllByText(/невідомий componentId/i).length).toBeGreaterThan(0);
     });
     expect(screen.getAllByText(/ціна станом на 30\.11\.2026/i).length).toBeGreaterThan(0);
+
+    fireEvent.click(screen.getByRole('button', { name: /Закрити помилку імпорту CSV/i }));
+    await waitFor(() => {
+      expect(screen.queryByRole('alert')).toBeNull();
+    });
 
     fireEvent.change(screen.getByLabelText(/Бюджет/i), { target: { value: '40000' } });
     fireEvent.change(screen.getByLabelText(/Ручна ціна для Відеокарта/i), {
@@ -178,11 +217,25 @@ describe('FORGE Desktop UI Integration (PRD v1.2 Offline Release)', () => {
 
     await waitFor(() => {
       expect(screen.getByText(/OVER/i)).toBeTruthy();
+      expect(screen.getByText(/Java FR09/i)).toBeTruthy();
     });
 
+    // Switch to StudioView: verify authoritative OVER verdict, inline manual price editor, and multi-seller /prices/{componentId} breakdown (#26)
     fireEvent.keyDown(window, { key: '1', altKey: true });
     await waitFor(() => {
       expect(screen.getByText(/OVER/i)).toBeTruthy();
+      expect(screen.getByText(/Продавці \(локальний файл\)/i)).toBeTruthy();
+      expect(screen.getByText(/^Telemart$/)).toBeTruthy();
+      expect(screen.getByText(/^Rozetka$/)).toBeTruthy();
+    });
+
+    // Clear manual price via inline Studio button and confirm manual draft clears cleanly
+    fireEvent.click(screen.getByRole('button', { name: /Скинути ручну ціну/i }));
+    await waitFor(() => {
+      const studioManualInput = screen.getByLabelText(
+        /Ручна ціна для NVIDIA GeForce RTX 4070 SUPER FE/i,
+      ) as HTMLInputElement;
+      expect(studioManualInput.value).toBe('');
     });
   });
 

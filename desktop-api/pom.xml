@@ -1,0 +1,87 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+    <parent>
+        <groupId>ua.forge</groupId>
+        <artifactId>forge-parent</artifactId>
+        <version>0.1.0-SNAPSHOT</version>
+    </parent>
+
+    <artifactId>forge-desktop-api</artifactId>
+    <name>FORGE desktop API</name>
+    <description>Local loopback-only Spring Boot API over forge-core, started and stopped by the Electron shell.</description>
+
+    <dependencies>
+        <dependency>
+            <groupId>ua.forge</groupId>
+            <artifactId>forge-core</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-webmvc</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springdoc</groupId>
+            <artifactId>springdoc-openapi-starter-webmvc-api</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-webmvc-test</artifactId>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+
+    <build>
+        <resources>
+            <resource>
+                <directory>src/main/resources</directory>
+            </resource>
+            <resource>
+                <directory>${project.basedir}/../data/catalog</directory>
+                <targetPath>seed</targetPath>
+                <includes>
+                    <include>catalog.json</include>
+                </includes>
+            </resource>
+            <!-- Demo seed catalog has a single source of truth in data/samples. -->
+            <resource>
+                <directory>${project.basedir}/../data/samples</directory>
+                <targetPath>seed</targetPath>
+                <includes>
+                    <include>catalog.sample.json</include>
+                </includes>
+            </resource>
+            <!-- Offline guides and glossary (FR08): single source of truth in data/guides. -->
+            <resource>
+                <directory>${project.basedir}/../data/guides</directory>
+                <targetPath>seed/guides</targetPath>
+                <includes>
+                    <include>*.json</include>
+                </includes>
+            </resource>
+            <!-- Curated price file (FR10, data PR): optional until it lands in data/prices/prices.csv. -->
+            <resource>
+                <directory>${project.basedir}/../data/prices</directory>
+                <targetPath>seed</targetPath>
+                <includes>
+                    <include>prices.csv</include>
+                </includes>
+            </resource>
+        </resources>
+        <plugins>
+            <plugin>
+                <groupId>org.springframework.boot</groupId>
+                <artifactId>spring-boot-maven-plugin</artifactId>
+                <executions>
+                    <execution>
+                        <goals>
+                            <goal>repackage</goal>
+                        </goals>
+                    </execution>
+                </executions>
+            </plugin>
+        </plugins>
+    </build>
+</project>

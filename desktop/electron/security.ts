@@ -1,3 +1,5 @@
+import { isAllowedApiPath } from './javaApi.js';
+
 export const ALLOWED_EXTERNAL_PROTOCOLS = new Set(['https:']);
 
 export function isSafeExternalUrl(rawUrl: string): boolean {
@@ -84,29 +86,21 @@ export function parseSafePort(raw: string | undefined, fallback: number): number
 
 /**
  * Strict allowlist for offline PRD v1.2 local Java API routes.
- * Explicitly blocks `/api/v1/network*` (remote polling) and catalog mutations.
+ * Explicitly blocks `/api/v1/network*` (remote polling) and unknown/non-allowed paths.
+ * Allows catalog read/write/import/export routes per FR02 (#36).
  */
 export function isAllowedLocalApiPath(apiPath: string, method = 'GET'): boolean {
-  if (!apiPath.startsWith('/api/v1/')) return false;
-  const lower = apiPath.toLowerCase();
-  if (
-    lower.includes('..') ||
-    lower.includes('%2e') ||
-    lower.includes('%2f') ||
-    lower.includes('%5c') ||
-    lower.includes('\\') ||
-    lower.includes('#') ||
-    lower.includes('://') ||
-    lower.includes('\r') ||
-    lower.includes('\n')
-  ) {
-    return false;
-  }
+  if (!isAllowedApiPath(apiPath)) return false;
   const pathname = apiPath.split('?')[0];
   const m = method.toUpperCase();
 
   if (pathname === '/api/v1/health') return m === 'GET';
-  if (pathname === '/api/v1/catalog/components') return m === 'GET';
+  if (pathname === '/api/v1/catalog/components') return m === 'GET' || m === 'POST';
+  if (/^\/api\/v1\/catalog\/components\/(?!\.$)[^/;\s]+$/.test(pathname)) {
+    return m === 'GET' || m === 'PUT' || m === 'DELETE';
+  }
+  if (pathname === '/api/v1/catalog/import') return m === 'POST';
+  if (pathname === '/api/v1/catalog/export') return m === 'GET';
   if (pathname === '/api/v1/compatibility/check') return m === 'POST';
   if (pathname === '/api/v1/recommendations') return m === 'POST';
   if (pathname === '/api/v1/prices' || pathname.startsWith('/api/v1/prices/')) {
