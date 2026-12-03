@@ -117,7 +117,11 @@ matters", what to check) and `expert-compatibility-checklist`. No product specs 
   with a known price, so a fully priced proposal (FITS/OVER) is found whenever one exists within the budget and the search
   bounds; only if none exists, a second search allows unpriced parts, ranked after the priced ones, so they appear only where
   a category cannot otherwise be filled (status UNKNOWN, unpriced lines listed, and a hint when a category has no priced part
-  at all). Without a budget the ranking is unchanged. `budgetVerified` only when every proposed part is priced. Notes explain empty catalog / budget /
+  at all). Without a budget the ranking is unchanged by prices. For GAMING and WORKSTATION a "no cooler / no graphics card
+  yet" verdict does not rank candidates (those steps follow); BALANCED keeps preferring integrated graphics and a bundled
+  cooler. If that ranking finds no complete build, the same tier (priced-only first, then all)
+  is repeated with those verdicts kept, so a fully priced build still wins over one with unpriced parts. A candidate with
+  nothing to check ranks equal to PASS. The budget is spent greedily in assembly order, so the proposal is a valid choice, not "the best within budget". `budgetVerified` only when every proposed part is priced. Notes explain empty catalog / budget /
   no fit with the other choices, and a capped search.
 
 ## Upgrade suggestions (FR14)
