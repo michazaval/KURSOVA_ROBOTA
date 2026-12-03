@@ -22,6 +22,11 @@ import { useForge } from '../store/useForgeStore';
 import { formatObservedAt, formatUah, getComponentById } from '../data/buildSchema';
 import { formatIsoDateShortUk, MAX_PRICE_UAH } from '../data/localPrices';
 import { resolveEffectiveComponentPrice } from '../data/budget';
+import {
+  CSV_IMPORT_NEXT_ACTION_UK,
+  NO_PRICES_NEXT_ACTION_UK,
+  PARTIAL_PRICES_NEXT_ACTION_UK,
+} from '../data/emptyStateMessages';
 import { openSafeExternalUrl } from '../data/apiClient';
 import { CategoryIcon } from './Icons';
 import { DiagnosticsPanel, SEVERITY_STYLE } from './DiagnosticsPanel';
@@ -71,6 +76,7 @@ export const WorkspaceView: React.FC = () => {
     validation,
     localPrices,
     csvImportErrorUk,
+    setCsvImportErrorUk,
     clearCsvImportError,
     importPricesCsv,
     budgetEvaluation,
@@ -143,15 +149,30 @@ export const WorkspaceView: React.FC = () => {
     e.target.value = '';
     if (!file) return;
     if (file.size > MAX_CSV_IMPORT_BYTES) {
-      showToast('Файл завеликий: максимальний розмір CSV-файлу цін — 4 МБ.');
+      const msg = 'Файл завеликий: максимальний розмір CSV-файлу цін — 4 МБ.';
+      setCsvImportErrorUk(msg);
+      showToast(msg);
       return;
     }
-    const raw = await file.text();
+    let raw: string;
+    try {
+      raw = await file.text();
+    } catch {
+      const msg = 'Не вдалося прочитати вибраний CSV-файл цін з диска.';
+      setCsvImportErrorUk(msg);
+      showToast(msg);
+      return;
+    }
     const res = await importPricesCsv(raw);
     if (!res.ok) {
       showToast(res.errorUk);
     }
   };
+
+  const categoryTotalCount = useMemo(
+    () => catalog.filter((c) => c.category === filters.category).length,
+    [catalog, filters.category],
+  );
 
   return (
     <main className="forge-enter grid flex-1 grid-cols-[240px_1fr_360px] overflow-hidden bg-[var(--bg-canvas)] xl:grid-cols-[272px_1fr_404px]">
@@ -717,16 +738,69 @@ export const WorkspaceView: React.FC = () => {
           </div>
 
           {filteredCatalog.length === 0 ? (
-            <div className="forge-surface flex flex-col items-center justify-center gap-2.5 py-14 text-center">
-              <p className="text-sm font-medium text-[var(--text-primary)]">
-                За заданими фільтрами нічого не знайдено
-              </p>
-              <p className="text-xs text-[var(--text-muted)]">
-                Спробуйте послабити технічні обмеження або очистити пошуковий запит.
-              </p>
-              <button type="button" onClick={resetFilters} className="forge-btn forge-btn-accent mt-2">
-                Скинути фільтри
-              </button>
+            <div className="forge-surface flex flex-col items-center justify-center gap-2.5 px-6 py-14 text-center">
+              {categoryTotalCount === 0 ? (
+                <>
+                  <p className="text-sm font-medium text-[var(--text-primary)]">
+                    У категорії «{CATEGORY_META[filters.category].labelUk}» ще немає компонентів
+                  </p>
+                  <p className="max-w-[440px] text-xs leading-relaxed text-[var(--text-muted)]">
+                    Локальний каталог порожній для цієї категорії — додайте модель вручну або
+                    імпортуйте каталог JSON.
+                  </p>
+                  <div className="mt-2 flex flex-wrap items-center justify-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setCatalogModal({ type: 'create', initialCategory: filters.category })
+                      }
+                      className="forge-btn forge-btn-accent"
+                    >
+                      <Plus className="h-3.5 w-3.5" />
+                      <span>Додати компонент</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setCatalogModal({ type: 'import-export' })}
+                      className="forge-btn"
+                    >
+                      <FileJson className="h-3.5 w-3.5 text-[var(--accent)]" />
+                      <span>Імпорт каталогу JSON</span>
+                    </button>
+                  </div>
+                </>
+              ) : (
+                <>
+                  <p className="text-sm font-medium text-[var(--text-primary)]">
+                    {filters.query.trim()
+                      ? `За запитом «${filters.query.trim()}» нічого не знайдено`
+                      : 'За заданими фільтрами нічого не знайдено'}
+                  </p>
+                  <p className="max-w-[460px] text-xs leading-relaxed text-[var(--text-muted)]">
+                    {filters.compatibleOnly
+                      ? `Увімкнено «Приховати CONFLICT» — частину моделей (${categoryTotalCount} у категорії) приховано через несумісність із поточною збіркою. Вимкніть цей перемикач або скиньте фільтри.`
+                      : `У категорії доступно ${categoryTotalCount} поз. Спробуйте очистити пошуковий запит або послабити технічні обмеження.`}
+                  </p>
+                  <div className="mt-2 flex flex-wrap items-center justify-center gap-2">
+                    <button
+                      type="button"
+                      onClick={resetFilters}
+                      className="forge-btn forge-btn-accent"
+                    >
+                      Скинути фільтри
+                    </button>
+                    {filters.compatibleOnly && (
+                      <button
+                        type="button"
+                        onClick={() => updateFilters({ compatibleOnly: false })}
+                        className="forge-btn"
+                      >
+                        Показати всі моделі
+                      </button>
+                    )}
+                  </div>
+                </>
+              )}
             </div>
           ) : (
             <div className="overflow-x-auto rounded-[var(--radius-panel)] border border-[var(--border-subtle)] bg-[var(--bg-elevated)]">
@@ -1096,37 +1170,50 @@ export const WorkspaceView: React.FC = () => {
 
           {/* FR10 Zero-price state CTA or Budget Verdict */}
           {!budgetEvaluation.pricesAvailable ? (
-            <div className="mt-2 flex items-center justify-between gap-2 rounded-[8px] border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 py-1.5">
-              <span className="font-mono text-[10px] text-[var(--status-unknown)]">
-                бюджет не перевірено — немає цін
+            <div className="mt-2 flex flex-col gap-1.5 rounded-[8px] border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 py-2">
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-mono text-[10px] text-[var(--status-unknown)]">
+                  бюджет не перевірено — немає цін
+                </span>
+                <button
+                  type="button"
+                  onClick={() => csvInputRef.current?.click()}
+                  className="forge-btn shrink-0 !px-2 !py-1 text-[10.5px]"
+                >
+                  <FileSpreadsheet className="h-3 w-3 text-[var(--accent)]" />
+                  <span>Імпорт CSV</span>
+                </button>
+              </div>
+              <span className="text-[10px] leading-snug text-[var(--text-muted)]">
+                {NO_PRICES_NEXT_ACTION_UK}
               </span>
-              <button
-                type="button"
-                onClick={() => csvInputRef.current?.click()}
-                className="forge-btn !px-2 !py-1 text-[10.5px]"
-              >
-                <FileSpreadsheet className="h-3 w-3 text-[var(--accent)]" />
-                <span>Імпорт CSV</span>
-              </button>
             </div>
           ) : (
             <>
               {budgetEvaluation.fitStatus !== 'NO_BUDGET' && (
-                <div className="mt-2 flex items-center justify-between gap-2 rounded-[8px] border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 py-1.5 font-mono text-[10px]">
-                  <span
-                    className={
-                      budgetEvaluation.fitStatus === 'FITS'
-                        ? 'text-[var(--status-pass)]'
-                        : budgetEvaluation.fitStatus === 'OVER'
-                          ? 'text-[var(--status-conflict)]'
-                          : 'text-[var(--status-unknown)]'
-                    }
-                  >
-                    {budgetEvaluation.qualifierUk}
-                  </span>
-                  <span className="shrink-0 text-[var(--text-secondary)]">
-                    {formatUah(budgetEvaluation.knownTotalUah)}
-                  </span>
+                <div className="mt-2 flex flex-col gap-1 rounded-[8px] border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 py-1.5">
+                  <div className="flex items-center justify-between gap-2 font-mono text-[10px]">
+                    <span
+                      className={
+                        budgetEvaluation.fitStatus === 'FITS'
+                          ? 'text-[var(--status-pass)]'
+                          : budgetEvaluation.fitStatus === 'OVER'
+                            ? 'text-[var(--status-conflict)]'
+                            : 'text-[var(--status-unknown)]'
+                      }
+                    >
+                      {budgetEvaluation.qualifierUk}
+                    </span>
+                    <span className="shrink-0 text-[var(--text-secondary)]">
+                      {formatUah(budgetEvaluation.knownTotalUah)}
+                    </span>
+                  </div>
+                  {budgetEvaluation.fitStatus === 'UNKNOWN' &&
+                    budgetEvaluation.unpricedLineCount > 0 && (
+                      <span className="text-[10px] leading-snug text-[var(--text-muted)]">
+                        {PARTIAL_PRICES_NEXT_ACTION_UK}
+                      </span>
+                    )}
                 </div>
               )}
               {budgetEvaluation.hasAgedLocalPrices && (
@@ -1137,20 +1224,32 @@ export const WorkspaceView: React.FC = () => {
             </>
           )}
 
-          {/* Persistent per-line CSV import error banner (#26 / FR10) */}
+          {/* Persistent per-line CSV import error banner (#26 / #67 / FR10) */}
           {csvImportErrorUk && (
             <div
               role="alert"
-              className="mt-2 flex items-start justify-between gap-2 rounded-[8px] border border-red-500/35 bg-red-500/10 px-2.5 py-2 text-[10.5px] leading-snug text-[var(--status-conflict)]"
+              className="mt-2 flex flex-col gap-1.5 rounded-[8px] border border-red-500/35 bg-red-500/10 px-2.5 py-2 text-[10.5px] leading-snug text-[var(--status-conflict)]"
             >
-              <span className="min-w-0 break-words font-mono">{csvImportErrorUk}</span>
+              <div className="flex items-start justify-between gap-2">
+                <span className="min-w-0 break-words font-mono">{csvImportErrorUk}</span>
+                <button
+                  type="button"
+                  onClick={clearCsvImportError}
+                  aria-label="Закрити помилку імпорту CSV"
+                  className="shrink-0 rounded-[4px] p-0.5 text-[var(--status-conflict)] opacity-80 transition-opacity hover:opacity-100"
+                >
+                  <X className="h-3 w-3" />
+                </button>
+              </div>
+              <span className="text-[10px] text-[var(--text-secondary)]">
+                {CSV_IMPORT_NEXT_ACTION_UK}
+              </span>
               <button
                 type="button"
-                onClick={clearCsvImportError}
-                aria-label="Закрити помилку імпорту CSV"
-                className="shrink-0 rounded-[4px] p-0.5 text-[var(--status-conflict)] opacity-80 transition-opacity hover:opacity-100"
+                onClick={() => csvInputRef.current?.click()}
+                className="forge-btn self-start !px-2 !py-1 text-[10px]"
               >
-                <X className="h-3 w-3" />
+                Спробувати інший CSV
               </button>
             </div>
           )}

@@ -92,7 +92,11 @@ export interface ForgeStateContextValue {
   localPrices: LocalPriceRecord[];
   selectedComponentPrices: LocalPriceRecord[];
   csvImportErrorUk: string | null;
+  setCsvImportErrorUk: (err: string | null) => void;
   clearCsvImportError: () => void;
+  buildImportErrorUk: string | null;
+  setBuildImportErrorUk: (err: string | null) => void;
+  clearBuildImportError: () => void;
   importPricesCsv: (
     raw: string,
   ) => Promise<{ ok: true; count: number } | { ok: false; errorUk: string }>;
@@ -391,6 +395,7 @@ export const ForgeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     rows: LocalPriceRecord[];
   } | null>(null);
   const [csvImportErrorUk, setCsvImportErrorUk] = useState<string | null>(null);
+  const [buildImportErrorUk, setBuildImportErrorUk] = useState<string | null>(null);
   const [javaBudgetEvaluation, setJavaBudgetEvaluation] = useState<BudgetEvaluationDto | null>(null);
   const [selectedSlot, setSelectedSlotState] = useState<ComponentCategory>('GPU');
   const [lastInstalledSlot, setLastInstalledSlot] = useState<{
@@ -1003,12 +1008,16 @@ export const ForgeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   const exportBuildJson = useCallback(() => serializeBuildJson(build), [build]);
 
+  const clearBuildImportError = useCallback(() => setBuildImportErrorUk(null), []);
+
   const importBuildJson = useCallback(
     (raw: string): { ok: true } | { ok: false; errorUk: string } => {
       const result = parseBuildJson(raw, catalog);
       if (!result.ok) {
+        setBuildImportErrorUk(result.errorUk);
         return result;
       }
+      setBuildImportErrorUk(null);
       setCommittedBuildName(result.build.name);
       setBuild((prev) => ({
         ...result.build,
@@ -1041,7 +1050,11 @@ export const ForgeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       localPrices,
       selectedComponentPrices,
       csvImportErrorUk,
+      setCsvImportErrorUk,
       clearCsvImportError,
+      buildImportErrorUk,
+      setBuildImportErrorUk,
+      clearBuildImportError,
       importPricesCsv,
       budgetEvaluation,
       selectedSlot,
@@ -1097,7 +1110,11 @@ export const ForgeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       localPrices,
       selectedComponentPrices,
       csvImportErrorUk,
+      setCsvImportErrorUk,
       clearCsvImportError,
+      buildImportErrorUk,
+      setBuildImportErrorUk,
+      clearBuildImportError,
       importPricesCsv,
       budgetEvaluation,
       selectedSlot,

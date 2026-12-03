@@ -7,6 +7,7 @@ import { StudioView } from './components/StudioView';
 import { WorkspaceView } from './components/WorkspaceView';
 import { IntroCurtain } from './components/IntroCurtain';
 import { BeginnerGuide } from './components/BeginnerGuide';
+import { JAVA_START_CHECKLIST_UK } from './data/emptyStateMessages';
 
 const JavaCoreUnavailableView: React.FC = () => {
   const { javaApiErrorUk, retryJavaConnection } = useForge();
@@ -14,33 +15,44 @@ const JavaCoreUnavailableView: React.FC = () => {
     <main className="flex flex-1 items-center justify-center bg-[var(--bg-canvas)] p-6">
       <div
         role="alert"
-        className="forge-panel flex max-w-[520px] flex-col gap-4 border-red-500/30 p-6 text-left"
+        className="forge-panel flex max-w-[540px] flex-col gap-4 border-red-500/30 p-6 text-left"
       >
         <div className="flex items-start gap-3">
           <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[10px] border border-red-500/30 bg-red-500/10 text-[var(--status-conflict)]">
             <ServerOff className="h-5 w-5" strokeWidth={1.7} />
           </div>
-          <div>
+          <div className="min-w-0">
             <h1 className="text-[15px] font-semibold tracking-[-0.01em] text-[var(--text-primary)]">
               Локальний сервіс Java Core недоступний
             </h1>
             <p className="mt-1 text-xs leading-relaxed text-[var(--text-secondary)]">
-              {javaApiErrorUk ??
-                'Не вдалося підключитися до локального desktop-api на 127.0.0.1.'}
+              Не вдалося запустити або підключитися до вбудованого локального сервісу (
+              <code className="font-mono">desktop-api</code> на{' '}
+              <code className="font-mono">127.0.0.1</code>).
             </p>
+            {javaApiErrorUk && (
+              <p className="mt-1.5 break-words rounded-[6px] border border-red-500/20 bg-red-500/5 px-2.5 py-1.5 font-mono text-[10.5px] leading-relaxed text-[var(--status-conflict)]">
+                Деталі: {javaApiErrorUk}
+              </p>
+            )}
           </div>
         </div>
 
         <div className="rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-[11.5px] leading-relaxed text-[var(--text-muted)]">
           <div className="flex items-center gap-1.5 font-medium text-[var(--text-secondary)]">
-            <AlertTriangle className="h-3.5 w-3.5 text-[var(--status-warning)]" />
+            <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-[var(--status-warning)]" />
             <span>Релізний клієнт не показує демонстраційні дані чи вигадані ціни</span>
           </div>
           <p className="mt-1">
-            FORGE працює повністю офлайн і отримує каталог та вердикти сумісності виключно від
-            локального Java Core (<code className="font-mono">desktop-api</code>). Перевірте запуск
-            процесу та натисніть «Повторити підключення».
+            FORGE працює повністю офлайн і отримує каталог, сумісність та розрахунок бюджету
+            виключно від локального Java Core.
           </p>
+          <div className="mt-2 font-medium text-[var(--text-secondary)]">Що перевірити:</div>
+          <ol className="mt-1 list-decimal space-y-1 pl-4 text-[11px] text-[var(--text-muted)]">
+            {JAVA_START_CHECKLIST_UK.map((step) => (
+              <li key={step}>{step}</li>
+            ))}
+          </ol>
         </div>
 
         <div className="flex items-center justify-end gap-2">

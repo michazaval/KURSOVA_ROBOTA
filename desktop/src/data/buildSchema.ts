@@ -268,7 +268,10 @@ export function parseBuildJson(
   try {
     parsed = JSON.parse(raw);
   } catch {
-    return { ok: false, errorUk: 'Пошкоджений JSON-файл: не вдалося розпарсити структуру.' };
+    return {
+      ok: false,
+      errorUk: 'Пошкоджений JSON-файл: не вдалося розпарсити структуру. Перевірте файл і спробуйте ще раз.',
+    };
   }
 
   if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
@@ -279,7 +282,7 @@ export function parseBuildJson(
   if (root.schemaVersion !== 1) {
     return {
       ok: false,
-      errorUk: `Непідтримувана версія схеми "${String(root.schemaVersion ?? 'відсутня')}" (очікується ціле число 1 згідно з Java Contract).`,
+      errorUk: `Непідтримувана версія схеми "${String(root.schemaVersion ?? 'відсутня')}" (очікується ціле число schemaVersion: 1).`,
     };
   }
 
@@ -311,7 +314,6 @@ export function parseBuildJson(
         !cat ||
         typeof compId !== 'string' ||
         !VALID_BUILD_ID_RE.test(compId.trim()) ||
-        (!allowUnknown && !validIds.has(compId)) ||
         typeof qty !== 'number' ||
         !Number.isInteger(qty) ||
         qty < 1 ||
@@ -320,6 +322,12 @@ export function parseBuildJson(
         return {
           ok: false,
           errorUk: `Некоректний запис компонента "${String(compId)}" у "entries".`,
+        };
+      }
+      if (!allowUnknown && !validIds.has(compId)) {
+        return {
+          ok: false,
+          errorUk: `Компонент "${compId}" відсутній у поточному каталозі — додайте його в каталог або оберіть іншу збірку.`,
         };
       }
       if (seenIds.has(compId)) {

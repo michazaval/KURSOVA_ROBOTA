@@ -50,9 +50,18 @@ const SeverityIcon: React.FC<{ severity: RuleSeverity }> = ({ severity }) => {
 };
 
 export const DiagnosticsPanel: React.FC<{ compact?: boolean }> = ({ compact = false }) => {
-  const { validation, validationErrorUk, retryJavaConnection, focusSlotIn3D, setLayout } = useForge();
+  const {
+    build,
+    validation,
+    validationErrorUk,
+    retryJavaConnection,
+    focusSlotIn3D,
+    setLayout,
+    setGuideOpen,
+  } = useForge();
 
   if (!validation) {
+    const isIdleEmpty = !validationErrorUk && build.entries.length === 0;
     return (
       <section aria-label="Діагностика сумісності" className="flex flex-col gap-2.5">
         <div className="flex items-center justify-between gap-2">
@@ -60,27 +69,59 @@ export const DiagnosticsPanel: React.FC<{ compact?: boolean }> = ({ compact = fa
             Діагностика
           </span>
           <span className="rounded-[var(--radius-pill)] border border-zinc-500/20 bg-zinc-500/10 px-2 py-0.5 font-mono text-[10px] font-semibold text-[var(--status-na)]">
-            ОЧІКУВАННЯ
+            {isIdleEmpty ? 'ПОРОЖНЯ' : 'ОЧІКУВАННЯ'}
           </span>
         </div>
-        <div
-          className={`flex flex-col gap-2 rounded-[var(--radius-control)] border px-3 py-2.5 text-[11px] leading-relaxed ${
-            validationErrorUk
-              ? 'border-red-500/35 bg-red-500/10 text-[var(--status-conflict)]'
-              : 'border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-muted)]'
-          }`}
-        >
-          <span>{validationErrorUk ?? 'Синхронізація збірки з локальним Java Core…'}</span>
-          {validationErrorUk && (
-            <button
-              type="button"
-              onClick={retryJavaConnection}
-              className="forge-btn self-start !px-2.5 !py-1 text-[10.5px]"
-            >
-              Повторити підключення
-            </button>
-          )}
-        </div>
+        {isIdleEmpty ? (
+          <div className="flex flex-col gap-2 rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2.5 text-[11px] leading-relaxed text-[var(--text-secondary)]">
+            <span>
+              Збірка поки що порожня — додайте перший компонент у каталозі або відкрийте офлайн-гід,
+              щоб підібрати сумісну конфігурацію.
+            </span>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => setGuideOpen(true)}
+                className="forge-btn forge-btn-accent !px-2.5 !py-1 text-[10.5px]"
+              >
+                Відкрити «Гід»
+              </button>
+              <button
+                type="button"
+                onClick={() => setLayout('workspace')}
+                className="forge-btn !px-2.5 !py-1 text-[10.5px]"
+              >
+                До каталогу
+              </button>
+            </div>
+          </div>
+        ) : (
+          <div
+            role={validationErrorUk ? 'alert' : undefined}
+            className={`flex flex-col gap-2 rounded-[var(--radius-control)] border px-3 py-2.5 text-[11px] leading-relaxed ${
+              validationErrorUk
+                ? 'border-red-500/35 bg-red-500/10 text-[var(--status-conflict)]'
+                : 'border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-muted)]'
+            }`}
+          >
+            <span>{validationErrorUk ?? 'Синхронізація збірки з локальним Java Core…'}</span>
+            {validationErrorUk && (
+              <>
+                <span className="text-[10.5px] text-[var(--text-secondary)]">
+                  Локальні зміни збірки збережено — натисніть кнопку нижче, щоб відновити перевірку
+                  сумісності.
+                </span>
+                <button
+                  type="button"
+                  onClick={retryJavaConnection}
+                  className="forge-btn self-start !px-2.5 !py-1 text-[10.5px]"
+                >
+                  Повторити підключення
+                </button>
+              </>
+            )}
+          </div>
+        )}
       </section>
     );
   }
@@ -132,60 +173,85 @@ export const DiagnosticsPanel: React.FC<{ compact?: boolean }> = ({ compact = fa
       )}
 
       <div className="flex flex-col gap-2">
-        {validation.issues.map((issue) => {
-          const st = SEVERITY_STYLE[issue.severity];
-          return (
-            <div
-              key={issue.ruleId}
-              className={`rounded-[var(--radius-control)] border px-3 py-2.5 transition-colors ${st.bgClass}`}
-            >
-              <div className="flex items-start justify-between gap-2.5">
-                <div className="flex items-start gap-2">
-                  <div className="mt-0.5">
-                    <SeverityIcon severity={issue.severity} />
-                  </div>
-                  <div className="min-w-0">
-                    <div className="text-[12px] font-medium leading-snug text-[var(--text-primary)]">
-                      {issue.titleUk}
-                    </div>
-                    {!compact && (
-                      <p className="mt-1 text-[11px] leading-relaxed text-[var(--text-secondary)]">
-                        {issue.explanationUk}
-                      </p>
-                    )}
-                    {issue.recommendationUk && (
-                      <p className="mt-1.5 text-[11px] leading-snug text-[var(--text-primary)] opacity-90">
-                        Рішення: {issue.recommendationUk}
-                      </p>
-                    )}
-                    <div className="mt-2 flex flex-wrap items-center gap-1.5">
-                      {issue.affectedSlots.map((slot) => (
-                        <span
-                          key={slot}
-                          className="rounded-[6px] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-1.5 py-0.5 font-mono text-[9.5px] uppercase text-[var(--text-secondary)]"
-                        >
-                          {CATEGORY_META[slot].shortUk}
-                        </span>
-                      ))}
-                    </div>
-                  </div>
-                </div>
-
-                {issue.affectedSlots.length > 0 && (
-                  <button
-                    type="button"
-                    onClick={() => handleInspect(issue)}
-                    aria-label={`Показати вузол ${CATEGORY_META[issue.affectedSlots[0]].labelUk} у 3D`}
-                    className="shrink-0 rounded-[8px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-1.5 text-[var(--text-secondary)] transition-colors hover:text-[var(--text-primary)]"
-                    title="Фокус на вузол у 3D"
-                  >
-                    <Eye className="h-3.5 w-3.5" strokeWidth={1.7} />
-                  </button>
-                )}
-              </div>
+        {build.entries.length === 0 ? (
+          <div className="flex flex-col gap-2 rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2.5 text-[11px] leading-relaxed text-[var(--text-secondary)]">
+            <span>
+              Збірка поки що порожня — додайте перший компонент у каталозі або відкрийте офлайн-гід,
+              щоб підібрати сумісну конфігурацію.
+            </span>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => setGuideOpen(true)}
+                className="forge-btn forge-btn-accent !px-2.5 !py-1 text-[10.5px]"
+              >
+                Відкрити «Гід»
+              </button>
+              <button
+                type="button"
+                onClick={() => setLayout('workspace')}
+                className="forge-btn !px-2.5 !py-1 text-[10.5px]"
+              >
+                До каталогу
+              </button>
             </div>
-          );
-        })}
+          </div>
+        ) : (
+          validation.issues.map((issue) => {
+            const st = SEVERITY_STYLE[issue.severity];
+            return (
+              <div
+                key={issue.ruleId}
+                className={`rounded-[var(--radius-control)] border px-3 py-2.5 transition-colors ${st.bgClass}`}
+              >
+                <div className="flex items-start justify-between gap-2.5">
+                  <div className="flex items-start gap-2">
+                    <div className="mt-0.5">
+                      <SeverityIcon severity={issue.severity} />
+                    </div>
+                    <div className="min-w-0">
+                      <div className="text-[12px] font-medium leading-snug text-[var(--text-primary)]">
+                        {issue.titleUk}
+                      </div>
+                      {!compact && (
+                        <p className="mt-1 text-[11px] leading-relaxed text-[var(--text-secondary)]">
+                          {issue.explanationUk}
+                        </p>
+                      )}
+                      {issue.recommendationUk && (
+                        <p className="mt-1.5 text-[11px] leading-snug text-[var(--text-primary)] opacity-90">
+                          Рішення: {issue.recommendationUk}
+                        </p>
+                      )}
+                      <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                        {issue.affectedSlots.map((slot) => (
+                          <span
+                            key={slot}
+                            className="rounded-[6px] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-1.5 py-0.5 font-mono text-[9.5px] uppercase text-[var(--text-secondary)]"
+                          >
+                            {CATEGORY_META[slot].shortUk}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+
+                  {issue.affectedSlots.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => handleInspect(issue)}
+                      aria-label={`Показати вузол ${CATEGORY_META[issue.affectedSlots[0]].labelUk} у 3D`}
+                      className="shrink-0 rounded-[8px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-1.5 text-[var(--text-secondary)] transition-colors hover:text-[var(--text-primary)]"
+                      title="Фокус на вузол у 3D"
+                    >
+                      <Eye className="h-3.5 w-3.5" strokeWidth={1.7} />
+                    </button>
+                  )}
+                </div>
+              </div>
+            );
+          })
+        )}
       </div>
     </section>
   );
