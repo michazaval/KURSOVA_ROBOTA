@@ -131,6 +131,54 @@ class BudgetAwareRecommendationTest {
     }
 
     @Test
+    void aFullyPricedBuildWinsOverAnUnpricedOneEvenWhenItNeedsTheRetry() { // review of PR #49, P2-2
+        List<Component> parts = new ArrayList<>(Fixtures.compatibleAm5Parts());
+        parts.removeIf(c -> c.category() == ComponentCategory.CPU || c.category() == ComponentCategory.COOLER);
+        parts.add(Fixtures.airCooler("t-cooler-tall", 200, Set.of("AM5")));   // priced, does not fit the 165 mm case
+        parts.add(Fixtures.airCooler("t-cooler-unpriced", 150, Set.of("AM5"))); // fits, but has no price
+        for (int i = 0; i < 6; i++) {
+            parts.add(new Processor("t-cpu-fast-" + i, "Fast " + i, "T", null, null, null, "AM5", 12, 24, 5.6 - i * 0.01, 105,
+                    Set.of(MemoryType.DDR5), true, null, false));
+        }
+        parts.add(new Processor("t-cpu-boxed", "Boxed", "T", null, null, null, "AM5", 6, 12, 5.0, 65,
+                Set.of(MemoryType.DDR5), true, null, true));
+        TestPriceBook book = prices(allPricedExcept(parts, Set.of("t-cooler-unpriced")));
+        for (Purpose purpose : Purpose.values()) {
+            RecommendationResult r = strategy(parts).recommend(new RecommendationRequest(purpose, new BigDecimal("100000")), book);
+            assertEquals(BudgetStatus.FITS, r.budget().status(), purpose + " " + ids(r) + " " + r.notes());
+            assertEquals(0, r.budget().unpricedLineCount());
+            assertEquals("t-cpu-boxed", r.entries().getFirst().componentId(), purpose.name());
+        }
+    }
+
+    @Test
+    void aFitThatDependsOnTheCpuIsStillFoundWhenTheSearchFailedOnlyAtThePsu() { // review of PR #49 (reviewer-2)
+        List<Component> parts = new ArrayList<>(Fixtures.compatibleAm5Parts());
+        parts.removeIf(c -> c.category() == ComponentCategory.CPU || c.category() == ComponentCategory.PSU);
+        for (int i = 0; i < 6; i++) { // hungry CPUs: only the expensive PSU carries them
+            parts.add(new Processor("t-cpu-fast-" + i, "Fast " + i, "T", null, null, null, "AM5", 12, 24, 5.6 - i * 0.01, 170,
+                    Set.of(MemoryType.DDR5), true, null, false));
+        }
+        parts.add(new Processor("t-cpu-boxed", "Boxed", "T", null, null, null, "AM5", 6, 12, 5.0, 65,
+                Set.of(MemoryType.DDR5), true, null, true));
+        parts.add(Fixtures.psu("t-psu-500", 500, Map.of(PowerConnector.PCIE_8PIN, 4)));
+        parts.add(Fixtures.psu("t-psu-1000", 1000, Map.of(PowerConnector.PCIE_8PIN, 4)));
+        Map<String, String> priced = allPricedExcept(parts, Set.of());
+        priced.put("t-psu-1000", "90000");
+        for (Purpose purpose : Purpose.values()) {
+            RecommendationResult r = strategy(parts).recommend(new RecommendationRequest(purpose, new BigDecimal("40000")), prices(priced));
+            assertEquals(BudgetStatus.FITS, r.budget().status(), purpose + " " + ids(r) + " " + r.notes());
+            assertEquals("t-cpu-boxed", r.entries().getFirst().componentId(), purpose.name());
+        }
+        parts.removeIf(c -> c.getId().equals("t-psu-1000")); // no budget, and no PSU that carries the hungry CPUs
+        for (Purpose purpose : Purpose.values()) {
+            RecommendationResult r = strategy(parts).recommend(new RecommendationRequest(purpose, null), PriceBook.EMPTY);
+            assertTrue(r.compatibility().complete(), purpose + " " + ids(r) + " " + r.notes());
+            assertEquals("t-cpu-boxed", r.entries().getFirst().componentId(), purpose.name());
+        }
+    }
+
+    @Test
     void noPricesAtAllStillGivesAnUnverifiedBudgetResult() {
         RecommendationResult r = strategy(Fixtures.compatibleAm5Parts())
                 .recommend(new RecommendationRequest(Purpose.GAMING, new BigDecimal("50000")), PriceBook.EMPTY);
