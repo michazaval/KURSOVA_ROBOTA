@@ -97,7 +97,8 @@ public final class JsonCodec {
         return mapper.writeValueAsBytes(new BuildDocument(BUILD_SCHEMA_VERSION, build));
     }
 
-    private <T> T read(byte[] json, Class<T> type) {
+    /** Strictly parses any document type with this codec's rules; errors become {@link DataFormatException}. */
+    public <T> T read(byte[] json, Class<T> type) {
         if (json == null || json.length == 0) {
             throw new DataFormatException("empty document");
         }

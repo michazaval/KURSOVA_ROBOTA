@@ -4,6 +4,8 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import ua.forge.core.compatibility.CompatibilityEngine;
+import ua.forge.core.compatibility.CompatibilityRule;
+import ua.forge.core.guide.GuideService;
 import ua.forge.core.persistence.JsonBuildRepository;
 import ua.forge.core.persistence.JsonCatalogRepository;
 import ua.forge.core.persistence.JsonCodec;
@@ -17,6 +19,7 @@ import java.io.InputStream;
 import java.io.UncheckedIOException;
 import java.time.Clock;
 import java.util.Optional;
+import java.util.stream.Collectors;
 
 /** Wires the framework-free core into Spring. Core classes stay unaware of Spring. */
 @Configuration
@@ -43,6 +46,14 @@ public class CoreConfiguration {
     @Bean
     JsonBuildRepository buildRepository(ForgeProperties props, JsonCodec codec) {
         return new JsonBuildRepository(props.dataDir().resolve("builds"), codec);
+    }
+
+    /** Offline guides and glossary; invalid or inconsistent content stops startup (it is a packaging defect). */
+    @Bean
+    GuideService guideService(JsonCodec codec, CompatibilityEngine engine) {
+        byte[] guides = resource("/seed/guides/guides.json").orElseThrow(() -> new IllegalStateException("guides.json is not packaged"));
+        byte[] glossary = resource("/seed/guides/glossary.json").orElseThrow(() -> new IllegalStateException("glossary.json is not packaged"));
+        return GuideService.load(guides, glossary, engine.rules().stream().map(CompatibilityRule::id).collect(Collectors.toSet()), codec);
     }
 
     @Bean

@@ -5,7 +5,7 @@
     "version" : "v0"
   },
   "servers" : [ {
-    "url" : "http://127.0.0.1:34313",
+    "url" : "http://127.0.0.1:42747",
     "description" : "Generated server url"
   } ],
   "paths" : {
@@ -814,6 +814,141 @@
               "*/*" : {
                 "schema" : {
                   "$ref" : "#/components/schemas/HealthResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/guides" : {
+      "get" : {
+        "tags" : [ "guide-controller" ],
+        "operationId" : "list_1",
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/GuideSummary"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/guides/{id}" : {
+      "get" : {
+        "tags" : [ "guide-controller" ],
+        "operationId" : "get_2",
+        "parameters" : [ {
+          "name" : "id",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Guide"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/guides/{id}/progress" : {
+      "get" : {
+        "tags" : [ "guide-controller" ],
+        "operationId" : "progress",
+        "parameters" : [ {
+          "name" : "id",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "buildId",
+          "in" : "query",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/GuideProgress"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/glossary" : {
+      "get" : {
+        "tags" : [ "guide-controller" ],
+        "operationId" : "glossary",
+        "parameters" : [ {
+          "name" : "q",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/GlossaryEntry"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/glossary/{id}" : {
+      "get" : {
+        "tags" : [ "guide-controller" ],
+        "operationId" : "term",
+        "parameters" : [ {
+          "name" : "id",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/GlossaryEntry"
                 }
               }
             }
@@ -2209,6 +2344,145 @@
             "type" : "string"
           },
           "buildLoadProblems" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          }
+        }
+      },
+      "GuideSummary" : {
+        "type" : "object",
+        "properties" : {
+          "id" : {
+            "type" : "string"
+          },
+          "title" : {
+            "type" : "string"
+          },
+          "summary" : {
+            "type" : "string"
+          },
+          "audience" : {
+            "type" : "string",
+            "enum" : [ "BEGINNER", "EXPERT" ]
+          },
+          "stepCount" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }
+      },
+      "Guide" : {
+        "type" : "object",
+        "properties" : {
+          "id" : {
+            "type" : "string"
+          },
+          "title" : {
+            "type" : "string"
+          },
+          "summary" : {
+            "type" : "string"
+          },
+          "audience" : {
+            "type" : "string",
+            "enum" : [ "BEGINNER", "EXPERT" ]
+          },
+          "steps" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/GuideStep"
+            }
+          }
+        }
+      },
+      "GuideStep" : {
+        "type" : "object",
+        "properties" : {
+          "id" : {
+            "type" : "string"
+          },
+          "title" : {
+            "type" : "string"
+          },
+          "category" : {
+            "type" : "string",
+            "enum" : [ "CPU", "MOTHERBOARD", "MEMORY", "GPU", "STORAGE", "PSU", "CASE", "COOLER" ]
+          },
+          "why" : {
+            "type" : "string"
+          },
+          "whatToCheck" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "ruleIds" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "glossaryIds" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          }
+        }
+      },
+      "GuideProgress" : {
+        "type" : "object",
+        "properties" : {
+          "guideId" : {
+            "type" : "string"
+          },
+          "buildId" : {
+            "type" : "string"
+          },
+          "steps" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/StepProgress"
+            }
+          }
+        }
+      },
+      "StepProgress" : {
+        "type" : "object",
+        "properties" : {
+          "stepId" : {
+            "type" : "string"
+          },
+          "done" : {
+            "type" : "boolean"
+          }
+        }
+      },
+      "GlossaryEntry" : {
+        "type" : "object",
+        "properties" : {
+          "id" : {
+            "type" : "string"
+          },
+          "term" : {
+            "type" : "string"
+          },
+          "shortText" : {
+            "type" : "string"
+          },
+          "detail" : {
+            "type" : "string"
+          },
+          "aliases" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "related" : {
             "type" : "array",
             "items" : {
               "type" : "string"
