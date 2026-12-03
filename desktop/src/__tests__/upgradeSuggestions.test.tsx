@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
 import {
   parseJavaUpgradeSuggestions,
   requestJavaUpgradeSuggestions,
@@ -11,7 +11,7 @@ import {
   pickStarterSlotsFromCatalog,
   slotsToEntries,
 } from '../data/buildSchema';
-import type { LocalPriceRecord, PCBuildDto } from '../types/domain';
+import type { LocalPriceRecord, PCBuildDto, UpgradeProposalDto } from '../types/domain';
 import { createMockJavaBridge, TEST_CATALOG } from './testFixtures';
 
 vi.mock('../scene/ForgeViewport3D', () => ({
@@ -19,6 +19,7 @@ vi.mock('../scene/ForgeViewport3D', () => ({
 }));
 
 import { App } from '../App';
+import { ForgeProvider, useForge } from '../store/useForgeStore';
 
 beforeEach(() => {
   window.localStorage.clear();
@@ -161,6 +162,26 @@ describe('FR14 Upgrade Suggestions API Client & Contract Preview (#54 + Claude #
     expect(partialFit.proposals[0].toComponentId).toBe('cpu-ryzen-9-7950x');
     expect(partialFit.unpricedSkipped).toBeGreaterThan(0);
     expect(partialFit.notes.some((n) => n.includes('Пропущено сумісних кандидатів без ціни'))).toBe(true);
+  });
+
+  it('replaces the proposed secondary storage entry and preserves its quantity through undo', async () => {
+    const { result } = renderHook(() => useForge(), { wrapper: ForgeProvider });
+    await waitFor(() => expect(result.current.javaApiState).toBe('unavailable'));
+    const primary = { componentId: 'ssd-primary', category: 'STORAGE', quantity: 1 } as const;
+    const secondary = { componentId: 'ssd-secondary', category: 'STORAGE', quantity: 2 } as const;
+    const replacement = { ...secondary, componentId: 'ssd-upgrade' };
+    const proposal: UpgradeProposalDto = {
+      rank: 1, category: 'STORAGE', fromComponentId: secondary.componentId,
+      toComponentId: replacement.componentId, quantity: 2, costUah: 8000, priceDeltaUah: null,
+      priceSource: 'LOCAL', priceAsOf: null, possiblyOutdated: false, compatibilityStatus: 'PASS',
+      gains: [], gainPercent: null, gainPerThousandUah: null, valueRuleUk: null, explanationUk: '',
+    };
+    act(() => result.current.applyRecommendedEntries('Storage test', [primary, secondary]));
+    act(() => result.current.applyUpgradeProposal(proposal));
+    expect(result.current.build.entries).toEqual([primary, replacement]);
+    expect(result.current.build.slots.STORAGE).toBe(primary.componentId);
+    act(() => result.current.undoLastUpgrade());
+    expect(result.current.build.entries).toEqual([primary, secondary]);
   });
 
   it('persists Undo across tab switches, aborts in-flight Cancel cleanly, and surfaces Java What-If errors instead of 0 proposals', async () => {

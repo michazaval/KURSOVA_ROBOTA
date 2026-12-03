@@ -77,7 +77,14 @@ function pruneManualPrices(
   return next;
 }
 
-export interface ForgeStateContextValue {
+export interface AppliedUpgrade {
+  from: BuildEntryDto;
+  toComponentId: string;
+  toName: string;
+  previousManualPrice?: ManualPriceEntry;
+}
+
+interface ForgeStateContextValue {
   layout: LayoutMode;
   setLayout: (layout: LayoutMode) => void;
   experience: ExperienceMode;
@@ -116,11 +123,7 @@ export interface ForgeStateContextValue {
   upgradeLoading: boolean;
   upgradeErrorUk: string | null;
   upgradeResult: UpgradeSuggestionsResultDto | null;
-  lastAppliedUpgrade: {
-    category: ComponentCategory;
-    fromComponentId: string | null;
-    toName: string;
-  } | null;
+  lastAppliedUpgrade: AppliedUpgrade | null;
   requestUpgradeSuggestions: (
     extraBudgetUah?: number | null,
   ) => Promise<{ ok: true; data: UpgradeSuggestionsResultDto } | { ok: false; errorUk: string }>;
@@ -446,11 +449,7 @@ export const ForgeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const [upgradeLoading, setUpgradeLoading] = useState<boolean>(false);
   const [upgradeErrorUk, setUpgradeErrorUk] = useState<string | null>(null);
   const [upgradeResult, setUpgradeResult] = useState<UpgradeSuggestionsResultDto | null>(null);
-  const [lastAppliedUpgrade, setLastAppliedUpgrade] = useState<{
-    category: ComponentCategory;
-    fromComponentId: string | null;
-    toName: string;
-  } | null>(null);
+  const [lastAppliedUpgrade, setLastAppliedUpgrade] = useState<AppliedUpgrade | null>(null);
   const upgradeAbortRef = useRef<AbortController | null>(null);
   const upgradeSeqRef = useRef<number>(0);
   const preserveLastAppliedRef = useRef<boolean>(false);
@@ -1135,34 +1134,66 @@ export const ForgeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     setCameraPresetVersion((v) => v + 1);
   }, []);
 
+  const replaceUpgradeEntry = useCallback(
+    (from: BuildEntryDto, toComponentId: string, restoredPrice?: ManualPriceEntry) => {
+      setBuild((prev) => {
+        if (!prev.entries.some((entry) => entry.componentId === from.componentId
+          && entry.category === from.category && entry.quantity === from.quantity)
+          || prev.entries.some((entry) => entry.componentId === toComponentId)) return prev;
+
+        const entries = prev.entries.map((entry) => entry.componentId === from.componentId
+          ? { ...entry, componentId: toComponentId }
+          : entry);
+        const manualPrices = pruneManualPrices(prev.manualPrices, entries);
+        if (restoredPrice) manualPrices[toComponentId] = restoredPrice;
+        return {
+          ...prev,
+          revision: prev.revision + 1,
+          updatedAt: new Date().toISOString(),
+          slots: entriesToSlots(entries),
+          entries,
+          manualPrices,
+        };
+      });
+      setLastInstalledSlot({ slot: from.category, timestamp: Date.now() });
+      focusSlotIn3D(from.category);
+    },
+    [focusSlotIn3D],
+  );
+
   const applyUpgradeProposal = useCallback(
     (proposal: UpgradeProposalDto) => {
-      const toComp = catalog.find((c) => c.id === proposal.toComponentId) ?? null;
-      const prevId = buildRef.current.slots[proposal.category] ?? proposal.fromComponentId;
-      const toName = toComp?.name ?? proposal.toComponentId;
+      const current = buildRef.current;
+      const from = current.entries.find((entry) => entry.componentId === proposal.fromComponentId
+        && entry.category === proposal.category && entry.quantity === proposal.quantity);
+      if (!from || current.entries.some((entry) => entry.componentId === proposal.toComponentId)) {
+        showToast('Склад збірки змінився. Повторіть пошук апгрейдів.');
+        return;
+      }
+
+      const toName = catalog.find((c) => c.id === proposal.toComponentId)?.name ?? proposal.toComponentId;
       preserveLastAppliedRef.current = true;
       setLastAppliedUpgrade({
-        category: proposal.category,
-        fromComponentId: prevId,
+        from,
+        toComponentId: proposal.toComponentId,
         toName,
+        previousManualPrice: current.manualPrices[from.componentId],
       });
       setUpgradeResult(null);
       setUpgradeErrorUk(null);
-      selectComponent(proposal.category, proposal.toComponentId);
-      focusSlotIn3D(proposal.category);
+      replaceUpgradeEntry(from, proposal.toComponentId);
       showToast(`Застосовано апгрейд: ${toName} (ресумісність перевіряється Java Core)`);
     },
-    [catalog, selectComponent, focusSlotIn3D, showToast],
+    [catalog, replaceUpgradeEntry, showToast],
   );
 
   const undoLastUpgrade = useCallback(() => {
     if (!lastAppliedUpgrade) return;
-    const { category, fromComponentId, toName } = lastAppliedUpgrade;
+    const { from, toComponentId, toName, previousManualPrice } = lastAppliedUpgrade;
     setLastAppliedUpgrade(null);
-    selectComponent(category, fromComponentId);
-    focusSlotIn3D(category);
+    replaceUpgradeEntry({ ...from, componentId: toComponentId }, from.componentId, previousManualPrice);
     showToast(`Скасовано заміну «${toName}» — повернуто попередній компонент`);
-  }, [lastAppliedUpgrade, selectComponent, focusSlotIn3D, showToast]);
+  }, [lastAppliedUpgrade, replaceUpgradeEntry, showToast]);
 
   const localBudgetSummary = useMemo(
     () =>
