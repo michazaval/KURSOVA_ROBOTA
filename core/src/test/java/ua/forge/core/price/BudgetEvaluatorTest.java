@@ -141,6 +141,15 @@ class BudgetEvaluatorTest {
     }
 
     @Test
+    void hugeExponentsAreRejectedWithoutExpandingTheNumber() { // 1e999999999 used to end in OutOfMemoryError
+        for (String value : new String[]{"1e999999999", "-1e999999999", "1e-999999999", "0e-999999999"}) {
+            ValidationException e = assertThrows(ValidationException.class,
+                    () -> Money.uah(new BigDecimal(value), "budgetUah"), value);
+            assertTrue(e.getMessage().length() < 200, value);
+        }
+    }
+
+    @Test
     void manualPricesFollowBuildEntriesAndMoneyIsValidated() {
         PCBuild b = build();
         assertThrows(ValidationException.class, () -> b.setManualPrice("t-gpu-mid", new ManualPrice(uah("1"), NOW), NOW));
