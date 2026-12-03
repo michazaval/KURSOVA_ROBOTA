@@ -99,6 +99,9 @@ describe('FORGE Electron + Java Real E2E — PRD v1.2 Critical User Journeys', (
     const targetBudget = 190000;
     const expected = await session.evaluate<{
       complete: boolean;
+      notes: string[];
+      budgetVerified: boolean;
+      pricesAvailable: boolean;
       entries: ExportedBuildDocument['build']['entries'];
     }>(`(async () => {
       const response = await window.forgeBridge.apiRequest({
@@ -107,7 +110,13 @@ describe('FORGE Electron + Java Real E2E — PRD v1.2 Critical User Journeys', (
       });
       if (response.status !== 200) throw new Error('Java recommendation: ' + response.status);
       const recommendation = JSON.parse(response.body).recommendation;
-      return { complete: recommendation.compatibility.complete, entries: recommendation.entries };
+      return {
+        complete: recommendation.compatibility.complete,
+        entries: recommendation.entries,
+        notes: recommendation.notes,
+        budgetVerified: recommendation.budgetVerified,
+        pricesAvailable: recommendation.budget?.pricesAvailable,
+      };
     })()`);
     expect(expected.complete).toBe(true);
     expect(expected.entries).not.toHaveLength(0);
@@ -152,7 +161,7 @@ describe('FORGE Electron + Java Real E2E — PRD v1.2 Critical User Journeys', (
     // 4. Verify Java recommendation report, explanation notes, honest offline budget status, and the recommended slots + 3D canvas
     const recSummary = await session.waitFor<{
       reportVisible: boolean;
-      hasNotes: boolean;
+      notes: string[];
       budgetText: string;
       slotsText: string;
       has3dCanvas: boolean;
@@ -169,7 +178,7 @@ describe('FORGE Electron + Java Real E2E — PRD v1.2 Critical User Journeys', (
         const has3dCanvas = Boolean(document.querySelector('canvas'));
         return {
           reportVisible,
-          hasNotes: notesList.length > 0,
+          notes: Array.from(notesList, (note) => note.textContent.trim()),
           budgetText: guideText,
           slotsText: railText,
           has3dCanvas,
@@ -177,10 +186,12 @@ describe('FORGE Electron + Java Real E2E — PRD v1.2 Critical User Journeys', (
       })()`,
     );
     expect(recSummary.reportVisible).toBe(true);
-    expect(recSummary.hasNotes).toBe(true);
+    expect(recSummary.notes).toEqual(expected.notes);
     expect(recSummary.has3dCanvas).toBe(true);
     expect(recSummary.budgetText).toMatch(
-      /бюджет не перевірено — немає цін|бюджет перевірено/i,
+      expected.budgetVerified ? /^бюджет перевірено$/im
+        : expected.pricesAvailable ? /^бюджет перевірено частково$/im
+        : /^бюджет не перевірено — немає цін$/im,
     );
 
     // Close guide so TopBar and Studio rail are unobstructed
