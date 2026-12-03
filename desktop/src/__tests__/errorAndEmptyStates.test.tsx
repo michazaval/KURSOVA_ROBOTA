@@ -248,6 +248,18 @@ describe('Ukrainian Error & Empty States (#67)', () => {
     });
   });
 
+  it('does not blame incompatibility when nothing shows that models were hidden for it', async () => {
+    window.forgeBridge = createMockJavaBridge().bridge;
+    render(<App />);
+    await waitFor(() => expect(screen.getByText(/Каталог і порівняння/i)).toBeTruthy());
+    fireEvent.click(screen.getByRole('button', { name: /Робоча область/i }));
+    fireEvent.click((await screen.findByText(/Приховати CONFLICT/i)).closest('label')!.querySelector('input')!);
+    fireEvent.change(screen.getByPlaceholderText(/Пошук/i), { target: { value: 'zzzz-no-such-model' } });
+    expect(await screen.findByText(/За запитом «zzzz-no-such-model» нічого не знайдено/i)).toBeTruthy();
+    expect(screen.queryByText(/приховано через несумісність/i)).toBeNull();
+    expect(screen.getByRole('button', { name: /Показати всі моделі/i })).toBeTruthy();
+  });
+
   it('shows empty-category CTA when a catalog category has zero components', async () => {
     const noCoolers = (await import('./testFixtures')).RAW_JAVA_CATALOG_ITEMS.filter(
       (i) => i.category !== 'COOLER',

@@ -778,7 +778,7 @@ export const WorkspaceView: React.FC = () => {
                   </p>
                   <p className="max-w-[460px] text-xs leading-relaxed text-[var(--text-muted)]">
                     {filters.compatibleOnly
-                      ? `Увімкнено «Приховати CONFLICT» — частину моделей (${categoryTotalCount} у категорії) приховано через несумісність із поточною збіркою. Вимкніть цей перемикач або скиньте фільтри.`
+                      ? `Увімкнено «Приховати CONFLICT»: серед моделей категорії (${categoryTotalCount} поз.) можуть бути приховані несумісні з поточною збіркою. Вимкніть цей перемикач або скиньте фільтри.`
                       : `У категорії доступно ${categoryTotalCount} поз. Спробуйте очистити пошуковий запит або послабити технічні обмеження.`}
                   </p>
                   <div className="mt-2 flex flex-wrap items-center justify-center gap-2">
