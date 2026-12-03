@@ -26,6 +26,7 @@
 
 - **Тестовий хост:** Ubuntu Linux (`x86_64`), AMD Ryzen 7 5800X (8C/16T), **NVIDIA GeForce RTX 2070 8GB**, 15 GiB RAM.
 - **Середовище:** Electron 45.5.0 (`dist/` production bundle, **строго ULTRA**: HalfFloat 4× MSAA + `UnrealBloomPass` + 2048×2048 `PCFSoftShadowMap` + PMREM Studio HDRI), повна флагманська 8-компонентна збірка (Ryzen 9 7950X + ROG Strix RTX 4090 + Lian Li O11 EVO + ARCTIC AIO 360 + 64GB DDR5).
+- **Увага:** CPU, GPU та корпус цієї сцени є лише в тестових фікстурах (`src/__tests__/testFixtures.ts`), у поставляємому каталозі їх немає. Числа таблиць 3.1–3.2 і розділу 2 стосуються тестової сцени; заміри на релізному каталозі — нижче.
 
 ### 3.1 Дискретний GPU (NVIDIA GeForce RTX 2070 8GB, OpenGL 4.5.0)
 | Сцена | Viewport / Canvas | Режим VSync | Середній FPS | Frame Time (avg) | Frame Time (p95) | Draw Calls | Трикутники | Помилки консолі |
@@ -38,6 +39,16 @@
 | Workspace — Split View (перемикання категорій) | 1440×900 (`1440×815 @1x`) | 60 Hz X11 | **60.1 FPS** | **16.65 ms** | **16.80 ms** | **232** | 91 968 | 0 |
 | Studio — Continuous Orbit + Exploded (Full HD) | 1920×1080 (`1853×926 @1x`) | 60 Hz X11 | **60.1 FPS** | **16.65 ms** | **16.80 ms** | **238** | 93 392 | 0 |
 | Workspace — Split View (Full HD) | 1920×1080 (`1853×926 @1x`) | 60 Hz X11 | **60.3 FPS** | **16.58 ms** | **16.80 ms** | **232** | 91 968 | 0 |
+
+### 3.1а Релізний каталог (незалежний замір reviewer-2, 2026-12-03)
+Та сама машина (RTX 2070, Ryzen 7 5800X, Linux), Electron із production-збіркою та справжнім Java API; гілка зі злитим `develop` `7453b29`. Збірка — результат підбору «GAMING» без цін: Ryzen 9 7900X Box, ROG STRIX B650E-E, 64 GB DDR5, 990 PRO 4 TB, Torrent Black Solid, RTX 5080 VENTUS 3X, Arctic Freezer 36, RM850e. Значення з телеметрії застосунку, дисплей 60 Hz; розмір вікна задано емуляцією.
+
+| Сцена | Вікно / Canvas | FPS | Frame Time (avg) | Frame Time (p95) | Draw Calls | Трикутники |
+|---|---|---:|---:|---:|---:|---:|
+| Studio — Hero | 1440×900 / 1440×844 | 60 | 16.7 ms | 16.7 ms | 234 | 98 444 |
+| Studio — Exploded | 1440×900 / 1440×844 | 60 | 16.7 ms | 16.8 ms | 226 | 97 508 |
+| Studio — Hero | 1920×1080 / 1920×1024 | 59 | 16.9 ms | 16.8 ms | 234 | 98 444 |
+| Studio — Exploded | 1920×1080 / 1920×1024 | 60 | 16.7 ms | 16.8 ms | 226 | 97 508 |
 
 ### 3.2 Нижня межа / Програмний CPU fallback без GPU (`SwiftShader Vulkan 1.3.0`)
 | Сцена | Viewport / Canvas | Середній FPS | Frame Time (avg) | Frame Time (p95) | Draw Calls | Трикутники | Помилки консолі |
