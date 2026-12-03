@@ -682,5 +682,16 @@ describe('FORGE Electron + Java Real E2E — PRD v1.2 Critical User Journeys', (
     );
     expect(resolvedReport).not.toContain('CONFLICT');
     expect(resolvedReport).not.toContain(pair.incompatibleBoard.socket);
+
+    // A vanished conflict is not enough (dropping the board would do that): the alternative must be in the build
+    await session.waitFor(
+      'Compatible motherboard applied to the build, CPU kept',
+      `(() => {
+        const entries = JSON.parse(window.localStorage.getItem('forge.build.v1') || 'null')?.build?.entries || [];
+        const ids = (category) => entries.filter((e) => e.category === category).map((e) => e.componentId).join();
+        return ids('MOTHERBOARD') === ${JSON.stringify(pair.compatibleBoard.id)} && ids('CPU') === ${JSON.stringify(pair.cpu.id)};
+      })()`,
+      10_000,
+    );
   });
 });
