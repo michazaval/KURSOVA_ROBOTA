@@ -103,9 +103,9 @@ public final class CompatibleFirstStrategy implements RecommendationStrategy {
     /**
      * Search tiers, in order: with a budget first priced candidates only, then everything; without a budget just
      * everything. Inside a tier, when the GAMING/WORKSTATION ranking (which ignores "no cooler / no GPU yet") finds no
-     * complete build and never even reached the last step, the tier is retried with those verdicts kept: ignoring them
-     * can push the only workable choice (e.g. the one CPU with a boxed cooler when no cooler fits the case) beyond the
-     * alternative cap. A failure at the last step (PSU) cannot be fixed that way, so it is not retried.
+     * complete build, the tier is retried with those verdicts kept: ignoring them can push the only workable choice
+     * (e.g. the one CPU with a boxed cooler when no cooler fits the case, or when only it leaves a sufficient or
+     * affordable power supply) beyond the alternative cap.
      */
     private Search search(RecommendationRequest request, PriceResolver resolver, PCBuild start) {
         boolean[] tiers = request.budgetUah() != null ? new boolean[]{true, false} : new boolean[]{false};
@@ -115,7 +115,7 @@ public final class CompatibleFirstStrategy implements RecommendationStrategy {
             if (last.fill(0, start, BigDecimal.ZERO)) {
                 return last;
             }
-            if (request.purpose() != Purpose.BALANCED && !last.reachedLastStep) {
+            if (request.purpose() != Purpose.BALANCED) {
                 Search retry = new Search(request, resolver, pricedOnly, true);
                 if (retry.fill(0, start, BigDecimal.ZERO)) {
                     return retry;
@@ -144,8 +144,6 @@ public final class CompatibleFirstStrategy implements RecommendationStrategy {
         final boolean keepPendingVerdicts;
         PCBuild best;
         PCBuild deepest;
-        /** Some partial build got as far as the last category of {@link #ORDER}. */
-        boolean reachedLastStep;
         int deepestCount = -1;
         int steps;
         boolean limitReached;
@@ -162,7 +160,6 @@ public final class CompatibleFirstStrategy implements RecommendationStrategy {
 
         /** Depth-first fill from {@code index}; true when every required category is filled. */
         boolean fill(int index, PCBuild build, BigDecimal spent) {
-            reachedLastStep |= index == ORDER.size() - 1;
             if (build.getEntries().size() > deepestCount) {
                 deepest = build.copy();
                 deepestCount = build.getEntries().size();
