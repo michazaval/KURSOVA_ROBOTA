@@ -177,6 +177,8 @@ describe('FR14 Upgrade Suggestions API client and UI (#54 + Claude #52)', () => 
     staleOnApply = false;
     // The resync after the refused apply lets the next search succeed without any other edit
     await waitFor(async () => { expect((await result.current.requestUpgradeSuggestions()).ok).toBe(true); });
+    // waitFor can resolve before React has rendered the new result
+    await waitFor(() => expect(result.current.upgradeResult).not.toBeNull());
     await act(async () => result.current.applyUpgradeProposal(result.current.upgradeResult!.proposals[0]));
     expect(result.current.build.entries).toEqual([primary, replacement]);
     expect(result.current.build.slots.STORAGE).toBe(primary.componentId);
