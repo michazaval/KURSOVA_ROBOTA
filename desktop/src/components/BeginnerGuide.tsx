@@ -19,6 +19,7 @@ import { CATEGORY_META, CATEGORY_ORDER } from '../types/domain';
 import type { ComponentCategory, RecommendationPurpose, RecommendationResultDto } from '../types/domain';
 import { useForge } from '../store/useForgeStore';
 import { getComponentById } from '../data/buildSchema';
+import { fetchJavaCompatibleIds } from '../data/apiClient';
 import {
   fetchGlossaryEntries,
   fetchGlossaryTermById,
@@ -62,6 +63,16 @@ const PURPOSE_CARDS: Array<{
 
 type GuideTab = 'presets' | 'steps' | 'glossary';
 
+/** What a recommendation verdict was computed for: once any of it changes, the verdict no longer applies. */
+function reportKey(
+  budgetUah: number | null | undefined,
+  entries: RecommendationResultDto['entries'],
+  manualPrices: Record<string, { priceUah: number }> | undefined,
+): string {
+  const lines = entries.map((e) => `${e.componentId}x${e.quantity}:${manualPrices?.[e.componentId]?.priceUah ?? ''}`);
+  return `${budgetUah ?? ''}|${lines.sort().join()}`;
+}
+
 const PURPOSE_LABELS_UK: Record<RecommendationPurpose, string> = {
   BALANCED: 'Збалансована',
   WORKSTATION: 'Робоча станція',
@@ -93,6 +104,7 @@ export const BeginnerGuide: React.FC = () => {
   const [loadingPurpose, setLoadingPurpose] = useState<RecommendationPurpose | null>(null);
   const [lastResult, setLastResult] = useState<RecommendationResultDto | null>(null);
   const [appliedPurpose, setAppliedPurpose] = useState<RecommendationPurpose | null>(null);
+  const [lastResultKey, setLastResultKey] = useState<string | null>(null);
 
   // Guides API state (PR #34: /api/v1/guides, /api/v1/guides/{id}, /api/v1/guides/{id}/progress)
   const [guidesList, setGuidesList] = useState<GuideSummaryDto[]>([]);
@@ -212,6 +224,19 @@ export const BeginnerGuide: React.FC = () => {
     return () => controller.abort();
   }, [guideOpen, selectedGuideId, remoteBuildId, remoteSyncSeq]);
 
+  // Java decides which candidates of the current step conflict with the synced build
+  const stepCategory = activeGuide?.steps[stepIndex]?.category ?? null;
+  const [stepCompat, setStepCompat] = useState<{ key: string; ids: Set<string> | null } | null>(null);
+  const stepCompatKey = `${stepCategory}|${remoteBuildId}|${remoteSyncSeq}`;
+  useEffect(() => {
+    if (!guideOpen || tab !== 'steps' || !stepCategory || !remoteBuildId) return;
+    const controller = new AbortController();
+    void fetchJavaCompatibleIds(stepCategory, remoteBuildId, controller.signal).then((ids) => {
+      if (!controller.signal.aborted) setStepCompat({ key: stepCompatKey, ids });
+    });
+    return () => controller.abort();
+  }, [guideOpen, tab, stepCategory, remoteBuildId, stepCompatKey]);
+
   // 4. Load glossary index (unfiltered once on open for term chip titles, + filtered on query)
   useEffect(() => {
     if (!guideOpen) return;
@@ -284,6 +309,7 @@ export const BeginnerGuide: React.FC = () => {
         return;
       }
       setLastResult(res.data);
+      setLastResultKey(reportKey(build.budgetUah, res.data.entries.length > 0 ? res.data.entries : build.entries, build.manualPrices));
       if (res.data.entries.length > 0) {
         applyRecommendedEntries(titleUk, res.data.entries);
         setExperience('beginner');
@@ -370,6 +396,14 @@ export const BeginnerGuide: React.FC = () => {
     }
     return out;
   }, [currentStep, lastResult, catalog]);
+
+  const compatIds = stepCompat?.key === stepCompatKey ? stepCompat.ids : null;
+  const offeredCandidates = compatIds
+    ? stepCandidates.filter(({ item }) => compatIds.has(item.id) || build.slots[item.category] === item.id)
+    : stepCandidates;
+  const hiddenCandidates = stepCandidates.length - offeredCandidates.length;
+  const reportOutdated =
+    lastResult !== null && lastResultKey !== reportKey(build.budgetUah, build.entries, build.manualPrices);
 
   if (!guideOpen) return null;
 
@@ -494,7 +528,7 @@ export const BeginnerGuide: React.FC = () => {
                 recStatus === 'OVER'
                   ? 'перевищує бюджет (OVER)'
                   : recStatus === 'FITS' && lastResult.budgetVerified
-                    ? 'бюджет перевірено (FITS)'
+                    ? 'бюджет перевірено'
                     : recStatus === null && lastResult.budgetVerified
                       ? 'ціни відомі · бюджет не задано'
                       : lastResult.budget?.pricesAvailable
@@ -513,10 +547,21 @@ export const BeginnerGuide: React.FC = () => {
                       Звіт Java Recommendation ({lastResult.purpose}) ·{' '}
                       {PURPOSE_LABELS_UK[lastResult.purpose]}
                     </span>
-                    <span className={`font-mono text-[10px] ${recBudgetColorClass}`}>
-                      {recBudgetLabel}
+                    <span className={`font-mono text-[10px] ${reportOutdated ? 'text-[var(--text-muted)]' : recBudgetColorClass}`}>
+                      {reportOutdated ? 'звіт застарів' : recBudgetLabel}
                     </span>
                   </div>
+                  {reportOutdated ? (
+                    <p role="status" className="mt-1 text-[var(--text-secondary)]">
+                      Бюджет, ручні ціни або склад змінено після підбору — запустіть підбір ще раз.
+                    </p>
+                  ) : (
+                  <>
+                  {(recStatus === 'FITS' || recStatus === 'OVER') && lastResult.budget?.qualifierUk && (
+                    <p className={`mt-1 font-mono text-[10px] ${recBudgetColorClass}`}>
+                      {lastResult.budget.qualifierUk}
+                    </p>
+                  )}
                   {lastResult.unpricedCandidateIds.length > 0 && (
                     <p className="mt-1 text-[var(--text-secondary)]">
                       Кандидатів без цін залишено в підборі: {lastResult.unpricedCandidateIds.length}
@@ -529,6 +574,8 @@ export const BeginnerGuide: React.FC = () => {
                       ))}
                     </ul>
                   )}
+                  </>
+                  )}
                   <div className="mt-2.5 flex flex-wrap items-center gap-2 pt-1">
                     <button
                       type="button"
@@ -538,7 +585,7 @@ export const BeginnerGuide: React.FC = () => {
                       <ListChecks className="h-3.5 w-3.5" />
                       <span>Пройти кроки з поясненнями →</span>
                     </button>
-                    {!lastResult.budgetVerified && (
+                    {!reportOutdated && !lastResult.budgetVerified && (
                       <button
                         type="button"
                         onClick={() => {
@@ -845,14 +892,28 @@ export const BeginnerGuide: React.FC = () => {
                         </button>
                       </div>
 
-                      {stepCandidates.length === 0 ? (
+                      {stepCandidates.length > 0 && !compatIds && (
+                        <p role="status" className="text-[11px] text-[var(--status-unknown)]">
+                          Сумісність кандидатів ще не перевірена Java Core.
+                        </p>
+                      )}
+                      {hiddenCandidates > 0 && (
                         <p className="text-[11px] text-[var(--text-muted)]">
-                          У каталозі немає компонентів цієї категорії.
+                          Приховано з конфліктом: {hiddenCandidates}. Усі варіанти — у таблиці.
+                        </p>
+                      )}
+
+                      {offeredCandidates.length === 0 ? (
+                        <p className="text-[11px] text-[var(--text-muted)]">
+                          {stepCandidates.length === 0
+                            ? 'У каталозі немає компонентів цієї категорії.'
+                            : 'Java Core не знайшла кандидатів без конфлікту з поточною збіркою.'}
                         </p>
                       ) : (
                         <div className="flex flex-col gap-1.5">
-                          {stepCandidates.slice(0, 4).map(({ item, ranked }) => {
+                          {offeredCandidates.slice(0, 4).map(({ item, ranked }) => {
                             const selected = build.slots[item.category] === item.id;
+                            const conflicting = compatIds !== null && !compatIds.has(item.id);
                             return (
                               <button
                                 key={item.id}
@@ -879,7 +940,7 @@ export const BeginnerGuide: React.FC = () => {
                                   </div>
                                 </div>
                                 <span className="shrink-0 font-mono text-[10.5px] text-[var(--text-secondary)]">
-                                  {selected ? '✓ Обрано' : 'Обрати'}
+                                  {selected ? (conflicting ? 'Обрано · конфлікт' : '✓ Обрано') : 'Обрати'}
                                 </span>
                               </button>
                             );

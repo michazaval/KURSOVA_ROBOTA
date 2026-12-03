@@ -188,6 +188,57 @@ describe('FR08 / FR09 Guided Beginner Flow, Guides API & Searchable Glossary (#2
     expect(await screen.findByText(/Java Core не оновила прогрес/i)).toBeTruthy();
   });
 
+  it('offers a beginner only candidates Java reports as conflict-free with the current build', async () => {
+    const mock = createMockJavaBridge({ available: true });
+    window.forgeBridge = mock.bridge;
+    render(<App />);
+    await screen.findByTestId('mock-viewport-3d');
+    fireEvent.click(screen.getByRole('button', { name: /Відкрити офлайн-гід та глосарій/i }));
+    const guide = screen.getByLabelText(/Офлайн-гід для новачків та глосарій/i);
+    fireEvent.click(within(guide).getByRole('tab', { name: /Крок за кроком/i }));
+    await within(guide).findByText(/8 \/ 8 категорій/i);
+    fireEvent.click(within(guide).getByRole('tab', { name: /Плата/i }));
+    // The starter build has an AM5 CPU: the LGA1700 board must not be offered as a candidate
+    await waitFor(() => {
+      expect(within(guide).queryByRole('button', { name: /Z790/i })).toBeNull();
+      expect(within(guide).getByText(/Приховано з конфліктом: 1/i)).toBeTruthy();
+    });
+    expect(within(guide).getByRole('button', { name: /B650E-F/i })).toBeTruthy();
+  });
+
+  it('qualifies a FITS verdict with the Java price date and drops it once the budget changes', async () => {
+    const mock = createMockJavaBridge({ available: true });
+    window.forgeBridge = {
+      ...mock.bridge,
+      apiRequest: async (req) => {
+        const res = await mock.bridge.apiRequest(req);
+        if (req.path !== '/api/v1/recommendations') return res;
+        const body = JSON.parse(res.body);
+        body.recommendation.budgetVerified = true;
+        body.recommendation.budget = {
+          budgetUah: 190000, status: 'FITS', knownTotalUah: 150000, unpricedLineCount: 0, pricesAvailable: true,
+          provenance: { includesLocal: true, oldestLocalObservedAt: '2026-10-01', anyPossiblyOutdated: true },
+          lines: [],
+        };
+        return { ...res, body: JSON.stringify(body) };
+      },
+    };
+    render(<App />);
+    await screen.findByTestId('mock-viewport-3d');
+    fireEvent.click(screen.getByRole('button', { name: /Відкрити офлайн-гід та глосарій/i }));
+    const guide = screen.getByLabelText(/Офлайн-гід для новачків та глосарій/i);
+    const budget = within(guide).getByLabelText(/Цільовий бюджет для підбору/i);
+    fireEvent.change(budget, { target: { value: '190000' } });
+    fireEvent.click(within(guide).getAllByRole('button', { name: /Підібрати в 3D/i })[1]);
+    expect(await within(guide).findByText(/^бюджет перевірено$/i)).toBeTruthy();
+    expect(within(guide).getByText(/FITS \(ціни станом на .*2026.*може бути неактуальною/i)).toBeTruthy();
+
+    fireEvent.change(budget, { target: { value: '1000' } });
+    await waitFor(() => expect(within(guide).queryByText(/^бюджет перевірено$/i)).toBeNull());
+    expect(within(guide).queryByText(/FITS/)).toBeNull();
+    expect(within(guide).getByText(/запустіть підбір ще раз/i)).toBeTruthy();
+  });
+
   it('keeps Expert mode unchanged and surfaces honest error + retry when /guides or /glossary fails', async () => {
     const mock = createMockJavaBridge({ available: true, guidesAvailable: false });
     window.forgeBridge = mock.bridge;

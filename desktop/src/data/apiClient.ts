@@ -1514,6 +1514,7 @@ export async function requestJavaRecommendation(
           typeof b.unpricedLineCount === 'number' && Number.isFinite(b.unpricedLineCount)
             ? b.unpricedLineCount
             : 0,
+        qualifierUk: parseJavaBudgetEvaluation(b)?.qualifierUk ?? null,
       };
     }
 
