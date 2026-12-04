@@ -65,12 +65,13 @@ export function entriesToSlots(entries: BuildEntryDto[]): BuildSlots {
 }
 
 export const DEFAULT_BUILD_NAME = 'Нова збірка FORGE';
+export const STARTUP_BUILD_ID = 'build-forge-local-01';
 
 export function createEmptyBuild(name = DEFAULT_BUILD_NAME): PCBuildDto {
   const nowIso = new Date().toISOString();
   return {
     schemaVersion: 1,
-    id: 'build-forge-local-01',
+    id: STARTUP_BUILD_ID,
     name,
     revision: 0,
     createdAt: nowIso,

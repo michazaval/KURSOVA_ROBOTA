@@ -28,6 +28,16 @@ describe('javaApi bridge', () => {
     }
   });
 
+  it('allowlists saved build list, export, duplicate and delete by their exact methods', () => {
+    expect(isAllowedLocalApiPath('/api/v1/builds', 'GET')).toBe(true);
+    expect(isAllowedLocalApiPath('/api/v1/builds/b-123/export', 'GET')).toBe(true);
+    expect(isAllowedLocalApiPath('/api/v1/builds/b-123/duplicate', 'POST')).toBe(true);
+    expect(isAllowedLocalApiPath('/api/v1/builds/b-123', 'DELETE')).toBe(true);
+    expect(isAllowedLocalApiPath('/api/v1/builds', 'DELETE')).toBe(false);
+    expect(isAllowedLocalApiPath('/api/v1/builds/b-123/duplicate', 'DELETE')).toBe(false);
+    expect(isAllowedLocalApiPath('/api/v1/builds/b-123/archive', 'POST')).toBe(false);
+  });
+
   const launch = {
     appDir: '/forge',
     dataDir: '/data',

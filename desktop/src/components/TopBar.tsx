@@ -1,9 +1,10 @@
-import React, { useRef } from 'react';
+import React, { useRef, useState } from 'react';
 import {
   Activity,
   Compass,
   Download,
   FileSpreadsheet,
+  FolderOpen,
   GraduationCap,
   Layers,
   SlidersHorizontal,
@@ -12,6 +13,7 @@ import {
 } from 'lucide-react';
 import { useForge } from '../store/useForgeStore';
 import { ForgeWordmark } from './Icons';
+import { BuildLibraryDialog } from './BuildLibraryDialog';
 
 const MAX_JSON_IMPORT_BYTES = 1024 * 1024; // 1 MB guard against oversized JSON reads
 const MAX_CSV_IMPORT_BYTES = 4 * 1024 * 1024; // 4 MB limit matching Claude PR #6 PriceCsv.java
@@ -34,6 +36,7 @@ export const TopBar: React.FC = () => {
     build,
   } = useForge();
 
+  const [buildLibraryOpen, setBuildLibraryOpen] = useState(false);
   const jsonInputRef = useRef<HTMLInputElement | null>(null);
   const csvInputRef = useRef<HTMLInputElement | null>(null);
   const isReady = javaApiState === 'ready';
@@ -167,6 +170,17 @@ export const TopBar: React.FC = () => {
         <div className="mx-0.5 hidden h-4 w-px bg-[var(--border-subtle)] sm:block" />
 
         <div className="flex items-center gap-1">
+          <button
+            type="button"
+            disabled={!isReady}
+            onClick={() => setBuildLibraryOpen(true)}
+            aria-label="Збережені збірки"
+            className="forge-btn !px-2.5"
+            title="Збережені збірки"
+          >
+            <FolderOpen className="h-3.5 w-3.5" strokeWidth={1.7} />
+          </button>
+          {buildLibraryOpen && <BuildLibraryDialog onClose={() => setBuildLibraryOpen(false)} />}
           <button
             type="button"
             disabled={!isReady}

@@ -107,8 +107,17 @@ export function isAllowedLocalApiPath(apiPath: string, method = 'GET'): boolean 
     if (pathname === '/api/v1/prices/import') return m === 'POST';
     return m === 'GET';
   }
-  if (pathname === '/api/v1/builds' || pathname.startsWith('/api/v1/builds/')) {
-    return m === 'GET' || m === 'POST' || m === 'PUT' || m === 'PATCH' || m === 'DELETE';
+  if (pathname === '/api/v1/builds') return m === 'GET' || m === 'POST';
+  if (pathname === '/api/v1/builds/import') return m === 'POST';
+  const buildRoute = pathname.match(/^\/api\/v1\/builds\/[a-z0-9][a-z0-9-]{1,63}(?:\/(.*))?$/);
+  if (buildRoute) {
+    const operation = buildRoute[1];
+    if (operation === undefined) return m === 'GET' || m === 'PATCH' || m === 'DELETE';
+    if (['duplicate', 'items', 'upgrades'].includes(operation)) return m === 'POST';
+    if (['budget', 'compatibility', 'export'].includes(operation)) return m === 'GET';
+    if (/^(items|manual-prices)\/[a-z0-9][a-z0-9-]{1,63}$/.test(operation)) {
+      return m === 'PUT' || m === 'DELETE';
+    }
   }
   return false;
 }

@@ -31,6 +31,7 @@ import type {
 import {
   createEmptyBuild,
   DEFAULT_BUILD_NAME,
+  STARTUP_BUILD_ID,
   entriesToSlots,
   parseBuildJson,
   serializeBuildJson,
@@ -39,6 +40,11 @@ import {
 import { MAX_PRICE_UAH, parsePriceCsv } from '../data/localPrices';
 import { evaluateOfflineBudget, resolveEffectiveComponentPrice } from '../data/budget';
 import {
+  deleteSavedBuild,
+  duplicateSavedBuild,
+  getJavaBuildId,
+  loadSavedBuild,
+  type SavedBuildResult,
   fetchJavaBuildBudget,
   fetchJavaCompatibleIds,
   fetchJavaComponentPrices,
@@ -87,6 +93,10 @@ export interface ForgeStateContextValue {
   catalog: ComponentDto[];
   reloadCatalog: () => Promise<{ ok: true } | { ok: false; errorUk: string }>;
   build: PCBuildDto;
+  activeSavedBuildId: string;
+  openBuildFromLibrary: (id: string) => Promise<SavedBuildResult<void>>;
+  duplicateBuildInLibrary: (id: string) => Promise<SavedBuildResult<void>>;
+  deleteBuildFromLibrary: (id: string) => Promise<SavedBuildResult<void>>;
   validation: BuildValidationDto | null;
   validationErrorUk: string | null;
   localPrices: LocalPriceRecord[];
@@ -378,6 +388,7 @@ export const ForgeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const [catalog, setCatalog] = useState<ComponentDto[]>([]);
   const [build, setBuild] = useState<PCBuildDto>(loadInitialBuild);
   const buildRef = useRef<PCBuildDto>(build);
+  const deletingBuildId = useRef<string | null>(null);
   buildRef.current = build;
   // Committed non-blank name prevents live-keystroke HTTP 400 rename churn (P0-2)
   const [committedBuildName, setCommittedBuildName] = useState<string>(() => {
@@ -516,10 +527,10 @@ export const ForgeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       }
 
       const current = buildRef.current;
-      if (isUntouchedDraft(current) && items.length > 0) {
+      if (current.id === STARTUP_BUILD_ID && isUntouchedDraft(current) && items.length > 0) {
         const recRes = await requestJavaRecommendation('BALANCED', null, controller.signal);
         if (controller.signal.aborted) return;
-        if (!isUntouchedDraft(buildRef.current)) {
+        if (buildRef.current.id !== current.id || !isUntouchedDraft(buildRef.current)) {
           setJavaApiState('ready');
           setJavaApiErrorUk(null);
           return;
@@ -587,6 +598,7 @@ export const ForgeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       setJavaCompatibleState(null);
       return;
     }
+    if (deletingBuildId.current === getJavaBuildId(syncBuildSnapshot.id)) return;
     setJavaBudgetEvaluation(null);
     const controller = new AbortController();
     void syncBuildAndFetchCompatibility(syncBuildSnapshot, catalog, controller.signal).then(
@@ -1020,6 +1032,51 @@ export const ForgeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     [catalog, showToast],
   );
 
+  const switchActiveBuild = useCallback((next: PCBuildDto) => {
+    buildRef.current = next;
+    setCommittedBuildName(next.name);
+    setValidation(null);
+    setValidationErrorUk(null);
+    setRemoteSyncState(null);
+    setJavaCompatibleState(null);
+    setJavaBudgetEvaluation(null);
+    setLastInstalledSlot(null);
+    setBuild(next);
+  }, []);
+
+  const openBuildFromLibrary = useCallback(async (id: string): Promise<SavedBuildResult<void>> => {
+    const result = await loadSavedBuild(id, catalog);
+    if (!result.ok) return result;
+    switchActiveBuild(result.data);
+    return { ok: true, data: undefined };
+  }, [catalog, switchActiveBuild]);
+
+  const duplicateBuildInLibrary = useCallback(async (id: string): Promise<SavedBuildResult<void>> => {
+    if (getJavaBuildId(syncBuildSnapshot.id) === id) {
+      const latest = await syncBuildAndFetchCompatibility(syncBuildSnapshot, catalog);
+      if (!latest.ok) return latest;
+      return duplicateSavedBuild(latest.remoteBuildId);
+    }
+    return duplicateSavedBuild(id);
+  }, [syncBuildSnapshot, catalog]);
+
+  const deleteBuildFromLibrary = useCallback(async (id: string): Promise<SavedBuildResult<void>> => {
+    const current = buildRef.current;
+    const deletingActive = getJavaBuildId(current.id) === id;
+    deletingBuildId.current = id;
+    try {
+      const result = await deleteSavedBuild(id, deletingActive ? current.id : undefined);
+      if (result.ok && deletingActive && buildRef.current.id === current.id) {
+        switchActiveBuild({ ...createEmptyBuild(), id: `build-${crypto.randomUUID()}` });
+      }
+      return result;
+    } finally {
+      deletingBuildId.current = null;
+    }
+  }, [switchActiveBuild]);
+
+  const activeSavedBuildId = getJavaBuildId(build.id);
+
   const value = useMemo<ForgeStateContextValue>(
     () => ({
       layout,
@@ -1036,6 +1093,10 @@ export const ForgeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       catalog,
       reloadCatalog,
       build,
+      activeSavedBuildId,
+      openBuildFromLibrary,
+      duplicateBuildInLibrary,
+      deleteBuildFromLibrary,
       validation,
       validationErrorUk,
       localPrices,
@@ -1092,6 +1153,10 @@ export const ForgeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       catalog,
       reloadCatalog,
       build,
+      activeSavedBuildId,
+      openBuildFromLibrary,
+      duplicateBuildInLibrary,
+      deleteBuildFromLibrary,
       validation,
       validationErrorUk,
       localPrices,
