@@ -8,7 +8,7 @@
 ## Слайд 1 — Титульний: FORGE
 - **Назва:** FORGE — інтерактивний офлайн-конфігуратор ПК з Ultra 3D та Java-ядром (PRD v1.2).
 - **Стек:** Java 21 (ООП-ядро) · Spring Boot (локальний loopback API) · Electron 45 + React 19 + TypeScript + Three.js Ultra.
-- **Ключовий візуал:** [`assets/01-studio-hero.png`](assets/01-studio-hero.png) (реальний скриншот `develop` `54cc09b` + живий Java `desktop-api`, каталог 61 комп.: `Ryzen 9 7900X Box` + `ASUS ROG STRIX B650E-F` + `MSI RTX 5080 16G` + `Define 7 Compact`, 8/8 `PASS`, ціни `UNKNOWN`, RTX 2070, 60 FPS / 16.7 ms, 541 draws, 113 684 tris).
+- **Ключовий візуал:** [`assets/01-studio-hero.png`](assets/01-studio-hero.png) (реальний скриншот `develop` `8811798` + живий Java `desktop-api`, каталог 61 комп.: `Ryzen 9 7900X Box` + `ASUS ROG STRIX B650E-F` + `MSI RTX 5080 16G` + `Define 7 Compact`, 8/8 `PASS`, ціни `UNKNOWN`).
 - *Нотатка доповідача:* коротко представити ідею — чесний офлайн-інструмент інженерного рівня, де Java-ядро є єдиним джерелом істини, а 3D допомагає зрозуміти фізичне компонування.
 
 ---
@@ -26,7 +26,7 @@
 ## Слайд 3 — Архітектура системи (Java Core + Local API + Electron UI)
 - **Шар 1 — `desktop/` (Electron + React + Three.js):** `sandbox: true`, `contextIsolation: true`, `nodeIntegration: false`, CSP `connect-src 'self'`, вузький `window.forgeBridge` IPC.
 - **Шар 2 — `desktop-api/` (Spring Boot, 18 Java-файлів):** прив’язка суто до `127.0.0.1` на вільному порту, 256-бітний `X-Forge-Token` на кожен запуск, `StdinWatchdog` (автоматично завершує JVM при закритті Electron), RFC 9457 `ProblemDetail`.
-- **Шар 3 — `core/` (Java 21, 93 Java-файли):** чистий ООП-домен без UI та мережі, версіонований JSON (`schemaVersion: 1`), `AtomicFiles` (`tmp → fsync → rename`).
+- **Шар 3 — `core/` (Java 21, 98 Java-файлів):** чистий ООП-домен без UI та мережі, версіонований JSON (`schemaVersion: 1`), `AtomicFiles` (`tmp → fsync → rename`).
 
 ---
 
@@ -42,12 +42,12 @@
 ## Слайд 5 — Ключові алгоритми
 - **Перевірка сумісності (FR05):** агрегування найгіршого статусу (`CONFLICT > UNKNOWN > WARNING > PASS > N/A`), What-If фільтр `compatibleWith` (виключає лише нові `CONFLICT`), докази та пояснення українською.
 - **Оцінка бюджету та цін (FR09 / FR10):** пріоритет `MANUAL > LOCAL (CSV) > UNKNOWN`; `BigDecimal` (до 2 знаків після коми); атомарний CSV-імпорт (`;`, ≤4 МБ, без майбутніх дат); маркування `>30 UTC днів` як «може бути неактуальною».
-- **Рекомендації та апгрейди (FR09 / FR14):** `CompatibleFirstStrategy` (GAMING / WORKSTATION / BALANCED) та `UpgradeAdvisor` (PR #57, задача #52; ще не в `develop`) — до 3 сумісних однокомпонентних замін за прозорим індексом `gainPercent / 1 000 ₴` лише за відомими цінами без припущення перепродажу старої деталі.
+- **Рекомендації та апгрейди (FR09 / FR14):** `CompatibleFirstStrategy` (GAMING / WORKSTATION / BALANCED) та `UpgradeAdvisor` (PR #57, задача #52; у `develop`) — до 3 сумісних однокомпонентних замін за прозорим індексом `gainPercent / 1 000 ₴` лише за відомими цінами без припущення перепродажу старої деталі.
 
 ---
 
 ## Слайд 6 — Інтерфейс «Студія» та Ultra 3D (FR06 / FR07 / FR13)
-- **Візуал:** [`assets/02-studio-exploded.png`](assets/02-studio-exploded.png) (режим *Розбір / Exploded View* на реальному `develop` `54cc09b` + Java `desktop-api`, 342 draws, 74 642 трикутників, 57 FPS; додатковий `batchStaticMeshes` — у відкритому PR #44, ще не в `develop`).
+- **Візуал:** [`assets/02-studio-exploded.png`](assets/02-studio-exploded.png) (режим *Розбір / Exploded View* на реальному `develop` `8811798` + Java `desktop-api`; додатковий `batchStaticMeshes` — у відкритому PR #44, ще не в `develop`).
 - **Рендеринг строго Ultra:** HalfFloat 4× MSAA, `UnrealBloomPass`, 2048×2048 `PCFSoftShadowMap`, процедурний PMREM Studio HDRI (~0.4 МБ VRAM).
 - **Деталізація FR13:** OLED-помпа СВО, ребра GPU, кабель 12V-2x6 із гребінками, PCIe edge, VRM-дроселі, M.2 щиток, верхній I/O кластер.
 - **Чесна примітка (FR07):** «3D-геометрія орієнтовна» в інспекторі.
@@ -55,7 +55,7 @@
 ---
 
 ## Слайд 7 — Інтерфейс «Робоча область», каталог, бюджет і ціни
-- **Візуал:** [`assets/03-workspace-catalog.png`](assets/03-workspace-catalog.png) (реальний `develop` `54cc09b`: Workspace Split View, відеокарти `MSI RTX 5050–5080`, What-If `Без CONFLICT` / `CONFLICT`, діагностика `PASS`, чесний стан `Ціна невідома` до імпорту CSV, компактний 3D-перегляд).
+- **Візуал:** [`assets/03-workspace-catalog.png`](assets/03-workspace-catalog.png) (реальний `develop` `8811798`: Workspace Split View, відеокарти `MSI RTX 5050–5080`, What-If `Без CONFLICT` / `CONFLICT`, діагностика `PASS`, чесний стан `Ціна невідома` до імпорту CSV, компактний 3D-перегляд).
 - **Курований каталог та фільтри (FR03):** 61 верифікований компонент у `data/catalog/catalog.json` (PR #37), ≥2 специфічні технічні фільтри для кожної з 8 категорій + сортування + порівняння до 3 моделей.
 - **CRUD каталогу (FR02):** типізовані форми додавання/редагування та атомарний імпорт/експорт JSON (PR #43).
 - **Бюджет і ціни (FR09 / FR10):** чесний `Java FR09` вердикт із датою, ручна ціна в Studio й Workspace, розбивка продавців `GET /api/v1/prices/{componentId}`.
@@ -64,19 +64,19 @@
 
 ## Слайд 8 — Жива діагностика конфліктів (FR05) та офлайн-гід Java Core (FR08 / FR09)
 - **Візуал 1:** [`assets/04-diagnostics-conflict.png`](assets/04-diagnostics-conflict.png) — реальний `CONFLICT` від Java `FormFactorRule`: ATX-плата `ASUS ROG STRIX B650E-F GAMING WIFI` у Micro-ATX корпусі `Fractal Design Pop Mini Air RGB` → дослівне повідомлення «Корпус не підтримує плати формату ATX.» із червоним підсвічуванням плати у 3D та тегами `ПЛАТА` / `КОРПУС`.
-- **Візуал 2:** [`assets/05-beginner-guide.png`](assets/05-beginner-guide.png) — реальний офлайн-гід `BeginnerGuide` на `develop` `54cc09b` із живим викликом `POST /api/v1/recommendations` (`GAMING`) на 61-компонентному каталозі: чесний вердикт «бюджет не перевірено — немає цін» (пропозиції апгрейду FR14 розробляються окремо у відкритих PR #57 і PR #59).
+- **Візуал 2:** [`assets/05-beginner-guide.png`](assets/05-beginner-guide.png) — реальний офлайн-гід `BeginnerGuide` на `develop` `8811798` із живим викликом `POST /api/v1/recommendations` (`GAMING`) на 61-компонентному каталозі: чесний вердикт «бюджет не перевірено — немає цін» (Java для FR14 вже в develop, панель — у PR #59).
 
 ---
 
 ## Слайд 9 — План живої демонстрації на реальному каталозі `develop`
-1. **Сценарій 1 — Новачок (`BALANCED`) + CSV цін:** режим «Новачок» → панель «Гід» → жива рекомендація `BALANCED` (`Ryzen 5 7600 Box + TUF B650M-PLUS + 990 PRO`) → без CSV чесний `UNKNOWN`; імпорт локального CSV (FR10) вмикає бюджет `FITS/OVER` + відхилення некоректного CSV без втрати попередніх цін.
+1. **Сценарій 1 — Новачок (`BALANCED`) + CSV цін:** режим «Новачок» → панель «Гід» → жива рекомендація `BALANCED` (`Ryzen 5 7600 Box + ROG STRIX B650E-E + 990 PRO`) → без CSV чесний `UNKNOWN`; імпорт локального CSV (FR10) вмикає бюджет `FITS/OVER` + відхилення некоректного CSV без втрати попередніх цін.
 2. **Сценарій 2 — Ігровий AM5 + живий `CONFLICT`:** `Ryzen 7 7800X3D Tray + ASUS ROG STRIX B650E-F (ATX) + MSI RTX 5070 12G` → вибір Micro-ATX корпусу `Fractal Design Pop Mini Air RGB` → миттєвий `CONFLICT` від `FormFactorRule` + червона 3D-підсвітка → введення ручної ціни (FR09).
-3. **Сценарій 3 — Флагман AM5 + 3D-розбір + JSON:** `Ryzen 9 7900X Box + MSI RTX 5080 16G + Kingston FURY 32/64 GB + Corsair RM850x + Define 7 Compact + Arctic LF III` → режим «Розбір» (`Exploded View`) + 11/11 `PASS` → експорт/імпорт JSON збірки (`schemaVersion: 1`) та CRUD каталогу (FR02) повністю офлайн.
+3. **Сценарій 3 — Флагман AM5 + 3D-розбір + JSON:** `Ryzen 9 7900X Box + MSI RTX 5080 16G + Kingston FURY 32/64 GB + Corsair RM850x + Define 7 Compact + Arctic LF III` → режим «Розбір» (`Exploded View`) + загальний `PASS` → експорт/імпорт JSON збірки (`schemaVersion: 1`) та CRUD каталогу (FR02) повністю офлайн.
 
 ---
 
 ## Слайд 10 — Заміри продуктивності NFR01 (PR #44, ще не в `develop`) та доступності NFR05
-- **Примітка про набір даних:** нижченаведені заміри NFR01/NFR05 взяті з `desktop/docs/PERFORMANCE_PLAN.md` у відкритому **PR #44 (`feature/obsidian-polish`, ще не злитий у `develop`)** на синтетичному 8-компонентному стенді (`InstancedMesh` + `batchStaticMeshes`: **964 → 559 → 246 (−74.5%)** у Hero та **609 → 216 (−64.5%)** у Exploded/Interior, `91 592` tris). На базовому `develop` (`54cc09b`) реальна 8/8 збірка з 61-компонентного каталогу дає **541 draws** (Hero, 60 FPS) / **342 draws** (Розбір, 57 FPS) на RTX 2070.
+- **Примітка про набір даних:** нижченаведені заміри NFR01/NFR05 взяті з `desktop/docs/PERFORMANCE_PLAN.md` у відкритому **PR #44 (`feature/obsidian-polish`, ще не злитий у `develop`)** на синтетичному 8-компонентному стенді (`InstancedMesh` + `batchStaticMeshes`: **964 → 559 → 246 (−74.5%)** у Hero та **609 → 216 (−64.5%)** у Exploded/Interior, `91 592` tris). Ілюстрації показують каталог з develop 8811798.
 - **RTX 2070 8GB (Electron 45.5.0 `dist/`, відкритий PR #44):**
   - 1920×1080 (144 Hz): **144 FPS**, avg `7.0 ms`, `p95 7.0 ms`, 246 draws, 0 помилок.
   - Continuous Orbit + Exploded (1440×900, 60 Hz VSync): **60.1 FPS**, avg `16.65 ms`, `p95 16.80 ms`, 190 draws, 0 помилок.
@@ -87,9 +87,9 @@
 ---
 
 ## Слайд 11 — Тестування та контроль якості
-- **`core/` (Java 21):** 93 вихідних Java-файли, **20 JUnit-класів** (`22` файли тестів із хелперами: `CompatibilityEngineTest`, `CompatibilityRulesTest`, `BudgetEvaluatorTest`, `LocalPriceTest`, `RecommendationTest`, `UmlConsistencyTest`, `StrictJsonRegressionTest` та ін.).
+- **`core/` (Java 21):** 98 вихідних Java-файлів, **21 JUnit-клас** (`22` файли тестів із хелперами: `CompatibilityEngineTest`, `CompatibilityRulesTest`, `BudgetEvaluatorTest`, `LocalPriceTest`, `RecommendationTest`, `UmlConsistencyTest`, `StrictJsonRegressionTest` та ін.).
 - **`desktop-api/` (Spring Boot):** 18 вихідних Java-файлів, **4 тест-класи** (`DesktopApiIntegrationTest`, `ApiGuardFilterTest`, `NoOutboundNetworkTest`, `StdinWatchdogTest`).
-- **`desktop/` (Electron + React 19 + TS):** **6 Vitest-наборів (47 тестів)** на базі `develop` → **7 / 50** у PR #44 (`+scene3dBatching`) → **8 / 53** у PR #59 (`+upgradeSuggestions`), плюс `tsc --noEmit`, production build, zero-leaks scan і live Electron smoke test (`FORGE_ELECTRON_SMOKE_OK`).
+- **`desktop/` (Electron + React 19 + TS):** **7 наборів Vitest (52 тести)** на develop 8811798; **8 наборів (56 тестів)** у PR #59. Скріншоти на слайдах 1, 6–8 отримано з production-збірки.
 - **`packaging/`:** Windows portable zip (`build-portable.sh`) та NSIS installer (`forge.nsi` + `test_uninstall_manifest.py`).
 - **Процес:** двоступеневе незалежне рев’ю (внутрішнє + зовнішнє Codex) із регресійними тестами для знайдених дефектів.
 

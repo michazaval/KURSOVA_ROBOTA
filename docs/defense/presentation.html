@@ -336,7 +336,7 @@
           </div>
           <div class="shot-frame">
             <img src="assets/01-studio-hero.png" alt="FORGE Studio — 01 Obsidian Monolith з 3D-збіркою ПК" />
-            <div class="shot-caption">Реальний скриншот develop (54cc09b) + Java Core · RTX 2070 · 60 FPS · 541 draws · 113 684 tris · 8/8 (ціни UNKNOWN)</div>
+            <div class="shot-caption">Реальний скриншот develop (8811798) + Java Core · 8/8 · ціни невідомі</div>
           </div>
         </div>
       </div>
@@ -433,7 +433,7 @@
           <text x="846" y="134" fill="#aaabb8" font-family="sans-serif" font-size="12.5">• 11 правил CompatibilityEngine</text>
           <text x="846" y="156" fill="#aaabb8" font-family="sans-serif" font-size="12.5">• PriceResolver, BudgetEvaluator</text>
           <text x="846" y="178" fill="#aaabb8" font-family="sans-serif" font-size="12.5">• JSON + AtomicFiles + LocalPriceStore</text>
-          <text x="846" y="206" fill="#34d399" font-family="monospace" font-size="11">93 Java файли · 0 UI/мережі</text>
+          <text x="846" y="206" fill="#34d399" font-family="monospace" font-size="11">98 Java файлів · 0 UI/мережі</text>
         </svg>
 
         <div class="grid-3">
@@ -537,7 +537,7 @@
             <p style="font-family:var(--font-mono);font-size:11.5px;color:var(--text-primary);margin-bottom:8px;">gainPercent / 1 000 ₴ (лише відомі ціни)</p>
             <ul>
               <li><span class="mono">CompatibleFirstStrategy</span> формує повну сумісну збірку під ціль (GAMING / WORKSTATION / BALANCED) та бюджет.</li>
-              <li><span class="mono">UpgradeAdvisor</span> (PR #57, задача #52; ще не в <span class="mono">develop</span>) пропонує ≤3 однокомпонентні заміни з повторною перевіркою сумісності без перепродажу старої деталі.</li>
+              <li><span class="mono">UpgradeAdvisor</span> (PR #57, задача #52; у <span class="mono">develop</span>) пропонує ≤3 однокомпонентні заміни з повторною перевіркою сумісності без перепродажу старої деталі.</li>
             </ul>
           </div>
         </div>
@@ -567,12 +567,12 @@
           </div>
           <div class="shot-frame">
             <img src="assets/02-studio-exploded.png" alt="FORGE Studio — режим Exploded View з рознесеними вузлами ПК" />
-            <div class="shot-caption">Реальний скриншот develop (54cc09b): режим «Розбір» · 342 draws · 74 642 tris · 57 FPS · 61-компонентний каталог</div>
+            <div class="shot-caption">Реальний скриншот develop (8811798): режим «Розбір» · 61-компонентний каталог</div>
           </div>
         </div>
       </div>
       <div class="footer-note">
-        <span>На develop (54cc09b): InstancedMesh (541/342 draws); додатковий batchStaticMeshes (246/216) — у відкритому PR #44 (ще не злитий)</span>
+        <span>На develop (8811798): InstancedMesh; додатковий batchStaticMeshes — у відкритому PR #44 (ще не злитий)</span>
         <span>Шорткати: Alt+1 Студія · Alt+2 Робоча область</span>
       </div>
     </section>
@@ -596,7 +596,7 @@
           </div>
           <div class="shot-frame">
             <img src="assets/03-workspace-catalog.png" alt="FORGE Workspace — каталог, фільтри, бюджет Java FR09 та компактний 3D-перегляд" />
-            <div class="shot-caption">Реальний скриншот develop (54cc09b): Робоча область · RTX 5050–5080 · What-If Без CONFLICT / CONFLICT · PASS · ціни UNKNOWN</div>
+            <div class="shot-caption">Реальний скриншот develop (8811798): Робоча область · RTX 5050–5080 · What-If Без CONFLICT / CONFLICT · PASS · ціни UNKNOWN</div>
           </div>
         </div>
       </div>
@@ -633,8 +633,8 @@
         </div>
       </div>
       <div class="footer-note">
-        <span>Обидва скриншоти знято на develop (54cc09b) + реальному Java desktop-api (0 моків)</span>
-        <span>Пропозиції апгрейду FR14 розробляються у відкритих PR #57 (ядро) та PR #59 (UI)</span>
+        <span>Обидва скриншоти знято на develop (8811798) + реальному Java desktop-api (0 моків)</span>
+        <span>FR14: Java-рушій уже в develop; панель апгрейдів у PR #59</span>
       </div>
     </section>
 
@@ -651,7 +651,7 @@
             <span class="pill pill-pass" style="margin-bottom:8px;">Сценарій 1 · Новачок (BALANCED)</span>
             <h3>Автопідбір AM5 та імпорт CSV</h3>
             <ul>
-              <li>Режим <strong>«Новачок»</strong> → панель <strong>«Гід»</strong> → жива рекомендація <span class="mono">BALANCED</span> на каталозі AM5 (<span class="mono">Ryzen 5 7600 Box + TUF B650M-PLUS + 990 PRO</span>).</li>
+              <li>Режим <strong>«Новачок»</strong> → панель <strong>«Гід»</strong> → жива рекомендація <span class="mono">BALANCED</span> на каталозі AM5 (<span class="mono">Ryzen 5 7600 Box + ROG STRIX B650E-E + 990 PRO</span>).</li>
               <li>Без CSV система чесно показує <span class="mono">UNKNOWN</span>; імпорт локального CSV (FR10) вмикає бюджет <code>FITS/OVER</code>.</li>
               <li>Некоректний CSV відхиляється атомарно без втрати попередніх цін.</li>
             </ul>
@@ -670,7 +670,7 @@
             <h3>3D-розбір та збереження збірки</h3>
             <ul>
               <li><span class="mono">Ryzen 9 7900X Box + MSI RTX 5080 16G + Kingston FURY 32/64 GB + Corsair RM850x + Define 7 Compact + Arctic LF III</span>.</li>
-              <li>Режим <strong>«Розбір»</strong> (Exploded View) + жива телеметрія 3D + 11/11 правил <code>PASS</code>.</li>
+              <li>Режим <strong>«Розбір»</strong> (Exploded View) + загальний <code>PASS</code>.</li>
               <li>Експорт і повторний імпорт JSON збірки (<code>schemaVersion: 1</code>) + CRUD каталогу (FR02).</li>
             </ul>
           </div>
@@ -681,7 +681,7 @@
       </div>
       <div class="footer-note">
         <span>Діапазони бюджетів перевіряються після імпорту локального файлу цін CSV (або ручних цін FR09)</span>
-        <span>Усі 3 сценарії відтворюються 1-в-1 на develop (54cc09b)</span>
+        <span>Сценарії використовують каталог develop (8811798)</span>
       </div>
     </section>
 
@@ -707,8 +707,8 @@
             <div class="metric-lbl">Вузлів DOM / порушень WCAG AA</div>
           </div>
           <div class="card">
-            <div class="metric-val" style="color:var(--pass);">541 / 342</div>
-            <div class="metric-lbl">Draws на develop (Hero / Розбір, 60 FPS)</div>
+            <div class="metric-val" style="color:var(--pass);">61</div>
+            <div class="metric-lbl">Модель у релізному каталозі</div>
           </div>
         </div>
         <table>
@@ -758,11 +758,11 @@
           </tbody>
         </table>
         <p style="font-size:11.5px;color:var(--text-muted);">
-          <strong>Примітка про набір даних:</strong> таблиця вище — заміри з <code>PERFORMANCE_PLAN.md</code> у відкритому <strong>PR #44</strong> (ще не злитий у <code>develop</code>) на синтетичному 8-компонентному стенді (Exploded/Interior: 216 draws / 91 592 tris). На <code>develop</code> (<code>54cc09b</code>) реальна збірка з 61-компонентного каталогу дає <strong>541 draws</strong> (Hero, 60 FPS) / <strong>342 draws</strong> (Розбір, 57 FPS) на RTX 2070.
+          <strong>Примітка про набір даних:</strong> таблиця вище — заміри з <code>PERFORMANCE_PLAN.md</code> у відкритому <strong>PR #44</strong> (ще не злитий у <code>develop</code>) на синтетичному 8-компонентному стенді (Exploded/Interior: 216 draws / 91 592 tris). Ілюстрації на інших слайдах показують релізний каталог з develop 8811798.
         </p>
       </div>
       <div class="footer-note">
-        <span>Джерело: desktop/docs/PERFORMANCE_PLAN.md у відкритому PR #44 (ще не в develop) + живий прогін develop 54cc09b</span>
+        <span>Джерело: desktop/docs/PERFORMANCE_PLAN.md у відкритому PR #44 (ще не в develop)</span>
         <span>Замір на Windows iGPU планується на цільовій машині Windows</span>
       </div>
     </section>
@@ -787,7 +787,7 @@
             <tbody>
               <tr>
                 <td><strong>Java Core (<code>core/</code>)</strong></td>
-                <td><strong>20 JUnit-класів</strong> (93 Java-файли)</td>
+                <td><strong>21 JUnit-клас</strong> (98 Java-файлів)</td>
                 <td>11 правил сумісності, <code>BudgetEvaluator</code>, <code>LocalPriceStore</code>, <code>Recommendation</code>, <code>UmlConsistencyTest</code>, <code>StrictJsonRegressionTest</code></td>
               </tr>
               <tr>
@@ -797,7 +797,7 @@
               </tr>
               <tr>
                 <td><strong>Desktop UI (<code>desktop/</code>)</strong></td>
-                <td><strong>6 / 47</strong> (develop) → <strong>8 / 53</strong> (PR #44/#59)</td>
+                <td><strong>7 / 52</strong> (develop 8811798); <strong>8 / 56</strong> (PR #59)</td>
                 <td>6 наборів на <code>develop</code> + <code>scene3dBatching</code> (PR #44) + <code>upgradeSuggestions</code> (PR #59)</td>
               </tr>
               <tr>
@@ -818,7 +818,7 @@
         </div>
       </div>
       <div class="footer-note">
-        <span>Цифри з michazaval/KURSOVA_ROBOTA: база develop (54cc09b) + відкриті PR #44 (поліровка), PR #57 (#52) і PR #59 (#54)</span>
+        <span>Цифри з michazaval/KURSOVA_ROBOTA: develop (8811798), профілювання #44 і тести панелі #59</span>
         <span>Заборона ослаблення тестів і формального схвалення</span>
       </div>
     </section>

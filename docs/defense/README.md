@@ -8,9 +8,11 @@
   - Повноекранний режим: клавіша `F` або кнопка «Повний екран».
   - Експорт у PDF: `Ctrl+P` / «Друк у PDF» (кожен слайд автоматично розміщується на окремій сторінці `1280×720` без панелі керування).
 - **[`slides.md`](slides.md)** — текстова Markdown-версія тих самих 12 слайдів із нотатками доповідача для швидкого редагування або конвертації (Marp / Slidev / Pandoc).
-- **[`assets/`](assets/)** — 5 реальних PNG-скриншотів (`1440×834`), знятих із реальної збірки **`develop` (`54cc09b`)** (Electron 45.5.0 + живий Spring Boot `forge-desktop-api-0.1.0-SNAPSHOT.jar` із чистим `--data-dir`, засіяним реальним 61-компонентним каталогом `data/catalog/catalog.json`, без моків і без вигаданих цін — ціни чесно показані як `UNKNOWN`, бо файл цін іще не злитий у `develop`; GPU RTX 2070):
-  1. `01-studio-hero.png` — режим «Студія» (`Ryzen 9 7900X Box` + `ASUS ROG STRIX B650E-F` + `MSI RTX 5080 16G` + `Define 7 Compact` + `Arctic LF III 240`, 8/8 `PASS`, телеметрія `541 draws / 113 684 tris / 60 FPS`, ціни `UNKNOWN`);
-  2. `02-studio-exploded.png` — режим «Розбір» (`Exploded View`, `342 draws / 74 642 tris / 57 FPS`);
-  3. `03-workspace-catalog.png` — режим «Робоча область» (реальний каталог відеокарт `MSI RTX 5050–5080`, What-If `Без CONFLICT` / `CONFLICT`, діагностика `PASS`, ціни `UNKNOWN`);
-  4. `04-diagnostics-conflict.png` — реальний `CONFLICT` від Java `FormFactorRule` («Корпус не підтримує плати формату ATX.»: ATX-плата у Micro-ATX корпусі `Fractal Design Pop Mini Air RGB`, червоне підсвічування плати в 3D);
-  5. `05-beginner-guide.png` — офлайн-гід `BeginnerGuide` із живим викликом Java `POST /api/v1/recommendations` (`GAMING`) на 61-компонентному каталозі («бюджет не перевірено — немає цін»).
+- **[assets/](assets/)** — п’ять PNG (1440×834) з develop 8811798 від 4 грудня 2026 року.
+  1. 01-studio-hero.png — «Студія»: повна сумісна збірка з Ryzen 9 7900X Box, ASUS ROG STRIX B650E-F, RTX 5080, Define 7 Compact і Arctic LF III 240.
+  2. 02-studio-exploded.png — режим «Розбір» тієї самої збірки.
+  3. 03-workspace-catalog.png — «Робоча область», каталог відеокарт і вердикти Java What-If.
+  4. 04-diagnostics-conflict.png — ATX-плата в Micro-ATX корпусі Fractal Design Pop Mini Air RGB. Java повернула «Корпус не підтримує плати формату ATX.», а Студія виділила плату.
+  5. 05-beginner-guide.png — офлайн-гід після підбору Java GAMING з бюджетом 110 000 ₴. Підпис на екрані повідомляє про відсутність цін.
+
+Знімки зроблено в production Electron на Linux, із Java JAR з того самого коміту і чистим профілем із 61 позицією. Перед зйомкою застосунок синхронізував вибрані компоненти з Java. PNG записано через Chromium DevTools під час роботи застосунку. На цьому SHA файл цін ще не входив у збірку; Java повернула 0 локальних цін. Показники продуктивності на слайді 10 наведено окремо зі звіту PR #44.
