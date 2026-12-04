@@ -5,7 +5,7 @@ import com.fasterxml.jackson.annotation.JsonCreator;
 import java.util.Map;
 import java.util.OptionalInt;
 
-/** A memory kit as sold: {@code modules} sticks of {@code capacityPerModuleGb} each. */
+/** Комплект пам’яті, як продається: {@code modules} планок по {@code capacityPerModuleGb} ГБ. */
 public final class Memory extends Component {
     static final int ESTIMATED_DRAW_PER_MODULE_W = 5;
 
@@ -44,7 +44,7 @@ public final class Memory extends Component {
         specs.put("speedMts", speedMts);
     }
 
-    /** Total kit capacity, or null when either factor is unknown. */
+    /** Загальний обсяг комплекту або null, якщо невідомий хоч один множник. */
     public Integer totalCapacityGb() {
         return modules == null || capacityPerModuleGb == null ? null : modules * capacityPerModuleGb;
     }

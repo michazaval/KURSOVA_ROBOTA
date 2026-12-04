@@ -12,8 +12,8 @@ import java.util.Optional;
 import java.util.Set;
 
 /**
- * Validated catalog state with copy-on-write mutations. Persistence implementations extend it and
- * write the new snapshot before it becomes visible, so a failed write leaves the old state intact.
+ * Перевірений стан каталогу в пам’яті зі змінами «копія під час запису». Реалізації зі збереженням успадковують клас і
+ * записують новий знімок до того, як він стане видимим, тому невдалий запис лишає старий стан.
  */
 public class InMemoryCatalog implements CatalogRepository {
     private volatile Map<String, Component> components;
@@ -83,7 +83,7 @@ public class InMemoryCatalog implements CatalogRepository {
         return batch.size();
     }
 
-    /** Persists then publishes. Subclasses override {@link #persist(List)}; an exception aborts the change. */
+    /** Спершу зберігає, потім публікує. Підкласи перевизначають {@link #persist(List)}; виняток скасовує зміну. */
     private void commit(Map<String, Component> next) {
         persist(List.copyOf(next.values()));
         this.components = next;

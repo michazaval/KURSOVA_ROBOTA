@@ -12,10 +12,10 @@ import java.util.Objects;
 import java.util.OptionalInt;
 
 /**
- * Base of the hardware hierarchy. Instances are immutable; every subclass validates its own typed fields.
- * A {@code null} specification value means "unknown" and must never be treated as compatible.
- * <p>
- * JSON uses {@code category} as the type discriminator, e.g. {@code {"category":"CPU", ...}}.
+ * Абстрактна основа ієрархії комплектуючих (абстракція й успадкування). Клас запечатаний: підкласів рівно вісім, по
+ * одному на категорію. Об’єкти незмінні, спільні поля перевіряються тут, типізовані — у підкласах. Значення
+ * {@code null} у характеристиці означає «невідомо» і ніколи не вважається сумісним.
+ * <p>У JSON поле {@code category} визначає конкретний тип, наприклад {@code {"category":"CPU", ...}}.
  */
 @JsonTypeInfo(use = JsonTypeInfo.Id.NAME, property = "category")
 @JsonSubTypes({
@@ -53,18 +53,21 @@ public abstract sealed class Component
         }
     }
 
-    /** Category is derived from the concrete type and therefore cannot disagree with it. */
+    /** Категорія визначається конкретним типом, тому не може йому суперечити. */
     @JsonIgnore
     public abstract ComponentCategory category();
 
     /**
-     * Estimated sustained electrical draw in watts used by the power rule; empty when unknown.
-     * Estimates are documented per subclass and are not measurements.
+     * Оцінка тривалого споживання у ватах для правила живлення; порожньо, якщо невідомо. Кожен підклас
+     * рахує її по-своєму (поліморфізм). Це оцінка, а не вимірювання.
      */
     @JsonIgnore
     public abstract OptionalInt estimatedPowerDrawW();
 
-    /** Category specific attributes for search, filtering and display; unknown values are omitted. */
+    /**
+     * Характеристики для пошуку, фільтрів і показу; невідомі пропускаються. «Шаблонний метод»: спільна частина тут,
+     * а характеристики категорії додає {@link #putSpecs(Map)} підкласу.
+     */
     @JsonIgnore
     public final Map<String, Object> specs() {
         Map<String, Object> specs = new LinkedHashMap<>();

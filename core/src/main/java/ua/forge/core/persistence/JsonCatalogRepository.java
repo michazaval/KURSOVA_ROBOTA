@@ -12,9 +12,9 @@ import java.util.List;
 import java.util.Optional;
 
 /**
- * JSON-file catalog. Every mutation writes the full snapshot atomically before it becomes visible.
- * If the main file is corrupted at startup it is moved aside and the last good backup is used;
- * if no valid copy exists, opening fails instead of silently starting empty.
+ * Каталог у JSON-файлі (успадковує {@link InMemoryCatalog}). Кожна зміна атомарно записує повний знімок.
+ * Пошкоджений під час запуску файл відкладається, а дані беруться з резервної копії; якщо придатної копії немає,
+ * відкриття завершується помилкою, а не порожнім каталогом.
  */
 public final class JsonCatalogRepository extends InMemoryCatalog {
     private final Path file;
@@ -28,9 +28,7 @@ public final class JsonCatalogRepository extends InMemoryCatalog {
         this.recoveryNote = recoveryNote;
     }
 
-    /**
-     * Opens an existing catalog file, or creates it from {@code seed} when it does not exist yet.
-     */
+    /** Відкриває наявний файл каталогу або створює його з {@code seed}, якщо файлу ще немає. */
     public static JsonCatalogRepository open(Path file, JsonCodec codec, Optional<byte[]> seed, Clock clock) {
         if (!Files.exists(file)) {
             List<Component> initial = seed.map(bytes -> codec.readCatalog(bytes).components()).orElse(List.of());
@@ -68,7 +66,7 @@ public final class JsonCatalogRepository extends InMemoryCatalog {
         }
     }
 
-    /** Non-empty when startup had to recover from a backup; the UI should tell the user. */
+    /** Непорожньо, якщо під час запуску довелося відновлюватися з копії; про це варто сказати користувачу. */
     public Optional<String> recoveryNote() {
         return Optional.ofNullable(recoveryNote);
     }

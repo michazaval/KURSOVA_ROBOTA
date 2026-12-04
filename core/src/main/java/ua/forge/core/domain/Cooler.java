@@ -6,6 +6,7 @@ import java.util.Map;
 import java.util.OptionalInt;
 import java.util.Set;
 
+/** Охолодження процесора: повітряне або рідинне, підтримувані сокети, висота чи довжина радіатора. */
 public final class Cooler extends Component {
     static final int ESTIMATED_DRAW_AIR_W = 5;
     static final int ESTIMATED_DRAW_AIO_W = 15;

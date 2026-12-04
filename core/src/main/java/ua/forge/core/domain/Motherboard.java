@@ -6,8 +6,9 @@ import java.util.Map;
 import java.util.OptionalInt;
 import java.util.Set;
 
+/** Материнська плата: сокет, форм-фактор, пам’ять, слоти накопичувачів і список підтримуваних процесорів. */
 public final class Motherboard extends Component {
-    /** Chipset, VRM and onboard controllers; a conservative planning estimate, not a measurement. */
+    /** Чипсет, VRM і вбудовані контролери: обережна оцінка для планування, а не вимірювання. */
     static final int ESTIMATED_DRAW_W = 50;
 
     private final String socket;
@@ -22,8 +23,8 @@ public final class Motherboard extends Component {
     private final Set<String> supportedCpuIds;
 
     /**
-     * @param m2SataSlots     how many of the M.2 slots accept SATA-protocol M.2 drives; null = unknown
-     * @param supportedCpuIds catalog CPU ids confirmed to work with the shipped/compatible BIOS; null = unknown
+     * @param m2SataSlots     скільки слотів M.2 приймають накопичувачі M.2 з інтерфейсом SATA; null — невідомо
+     * @param supportedCpuIds id процесорів каталогу з підтвердженою підтримкою BIOS; null — невідомо
      */
     @JsonCreator
     public Motherboard(String id, String name, String manufacturer, String mpn, Verification verification,

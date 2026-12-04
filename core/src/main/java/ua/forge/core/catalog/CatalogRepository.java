@@ -7,7 +7,10 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
-/** Catalog storage abstraction; JSON is the P0 implementation. All mutations are validated and all-or-nothing. */
+/**
+ * Репозиторій каталогу: відділяє предметну логіку від способу зберігання. Кожна зміна перевіряється і є «усе або
+ * нічого».
+ */
 public interface CatalogRepository {
     List<Component> findAll();
 
@@ -17,14 +20,14 @@ public interface CatalogRepository {
         return findAll().stream().filter(c -> c.category() == category).toList();
     }
 
-    /** Adds a new component; fails with {@link DuplicateIdException} if the id exists. */
+    /** Додає компонент; якщо id уже є, кидає {@link DuplicateIdException}. */
     void add(Component component);
 
-    /** Replaces an existing component with the same id and category. */
+    /** Замінює наявний компонент із тим самим id і категорією. */
     void update(Component component);
 
     boolean delete(String id);
 
-    /** Imports a batch atomically: either every component is applied or none. Returns the number applied. */
+    /** Атомарний імпорт: застосовуються всі компоненти або жоден. Повертає кількість застосованих. */
     int importAll(Collection<? extends Component> components, ImportMode mode);
 }
