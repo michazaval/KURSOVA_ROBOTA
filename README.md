@@ -27,9 +27,9 @@ Java 21 + Spring Boot (локальний API та серверні модулі
 ### Готовий portable-архів `FORGE-<версія>-win-x64.zip`
 1. Розпакуйте архів **повністю** в теку з правом запису. Не запускайте програму з вікна ZIP.
 2. Двічі клацніть `FORGE.exe`. Java вже в архіві (тека `jre`), окремо нічого встановлювати не потрібно.
-3. Програма не підписана: якщо з’явиться SmartScreen («Windows protected your PC»), натисніть «Докладніше» →
-   «Все одно виконати».
-4. Дані (каталог, збірки, імпортовані ціни) лежать у `%APPDATA%\forge\data`. Щоб почати з чистого стану, закрийте FORGE
+3. Програма не підписана: якщо з’явиться SmartScreen («Windows protected your PC»), відкрийте «More info» і натисніть
+   «Run anyway» (в українській Windows назви можуть відрізнятися).
+4. Дані (каталог, збірки, імпортовані ціни) лежать у `%APPDATA%\FORGE\data`. Щоб почати з чистого стану, закрийте FORGE
    і видаліть або перейменуйте цю теку (профіль від ранішої збірки зберігає свій старий каталог).
 
 Архів збирається скриптом `packaging/build-portable.sh` на Linux, див. [docs/BUILD.md](docs/BUILD.md).
@@ -44,6 +44,7 @@ npm run build
 $env:FORGE_API_JAR = (Resolve-Path ..\desktop-api\target\forge-desktop-api-0.1.0-SNAPSHOT.jar).Path
 npx electron .
 ```
+При запуску з коду дані лежать окремо від архіву, у `%APPDATA%\forge-desktop\data`.
 
 Якщо замість каталогу з’явився екран «Локальний сервіс Java Core недоступний»: для архіву перевірте, що поруч із
 `FORGE.exe` є `jre\` та `api\forge-desktop-api.jar`; для запуску з коду — `java -version` і змінну `FORGE_API_JAR`.
