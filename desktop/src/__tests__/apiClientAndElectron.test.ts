@@ -88,6 +88,12 @@ describe('Electron Security & Local Loopback IPC Guards (P1-3)', () => {
     expect(isAllowedLocalApiPath('/api/v1/catalog/import?mode=UPSERT', 'POST')).toBe(true);
     expect(isAllowedLocalApiPath('/api/v1/catalog/export', 'GET')).toBe(true);
     expect(isAllowedLocalApiPath('/api/v1/recommendations', 'POST')).toBe(true);
+    expect(isAllowedLocalApiPath('/api/v1/guides', 'GET')).toBe(true);
+    expect(isAllowedLocalApiPath('/api/v1/guides/beginner-first-build', 'GET')).toBe(true);
+    expect(isAllowedLocalApiPath('/api/v1/guides/beginner-first-build/progress?buildId=b-1', 'GET')).toBe(true);
+    expect(isAllowedLocalApiPath('/api/v1/glossary', 'GET')).toBe(true);
+    expect(isAllowedLocalApiPath('/api/v1/glossary?q=socket', 'GET')).toBe(true);
+    expect(isAllowedLocalApiPath('/api/v1/glossary/socket', 'GET')).toBe(true);
     expect(isAllowedLocalApiPath('/api/v1/prices', 'GET')).toBe(true);
     expect(isAllowedLocalApiPath('/api/v1/prices/import', 'POST')).toBe(true);
     expect(isAllowedLocalApiPath('/api/v1/builds', 'POST')).toBe(true);
@@ -103,6 +109,13 @@ describe('Electron Security & Local Loopback IPC Guards (P1-3)', () => {
     expect(isAllowedLocalApiPath('/api/v1/catalog/components/a/b', 'GET')).toBe(false);
     expect(isAllowedLocalApiPath('/api/v1/catalog/import', 'DELETE')).toBe(false);
     expect(isAllowedLocalApiPath('/api/v1/catalog/export', 'POST')).toBe(false);
+    expect(isAllowedLocalApiPath('/api/v1/guides', 'POST')).toBe(false);
+    expect(isAllowedLocalApiPath('/api/v1/guides/beginner-first-build', 'DELETE')).toBe(false);
+    expect(isAllowedLocalApiPath('/api/v1/guides/.', 'GET')).toBe(false);
+    expect(isAllowedLocalApiPath('/api/v1/guides/./progress', 'GET')).toBe(false);
+    expect(isAllowedLocalApiPath('/api/v1/guides/a;x=1', 'GET')).toBe(false);
+    expect(isAllowedLocalApiPath('/api/v1/glossary', 'POST')).toBe(false);
+    expect(isAllowedLocalApiPath('/api/v1/glossary/.', 'GET')).toBe(false);
     expect(isAllowedLocalApiPath('/api/v1/../admin', 'GET')).toBe(false);
     expect(isAllowedLocalApiPath('/api/v1/%2e%2e/admin', 'GET')).toBe(false);
     expect(isAllowedLocalApiPath('/api/v1/health#frag', 'GET')).toBe(false);
