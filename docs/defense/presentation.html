@@ -534,7 +534,7 @@
           <div class="card">
             <span class="pill" style="margin-bottom:10px;">FR09 / FR14 · Підбір і апгрейд</span>
             <h3>Рекомендації та апгрейди</h3>
-            <p style="font-family:var(--font-mono);font-size:11.5px;color:var(--text-primary);margin-bottom:8px;">gainPercent / 1 000 ₴ (лише відомі ціни)</p>
+            <p style="font-family:var(--font-mono);font-size:11.5px;color:var(--text-primary);margin-bottom:8px;">gainPercent × 1 000 / вартість заміни (₴)</p>
             <ul>
               <li><span class="mono">CompatibleFirstStrategy</span> формує повну сумісну збірку під ціль (GAMING / WORKSTATION / BALANCED) та бюджет.</li>
               <li><span class="mono">UpgradeAdvisor</span> (PR #57, задача #52; у <span class="mono">develop</span>) пропонує ≤3 однокомпонентні заміни з повторною перевіркою сумісності без перепродажу старої деталі.</li>
@@ -652,7 +652,7 @@
             <h3>Автопідбір AM5 та імпорт CSV</h3>
             <ul>
               <li>Режим <strong>«Новачок»</strong> → панель <strong>«Гід»</strong> → жива рекомендація <span class="mono">BALANCED</span> на каталозі AM5 (<span class="mono">Ryzen 5 7600 Box + ROG STRIX B650E-E + 990 PRO</span>).</li>
-              <li>Без CSV система чесно показує <span class="mono">UNKNOWN</span>; імпорт локального CSV (FR10) вмикає бюджет <code>FITS/OVER</code>.</li>
+              <li>Після імпорту CSV <code>FITS</code> вимагає цін усіх деталей. Без повного покриття — <code>UNKNOWN</code>; якщо відома сума вже перевищує ліміт — <code>OVER</code>.</li>
               <li>Некоректний CSV відхиляється атомарно без втрати попередніх цін.</li>
             </ul>
           </div>
@@ -680,7 +680,7 @@
         </div>
       </div>
       <div class="footer-note">
-        <span>Діапазони бюджетів перевіряються після імпорту локального файлу цін CSV (або ручних цін FR09)</span>
+        <span>Для прикладу FITS потрібні ціни всіх деталей вибраної збірки</span>
         <span>Сценарії використовують каталог develop (8811798)</span>
       </div>
     </section>
