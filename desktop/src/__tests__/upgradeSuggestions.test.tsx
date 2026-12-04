@@ -103,7 +103,7 @@ describe('FR14 Upgrade Suggestions API client and UI (#54 + Claude #52)', () => 
     }
   });
 
-  it('rejects stale proposals and atomically replaces and restores storage at capacity', async () => {
+  it.each(['before-read', 'during-write'])('preserves a concurrent Java change %s and replaces storage at capacity', async (timing) => {
     const primary = { componentId: 'ssd-primary', category: 'STORAGE', quantity: 14 } as const;
     const secondary = { componentId: 'ssd-secondary', category: 'STORAGE', quantity: 2 } as const;
     const replacement = { ...secondary, componentId: 'ssd-upgrade' };
@@ -114,6 +114,10 @@ describe('FR14 Upgrade Suggestions API client and UI (#54 + Claude #52)', () => 
     let remotePath = '';
     let staleResponse = false;
     let staleOnApply = false;
+    let moved: Awaited<ReturnType<typeof mock.bridge.apiRequest>> | undefined;
+    const renameExternally = () => mock.bridge.apiRequest({
+      method: 'PATCH', path: remotePath, body: JSON.stringify({ name: 'Changed elsewhere' }),
+    });
     let rejectUndo = false;
     let applyWrites = 0;
     let upgradeRequests = 0;
@@ -144,7 +148,11 @@ describe('FR14 Upgrade Suggestions API client and UI (#54 + Claude #52)', () => 
         if (rejectUndo && req.method === 'POST' && req.path === remotePath + '/items') {
           return { status: 500, contentType: 'application/json', body: '{"code":"storage"}' };
         }
-        if (staleOnApply && req.path.startsWith(remotePath + '/items')) applyWrites += 1;
+        if (staleOnApply && timing === 'during-write' && !moved
+          && req.method === 'POST' && req.path === remotePath + '/items') {
+          moved = await renameExternally();
+        }
+        if (staleOnApply && req.path.startsWith(remotePath) && req.method !== 'GET') applyWrites += 1;
         return mock.bridge.apiRequest(req);
       },
     };
@@ -168,18 +176,19 @@ describe('FR14 Upgrade Suggestions API client and UI (#54 + Claude #52)', () => 
     staleResponse = false;
     await act(async () => { expect((await result.current.requestUpgradeSuggestions()).ok).toBe(true); });
     // The Java build moves on behind the UI's back: the revision the proposal was computed for is gone
-    const moved = await mock.bridge.apiRequest({
-      method: 'PATCH', path: remotePath, body: JSON.stringify({ name: 'Changed elsewhere' }),
-    });
-    expect(moved.status).toBe(200);
+    if (timing === 'before-read') moved = await renameExternally();
     staleOnApply = true;
     await act(async () => result.current.applyUpgradeProposal(result.current.upgradeResult!.proposals[0]));
     expect(result.current.build.entries).toEqual([primary, secondary]);
-    expect(result.current.upgradeErrorUk).toMatch(/Збірка Java змінилася/);
-    expect(applyWrites).toBe(0);
+    expect(result.current.toast).toMatch(/Збірка Java змінилася/);
+    expect(moved?.status).toBe(200);
+    await waitFor(() => expect(result.current.build.name).toBe('Changed elsewhere'));
+    const afterRefusal = JSON.parse((await mock.bridge.apiRequest({ method: 'GET', path: remotePath })).body).build;
+    expect(afterRefusal).toEqual(JSON.parse(moved!.body).build);
+    expect(applyWrites).toBe(timing === 'before-read' ? 0 : 1);
 
     staleOnApply = false;
-    // The resync after the refused apply lets the next search succeed without any other edit
+    // The renderer adopts the latest Java revision without writing over it.
     await waitFor(async () => { expect((await result.current.requestUpgradeSuggestions()).ok).toBe(true); });
     // waitFor can resolve before React has rendered the new result
     await waitFor(() => expect(result.current.upgradeResult).not.toBeNull());
@@ -277,7 +286,7 @@ describe('FR14 Upgrade Suggestions API client and UI (#54 + Claude #52)', () => 
     expect(failed).toBe(true);
     expect(result.current.build.entries).toEqual([primary, secondary]);
     expect(javaItemsAfterWrite.every((items) => items.includes('ssd-secondary'))).toBe(true);
-    // Java is brought back to what the user sees without waiting for another edit
+    // The failed atomic write left Java unchanged.
     await waitFor(async () => expect(await javaItems()).toEqual(['ssd-primary', 'ssd-secondary']));
     expect(result.current.upgradeErrorUk).toContain(`HTTP ${status}`);
   });

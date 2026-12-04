@@ -1135,9 +1135,26 @@ export function parseBuildView(raw: unknown): ParsedBuildView | null {
   };
 }
 
+interface PersistedBuildView {
+  build: PCBuildDto;
+  validation: BuildValidationDto;
+}
+
 export type SyncCompatibilityResult =
   | { ok: true; validation: BuildValidationDto; remoteBuildId: string; remoteRevision: number; replacedManualPrice?: ManualPriceEntry }
-  | { ok: false; errorUk: string; bridgeUnavailable?: boolean };
+  | { ok: false; errorUk: string; bridgeUnavailable?: boolean; newerBuild?: PersistedBuildView };
+
+function staleReplacement(raw: unknown, catalog: ComponentDto[], expectedId: string): SyncCompatibilityResult {
+  const errorUk = 'Збірка Java змінилася. Повторіть пошук апгрейдів.';
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return { ok: false, errorUk };
+  const view = raw as Record<string, unknown>;
+  const parsed = parseBuildJson(JSON.stringify({ schemaVersion: 1, build: view.build }), catalog,
+    { allowUnknownCatalogIds: true });
+  if (!parsed.ok || parsed.build.id !== expectedId) return { ok: false, errorUk };
+  const { build } = parsed;
+  const validation = parseClaudeCompatibilityReport(view.compatibility, build.slots, catalog, build.entries);
+  return { ok: false, errorUk, newerBuild: validation ? { build, validation } : undefined };
+}
 
 interface ExpectedBuildReplacement {
   remoteBuildId: string;
@@ -1227,7 +1244,8 @@ async function runSerializedBuildSync(
       setRemoteBuildMapping(build.id, remoteId);
       if (externalSignal?.aborted) return { ok: false, errorUk: 'Синхронізацію скасовано.' };
     } else if (existingRes.ok) {
-      const existingView = parseBuildView(JSON.parse(existingRes.bodyText));
+      const rawView: unknown = JSON.parse(existingRes.bodyText);
+      const existingView = parseBuildView(rawView);
       if (!existingView) {
         return { ok: false, errorUk: 'Некоректна відповідь BuildView від Java API.' };
       }
@@ -1236,7 +1254,12 @@ async function runSerializedBuildSync(
       serverRevision = existingView.build.revision;
       serverEntries = existingView.build.entries;
       serverManualPrices = existingView.build.manualPrices;
-      if (expected) replacedManualPrice = existingView.build.manualPriceEntries[expected.fromId];
+      if (expected) {
+        if (expected.remoteBuildId !== remoteId || expected.remoteRevision !== serverRevision) {
+          return staleReplacement(rawView, catalog, expected.remoteBuildId);
+        }
+        replacedManualPrice = existingView.build.manualPriceEntries[expected.fromId];
+      }
       latestCompatibility = existingView.compatibility;
     } else {
       return {
@@ -1244,10 +1267,6 @@ async function runSerializedBuildSync(
         errorUk: `Помилка читання збірки з Java API (HTTP ${existingRes.status}).`,
         bridgeUnavailable: isBridgeUnavailableStatus(existingRes.status),
       };
-    }
-
-    if (expected && (expected.remoteBuildId !== remoteId || expected.remoteRevision !== serverRevision)) {
-      return { ok: false, errorUk: 'Збірка Java змінилася. Повторіть пошук апгрейдів.' };
     }
 
     if (expected) {
@@ -1261,12 +1280,14 @@ async function runSerializedBuildSync(
           restoredManualPrice: expected.restoredManualPrice,
         },
       });
+      if (replacement.status === 409) {
+        const latest = await proxy({ method: 'GET', path: `/api/v1/builds/${encodeURIComponent(remoteId)}` });
+        return staleReplacement(latest.ok ? JSON.parse(latest.bodyText) : null, catalog, expected.remoteBuildId);
+      }
       if (!replacement.ok) {
         return {
           ok: false,
-          errorUk: replacement.status === 409
-            ? 'Збірка Java змінилася. Повторіть пошук апгрейдів.'
-            : `Помилка заміни компонента (HTTP ${replacement.status}).`,
+          errorUk: `Помилка заміни компонента (HTTP ${replacement.status}).`,
           bridgeUnavailable: isBridgeUnavailableStatus(replacement.status),
         };
       }

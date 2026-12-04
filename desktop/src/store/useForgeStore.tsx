@@ -623,8 +623,13 @@ export const ForgeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const syncBuildSnapshotRef = useRef(syncBuildSnapshot);
   syncBuildSnapshotRef.current = syncBuildSnapshot;
   const upgradeApplicationPending = useRef(false);
-  /** Bumped after a failed replacement so Java is brought back to the build the user still sees. */
-  const [resyncNonce, setResyncNonce] = useState(0);
+  const adoptedRemoteBuild = useRef<{
+    localBuild: PCBuildDto;
+    remoteId: string;
+    revision: number;
+    validation: BuildValidationDto;
+  } | null>(null);
+  const [remoteRefresh, setRemoteRefresh] = useState(0);
 
   // The untouched startup draft is local until the user adds parts or commits a name.
   const hasBuildToSync = !isUntouchedDraft(build, committedBuildName);
@@ -639,6 +644,21 @@ export const ForgeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       return;
     }
     if (deletingBuildId.current === getJavaBuildId(syncBuildSnapshot.id)) return;
+    const adopted = adoptedRemoteBuild.current;
+    if (adopted && adopted.localBuild === buildRef.current) {
+      // The Java view is already persisted. Updating the renderer must not echo any write back.
+      setValidation(adopted.validation);
+      setValidationErrorUk(null);
+      setJavaBudgetEvaluation(null);
+      setRemoteSyncState((prev) => ({
+        remoteBuildId: adopted.remoteId,
+        remoteRevision: adopted.revision,
+        snapshot: syncBuildSnapshot,
+        seq: (prev?.seq ?? 0) + 1,
+      }));
+      return;
+    }
+    adoptedRemoteBuild.current = null;
     setJavaBudgetEvaluation(null);
     const controller = new AbortController();
     void syncBuildAndFetchCompatibility(syncBuildSnapshot, catalog, controller.signal).then(
@@ -668,7 +688,7 @@ export const ForgeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       },
     );
     return () => controller.abort();
-  }, [syncBuildSnapshot, catalog, javaApiState, hasBuildToSync, resyncNonce]);
+  }, [syncBuildSnapshot, catalog, javaApiState, hasBuildToSync, remoteRefresh]);
 
   // 3. Query Java SearchService What-If (`compatibleWith=<remoteBuildId>`) for active category
   useEffect(() => {
@@ -1181,7 +1201,23 @@ export const ForgeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       upgradeApplicationPending.current = false;
       if (syncBuildSnapshotRef.current !== syncBuildSnapshot) return null;
       if (!synced.ok) {
-        setResyncNonce((n) => n + 1);
+        if (synced.newerBuild) {
+          const newer = synced.newerBuild.build;
+          const localBuild = {
+            ...newer,
+            id: buildRef.current.id,
+            budgetUah: buildRef.current.budgetUah,
+          };
+          adoptedRemoteBuild.current = {
+            localBuild,
+            remoteId: newer.id,
+            revision: newer.revision,
+            validation: synced.newerBuild.validation,
+          };
+          setCommittedBuildName(newer.name);
+          setBuild(localBuild);
+          setRemoteRefresh((n) => n + 1);
+        }
         setUpgradeResult(null);
         setUpgradeErrorUk(synced.errorUk);
         showToast(synced.errorUk);
