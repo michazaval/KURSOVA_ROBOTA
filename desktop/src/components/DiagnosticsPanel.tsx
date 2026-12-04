@@ -202,7 +202,8 @@ export const DiagnosticsPanel: React.FC<{ compact?: boolean }> = ({ compact = fa
             return (
               <div
                 key={issue.ruleId}
-                className={`rounded-[var(--radius-control)] border px-3 py-2.5 transition-colors ${st.bgClass}`}
+                className={`rounded-[var(--radius-control)] border border-l-2 px-3 py-2.5 transition-colors ${st.bgClass}`}
+                style={{ borderLeftColor: st.colorVar }}
               >
                 <div className="flex items-start justify-between gap-2.5">
                   <div className="flex items-start gap-2">
