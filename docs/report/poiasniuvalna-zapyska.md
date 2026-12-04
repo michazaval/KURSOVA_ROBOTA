@@ -5,7 +5,7 @@
 **Виконавець:** [заповнити: ПІБ, група] · **Керівник:** [заповнити] · **Рік:** 2026
 
 > Це чернетка. Фрагменти коду вирізано з файлів репозиторію (шлях — у коментарі `source` перед блоком; спільний відступ
-> прибрано). Стан функцій і числа тестів — для гілки `develop`, коміт `7453b29`, 03.12.2026; те, чого там немає, прямо
+> прибрано). Стан функцій і числа тестів — для гілки `develop`, коміт `2c39819`, 04.12.2026; те, чого там немає, прямо
 > позначено. Точну тему й вимоги до оформлення має підтвердити викладач
 > (docs/ACADEMIC.md).
 
@@ -28,7 +28,7 @@
 
 Вимоги зафіксовано в [PRD](../PRD.md) (версія 1.2). Основні функціональні вимоги курсової версії:
 
-| № | Вимога | Стан у `develop` на `7453b29` |
+| № | Вимога | Стан у `develop` на `2c39819` |
 |---|---|---|
 | FR01 | Запуск на Windows без IDE | Є скрипти portable-архіву та NSIS-інсталятора (PR #39); на чистій Windows не перевірено |
 | FR02 | Каталог 8 категорій, CRUD/імпорт із перевіркою | CRUD та імпорт у ядрі й API; редактор каталогу з імпортом і експортом JSON в інтерфейсі (PR #43); каталог із 61 реального компонента з посиланнями на джерела (PR #37) |
@@ -46,9 +46,201 @@
 ## Проєктування (UML)
 
 Архітектура: модуль `core` (предметна область без залежності від інтерфейсу та мережі), модуль `desktop-api` (локальний
-Spring Boot API лише на `127.0.0.1`) і настільний інтерфейс (Electron + React, тека `desktop/`). Діаграми класів — у
-[docs/UML.md](../UML.md): ієрархія `Component`, правила сумісності (патерн «Стратегія»), репозиторії, ціни, пошук і
-рекомендації. Тест `UmlConsistencyTest` звіряє діаграми з кодом.
+Spring Boot API лише на `127.0.0.1`) і настільний інтерфейс (Electron + React, тека `desktop/`). Три діаграми класів нижче скопійовано з [docs/UML.md](../UML.md); тест `UmlConsistencyTest` звіряє з кодом саме той
+файл. Там є й четверта діаграма — контракт мережі для відкладеного бонусу B2.
+
+### Діаграма 1. Предметна область: ієрархія компонентів і збірка
+
+```mermaid
+classDiagram
+    class Component {
+        <<abstract>>
+        +getId() String
+        +getName() String
+        +getManufacturer() String
+        +getVerification() Verification
+        +category() ComponentCategory
+        +estimatedPowerDrawW() OptionalInt
+        +specs() Map
+    }
+    class Processor
+    class Motherboard
+    class Memory
+    class GraphicsCard
+    class Storage
+    class PowerSupply
+    class ComputerCase
+    class Cooler
+    class Verification {
+        <<enumeration>>
+    }
+    class ComponentCategory {
+        <<enumeration>>
+    }
+    Component <|-- Processor
+    Component <|-- Motherboard
+    Component <|-- Memory
+    Component <|-- GraphicsCard
+    Component <|-- Storage
+    Component <|-- PowerSupply
+    Component <|-- ComputerCase
+    Component <|-- Cooler
+    Component --> Verification
+    Component --> ComponentCategory
+    class PCBuild {
+        +add(Component, int, Instant) void
+        +setQuantity(String, int, Instant) void
+        +remove(String, Instant) boolean
+        +duplicate(String, String, Instant) PCBuild
+        +setManualPrice(String, ManualPrice, Instant) void
+        +requireRevision(long) void
+        +getRevision() long
+    }
+    class BuildEntry
+    class ManualPrice
+    PCBuild "1" *-- "0..*" BuildEntry
+    PCBuild "1" *-- "0..*" ManualPrice
+    BuildEntry --> ComponentCategory
+    BuildEntry ..> Component : componentId
+```
+
+### Діаграма 2. Правила сумісності (патерн «Стратегія»)
+
+```mermaid
+classDiagram
+    class CompatibilityRule {
+        <<interface>>
+        +id() String
+        +evaluate(ResolvedBuild) RuleResult
+    }
+    class SocketRule
+    class BiosRule
+    class MemoryRule
+    class FormFactorRule
+    class PsuFormFactorRule
+    class GpuClearanceRule
+    class CoolerRule
+    class StorageRule
+    class PowerRule
+    class PsuConnectorRule
+    class DisplayOutputRule
+    CompatibilityRule <|.. SocketRule
+    CompatibilityRule <|.. BiosRule
+    CompatibilityRule <|.. MemoryRule
+    CompatibilityRule <|.. FormFactorRule
+    CompatibilityRule <|.. PsuFormFactorRule
+    CompatibilityRule <|.. GpuClearanceRule
+    CompatibilityRule <|.. CoolerRule
+    CompatibilityRule <|.. StorageRule
+    CompatibilityRule <|.. PowerRule
+    CompatibilityRule <|.. PsuConnectorRule
+    CompatibilityRule <|.. DisplayOutputRule
+    class CompatibilityEngine {
+        +withDefaultRules() CompatibilityEngine
+        +rules() List
+        +check(ResolvedBuild) CompatibilityReport
+    }
+    class ResolvedBuild {
+        +resolve(PCBuild, CatalogRepository) ResolvedBuild
+        +cpu() Optional
+        +motherboard() Optional
+        +gpus() List
+    }
+    class RuleResult
+    class CompatibilityReport {
+        +verifiedCompatible() boolean
+    }
+    class CompatibilityStatus {
+        <<enumeration>>
+    }
+    CompatibilityEngine "1" o-- "1..*" CompatibilityRule
+    CompatibilityEngine --> ResolvedBuild
+    CompatibilityEngine --> CompatibilityReport
+    CompatibilityReport "1" *-- "0..*" RuleResult
+    RuleResult --> CompatibilityStatus
+    CompatibilityRule --> RuleResult
+```
+
+### Діаграма 3. Збереження, ціни, пошук і рекомендації
+
+```mermaid
+classDiagram
+    class CatalogRepository {
+        <<interface>>
+        +findAll() List
+        +findById(String) Optional
+        +add(Component) void
+        +update(Component) void
+        +delete(String) boolean
+        +importAll(Collection, ImportMode) int
+    }
+    class InMemoryCatalog
+    class JsonCatalogRepository
+    class BuildRepository {
+        <<interface>>
+        +findAll() List
+        +findById(String) Optional
+        +save(PCBuild) void
+        +delete(String) boolean
+    }
+    class JsonBuildRepository
+    class JsonCodec
+    CatalogRepository <|.. InMemoryCatalog
+    InMemoryCatalog <|-- JsonCatalogRepository
+    BuildRepository <|.. JsonBuildRepository
+    JsonCatalogRepository --> JsonCodec
+    JsonBuildRepository --> JsonCodec
+    CatalogRepository "1" o-- "0..*" Component
+    BuildRepository o-- PCBuild
+
+    class PriceBook {
+        <<interface>>
+        +localPrices(String) List
+    }
+    class LocalPriceStore {
+        +importCsv(byte[], Predicate) int
+        +rowCount() int
+    }
+    class LocalPrice
+    class ResolvedPrice
+    class PriceSource {
+        <<enumeration>>
+    }
+    class AtomicFiles
+    class PriceResolver {
+        +resolve(String, ManualPrice) Optional
+    }
+    class BudgetEvaluator {
+        +evaluate(PCBuild, BigDecimal) BudgetEvaluation
+    }
+    class BudgetEvaluation
+    PriceBook <|.. LocalPriceStore
+    LocalPriceStore "1" *-- "0..*" LocalPrice
+    PriceResolver --> PriceBook
+    PriceResolver --> ResolvedPrice
+    ResolvedPrice --> PriceSource
+    JsonCatalogRepository --> AtomicFiles
+    JsonBuildRepository --> AtomicFiles
+    LocalPriceStore --> AtomicFiles
+    BudgetEvaluator --> PriceResolver
+    BudgetEvaluator --> BudgetEvaluation
+
+    class SearchService {
+        +search(SearchQuery, PCBuild) SearchResult
+        +causesConflict(PCBuild, Component) boolean
+    }
+    class RecommendationStrategy {
+        <<interface>>
+        +recommend(RecommendationRequest, PriceBook) RecommendationResult
+    }
+    class CompatibleFirstStrategy
+    RecommendationStrategy <|.. CompatibleFirstStrategy
+    SearchService --> CatalogRepository
+    SearchService --> CompatibilityEngine
+    CompatibleFirstStrategy --> SearchService
+    CompatibleFirstStrategy --> CompatibilityEngine
+    CompatibleFirstStrategy --> BudgetEvaluator
+```
 
 Технології: Java 21, Maven, Spring Boot 4.2, Jackson 3, JUnit 6 (бекенд); Electron 45, React 19, TypeScript 5.9, Three.js, Vite 6,
 Vitest 3 (інтерфейс).
@@ -85,18 +277,21 @@ public abstract sealed class Component
         }
     }
 
-    /** Category is derived from the concrete type and therefore cannot disagree with it. */
+    /** Категорія визначається конкретним типом, тому не може йому суперечити. */
     @JsonIgnore
     public abstract ComponentCategory category();
 
     /**
-     * Estimated sustained electrical draw in watts used by the power rule; empty when unknown.
-     * Estimates are documented per subclass and are not measurements.
+     * Оцінка тривалого споживання у ватах для правила живлення; порожньо, якщо невідомо. Кожен підклас
+     * рахує її по-своєму (поліморфізм). Це оцінка, а не вимірювання.
      */
     @JsonIgnore
     public abstract OptionalInt estimatedPowerDrawW();
 
-    /** Category specific attributes for search, filtering and display; unknown values are omitted. */
+    /**
+     * Характеристики для пошуку, фільтрів і показу; невідомі пропускаються. «Шаблонний метод»: спільна частина тут,
+     * а характеристики категорії додає {@link #putSpecs(Map)} підкласу.
+     */
     @JsonIgnore
     public final Map<String, Object> specs() {
         Map<String, Object> specs = new LinkedHashMap<>();
@@ -115,8 +310,9 @@ public abstract sealed class Component
 <!-- source: core/src/main/java/ua/forge/core/domain/Processor.java -->
 ```java
 /**
- * Uses the vendor package power limit (PPT/PL2) when known, otherwise the rated TDP, which can be well below
- * real sustained draw. {@link #powerEstimateBasis()} tells which one was used.
+ * Ліміт потужності процесора (package power, PPT/PL2) від виробника, якщо відомий, інакше номінальний TDP,
+ * який може бути значно нижчим за реальне тривале споживання. Яке значення взято, повідомляє
+ * {@link #powerEstimateBasis()}.
  */
 @Override
 public OptionalInt estimatedPowerDrawW() {
@@ -132,12 +328,14 @@ public OptionalInt estimatedPowerDrawW() {
 <!-- source: core/src/main/java/ua/forge/core/compatibility/CompatibilityRule.java -->
 ```java
 /**
- * A hard or advisory compatibility check. Implementations are stateless and must return
- * {@link CompatibilityStatus#UNKNOWN} (never PASS) when a fact they need is missing.
+ * Одна перевірка сумісності, жорстка чи рекомендаційна («Стратегія»). Реалізації не мають стану і, якщо бракує
+ * потрібного факту, повертають {@link CompatibilityStatus#UNKNOWN}, а не PASS.
  */
 public interface CompatibilityRule {
+    /** Сталий ідентифікатор правила, наприклад для посилань із гайдів. */
     String id();
 
+    /** Перевіряє збірку й повертає статус, пояснення, задіяні компоненти та порівняні значення. */
     RuleResult evaluate(ResolvedBuild build);
 }
 ```
@@ -215,8 +413,8 @@ public CompatibilityReport check(ResolvedBuild build) {
 <!-- source: core/src/main/java/ua/forge/core/domain/PCBuild.java -->
 ```java
 /**
- * Adds units of a component. For single-slot categories (CPU, board, PSU, case, cooler) the
- * existing component of that category is replaced; for others the quantity is accumulated.
+ * Додає одиниці компонента. У категоріях з одним слотом (процесор, плата, блок живлення, корпус, охолодження)
+ * наявний компонент замінюється; в інших кількість накопичується.
  */
 public void add(Component component, int quantity, Instant now) {
     Objects.requireNonNull(component, "component");
@@ -251,10 +449,11 @@ public void add(Component component, int quantity, Instant now) {
 <!-- source: core/src/main/java/ua/forge/core/price/PriceBook.java -->
 ```java
 /**
- * Price lookup. Release: {@link #localPrices} only. {@link #liveOffers} and {@link #cachedOffers} are the bonus B1
- * extension points (live adapter and its cached snapshot) and are empty in the offline release.
+ * Джерело цін (у PRD — {@code PriceProvider}). У релізі є лише {@link #localPrices}. {@link #liveOffers} і
+ * {@link #cachedOffers} — точки розширення бонусу B1 (живий адаптер і його кеш), в офлайн-релізі вони порожні.
  */
 public interface PriceBook {
+    /** Локальні ціни компонента з файлу та імпорту; порожній список — ціна невідома. */
     List<LocalPrice> localPrices(String componentId);
 
     default List<PriceOffer> liveOffers(String componentId) {
@@ -265,7 +464,7 @@ public interface PriceBook {
         return List.of();
     }
 
-    /** No price data at all: fresh install without a price file. */
+    /** Жодних цін: чиста інсталяція без файлу цін. */
     PriceBook EMPTY = componentId -> List.of();
 }
 ```
@@ -454,11 +653,11 @@ Java-частина вже надає гайди (2 гайди: для нова�
 
 ## Тестування
 
-Команда `mvn -B clean install` (коміт `7453b29`, JDK 21): **BUILD SUCCESS**; `core` — 197 тестів, з них 3 пропущено, 0 помилок;
+Команда `mvn -B clean install` (коміт `2c39819`, JDK 21): **BUILD SUCCESS**; `core` — 197 тестів, з них 3 пропущено, 0 помилок;
 `desktop-api` — 25 тестів, 0 помилок. Пропущені тести (`CuratedBudgetFlowTest`) потребують файлу цін,
 якого ще немає в `develop`.
 
-Інтерфейс: Vitest на `7453b29` — 6 файлів, 47 тестів, усі пройшли. На тому ж коміті пройшли перевірка типів,
+Інтерфейс: Vitest на `2c39819` — 6 файлів, 47 тестів, усі пройшли. На тому ж коміті пройшли перевірка типів,
 production-збірка та прихований smoke-тест Electron із зібраним Java-сервісом на Linux; на Windows не запускалося.
 Таблиця нижче стосується лише Java-тестів.
 
