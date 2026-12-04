@@ -1,3 +1,3 @@
 # Local price snapshot
 
-The snapshot has 54 exact catalog matches observed from 2026-12-02 through 2026-12-04. Each row identifies the merchant. Prices are in UAH. Unlisted products have an unknown price. Each row points to the exact product card and records the observation date. No live retrieval is used by the app.
+The snapshot has 60 exact catalog matches observed from 2026-12-02 through 2026-12-04. Each row identifies the merchant. Prices are in UAH. Unlisted products have an unknown price. Each row points to the exact product card and records the observation date. No live retrieval is used by the app.
