@@ -30,6 +30,9 @@ describe('javaApi bridge', () => {
 
   it('allowlists saved build list, export, duplicate and delete by their exact methods', () => {
     expect(isAllowedLocalApiPath('/api/v1/builds', 'GET')).toBe(true);
+    // A JSON build can have the ID "import"; only POST uses the import operation.
+    expect(isAllowedLocalApiPath('/api/v1/builds/import', 'POST')).toBe(true);
+    expect(isAllowedLocalApiPath('/api/v1/builds/import', 'GET')).toBe(true);
     expect(isAllowedLocalApiPath('/api/v1/builds/b-123/export', 'GET')).toBe(true);
     expect(isAllowedLocalApiPath('/api/v1/builds/b-123/duplicate', 'POST')).toBe(true);
     expect(isAllowedLocalApiPath('/api/v1/builds/b-123', 'DELETE')).toBe(true);

@@ -108,7 +108,7 @@ export function isAllowedLocalApiPath(apiPath: string, method = 'GET'): boolean 
     return m === 'GET';
   }
   if (pathname === '/api/v1/builds') return m === 'GET' || m === 'POST';
-  if (pathname === '/api/v1/builds/import') return m === 'POST';
+  if (pathname === '/api/v1/builds/import' && m === 'POST') return true;
   const buildRoute = pathname.match(/^\/api\/v1\/builds\/[a-z0-9][a-z0-9-]{1,63}(?:\/(.*))?$/);
   if (buildRoute) {
     const operation = buildRoute[1];
