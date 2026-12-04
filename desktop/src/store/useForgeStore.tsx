@@ -33,6 +33,7 @@ import type {
 import {
   createEmptyBuild,
   DEFAULT_BUILD_NAME,
+  STARTUP_BUILD_ID,
   entriesToSlots,
   parseBuildJson,
   serializeBuildJson,
@@ -41,6 +42,11 @@ import {
 import { MAX_PRICE_UAH, parsePriceCsv } from '../data/localPrices';
 import { evaluateOfflineBudget, resolveEffectiveComponentPrice } from '../data/budget';
 import {
+  deleteSavedBuild,
+  duplicateSavedBuild,
+  getJavaBuildId,
+  loadSavedBuild,
+  type SavedBuildResult,
   fetchJavaBuildBudget,
   fetchJavaCompatibleIds,
   fetchJavaComponentPrices,
@@ -97,8 +103,14 @@ interface ForgeStateContextValue {
   catalog: ComponentDto[];
   reloadCatalog: () => Promise<{ ok: true } | { ok: false; errorUk: string }>;
   build: PCBuildDto;
+  activeSavedBuildId: string;
+  openBuildFromLibrary: (id: string) => Promise<SavedBuildResult<void>>;
+  duplicateBuildInLibrary: (id: string) => Promise<SavedBuildResult<void>>;
+  deleteBuildFromLibrary: (id: string) => Promise<SavedBuildResult<void>>;
   validation: BuildValidationDto | null;
   validationErrorUk: string | null;
+  remoteBuildId: string | null;
+  remoteSyncSeq: number;
   localPrices: LocalPriceRecord[];
   selectedComponentPrices: LocalPriceRecord[];
   csvImportErrorUk: string | null;
@@ -115,6 +127,7 @@ interface ForgeStateContextValue {
   requestRecommendation: (
     purpose: RecommendationPurpose,
     budgetUah?: number | null,
+    signal?: AbortSignal,
   ) => Promise<{ ok: true; data: RecommendationResultDto } | { ok: false; errorUk: string }>;
   upgradeLoading: boolean;
   upgradeErrorUk: string | null;
@@ -398,6 +411,7 @@ export const ForgeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const [catalog, setCatalog] = useState<ComponentDto[]>([]);
   const [build, setBuild] = useState<PCBuildDto>(loadInitialBuild);
   const buildRef = useRef<PCBuildDto>(build);
+  const deletingBuildId = useRef<string | null>(null);
   buildRef.current = build;
   // Committed non-blank name prevents live-keystroke HTTP 400 rename churn (P0-2)
   const [committedBuildName, setCommittedBuildName] = useState<string>(() => {
@@ -547,10 +561,10 @@ export const ForgeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       }
 
       const current = buildRef.current;
-      if (isUntouchedDraft(current) && items.length > 0) {
+      if (current.id === STARTUP_BUILD_ID && isUntouchedDraft(current) && items.length > 0) {
         const recRes = await requestJavaRecommendation('BALANCED', null, controller.signal);
         if (controller.signal.aborted) return;
-        if (!isUntouchedDraft(buildRef.current)) {
+        if (buildRef.current.id !== current.id || !isUntouchedDraft(buildRef.current)) {
           setJavaApiState('ready');
           setJavaApiErrorUk(null);
           return;
@@ -624,6 +638,7 @@ export const ForgeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       setJavaCompatibleState(null);
       return;
     }
+    if (deletingBuildId.current === getJavaBuildId(syncBuildSnapshot.id)) return;
     setJavaBudgetEvaluation(null);
     const controller = new AbortController();
     void syncBuildAndFetchCompatibility(syncBuildSnapshot, catalog, controller.signal).then(
@@ -850,8 +865,8 @@ export const ForgeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   );
 
   const requestRecommendation = useCallback(
-    async (purpose: RecommendationPurpose, budgetUah?: number | null) => {
-      return requestJavaRecommendation(purpose, budgetUah);
+    async (purpose: RecommendationPurpose, budgetUah?: number | null, signal?: AbortSignal) => {
+      return requestJavaRecommendation(purpose, budgetUah, signal);
     },
     [],
   );
@@ -1266,6 +1281,68 @@ export const ForgeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     [catalog, showToast],
   );
 
+  const switchActiveBuild = useCallback((next: PCBuildDto) => {
+    buildRef.current = next;
+    setCommittedBuildName(next.name);
+    setValidation(null);
+    setValidationErrorUk(null);
+    setRemoteSyncState(null);
+    setJavaCompatibleState(null);
+    setJavaBudgetEvaluation(null);
+    setLastInstalledSlot(null);
+    setBuild(next);
+  }, []);
+
+  const saveActiveBuild = useCallback(async (): Promise<SavedBuildResult<string | null>> => {
+    if (!hasBuildToSync) return { ok: true, data: null };
+    const saved = await syncBuildAndFetchCompatibility(syncBuildSnapshot, catalog);
+    if (!saved.ok) return saved;
+    if (syncBuildSnapshotRef.current !== syncBuildSnapshot) {
+      return { ok: false, errorUk: 'Поточну збірку змінено. Повторіть дію після її збереження.' };
+    }
+    return { ok: true, data: saved.remoteBuildId };
+  }, [hasBuildToSync, syncBuildSnapshot, catalog]);
+
+  const openBuildFromLibrary = useCallback(async (id: string): Promise<SavedBuildResult<void>> => {
+    const saved = await saveActiveBuild();
+    if (!saved.ok) return saved;
+    const result = await loadSavedBuild(id, catalog);
+    if (!result.ok) return result;
+    if (syncBuildSnapshotRef.current !== syncBuildSnapshot) {
+      return { ok: false, errorUk: 'Поточну збірку змінено. Повторіть дію після її збереження.' };
+    }
+    switchActiveBuild(result.data);
+    return { ok: true, data: undefined };
+  }, [catalog, saveActiveBuild, switchActiveBuild, syncBuildSnapshot]);
+
+  const duplicateBuildInLibrary = useCallback(async (id: string): Promise<SavedBuildResult<void>> => {
+    if (getJavaBuildId(syncBuildSnapshot.id) === id) {
+      const saved = await saveActiveBuild();
+      if (!saved.ok) return saved;
+      return duplicateSavedBuild(saved.data ?? id);
+    }
+    return duplicateSavedBuild(id);
+  }, [saveActiveBuild, syncBuildSnapshot]);
+
+  const deleteBuildFromLibrary = useCallback(async (id: string): Promise<SavedBuildResult<void>> => {
+    const current = buildRef.current;
+    const deletingActive = getJavaBuildId(current.id) === id;
+    deletingBuildId.current = id;
+    try {
+      const result = await deleteSavedBuild(id, deletingActive ? current.id : undefined);
+      if (result.ok && deletingActive && buildRef.current.id === current.id) {
+        switchActiveBuild({ ...createEmptyBuild(), id: `build-${crypto.randomUUID()}` });
+      }
+      return result;
+    } finally {
+      deletingBuildId.current = null;
+    }
+  }, [switchActiveBuild]);
+
+  const activeSavedBuildId = getJavaBuildId(build.id);
+  const remoteBuildId = remoteSyncState?.remoteBuildId ?? null;
+  const remoteSyncSeq = remoteSyncState?.seq ?? 0;
+
   const value = useMemo<ForgeStateContextValue>(
     () => ({
       layout,
@@ -1282,8 +1359,14 @@ export const ForgeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       catalog,
       reloadCatalog,
       build,
+      activeSavedBuildId,
+      openBuildFromLibrary,
+      duplicateBuildInLibrary,
+      deleteBuildFromLibrary,
       validation,
       validationErrorUk,
+      remoteBuildId,
+      remoteSyncSeq,
       localPrices,
       selectedComponentPrices,
       csvImportErrorUk,
@@ -1346,8 +1429,14 @@ export const ForgeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       catalog,
       reloadCatalog,
       build,
+      activeSavedBuildId,
+      openBuildFromLibrary,
+      duplicateBuildInLibrary,
+      deleteBuildFromLibrary,
       validation,
       validationErrorUk,
+      remoteBuildId,
+      remoteSyncSeq,
       localPrices,
       selectedComponentPrices,
       csvImportErrorUk,

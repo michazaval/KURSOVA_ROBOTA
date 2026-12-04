@@ -70,14 +70,22 @@ export function resolveLaunch(opts: {
   dataDir: string;
   env: NodeJS.ProcessEnv;
   platform: NodeJS.Platform;
+  packaged: boolean;
   exists?: (p: string) => boolean;
 }): LaunchSpec {
   const exists = opts.exists ?? fs.existsSync;
   const javaName = opts.platform === 'win32' ? 'java.exe' : 'java';
   const bundledJava = path.join(opts.appDir, 'jre', 'bin', javaName);
-  const java = opts.env.FORGE_JAVA ?? (exists(bundledJava) ? bundledJava : 'java');
   const bundledJar = path.join(opts.appDir, 'api', 'forge-desktop-api.jar');
-  const jar = opts.env.FORGE_API_JAR ?? bundledJar;
+  if (opts.packaged && !exists(bundledJava)) {
+    throw new Error(`Вбудована Java не знайдена: ${bundledJava}. Розпакуйте програму повністю.`);
+  }
+  if (opts.packaged && !exists(bundledJar)) {
+    throw new Error(`Файл сервісу не знайдено: ${bundledJar}. Розпакуйте програму повністю.`);
+  }
+
+  const java = opts.packaged ? bundledJava : opts.env.FORGE_JAVA ?? (exists(bundledJava) ? bundledJava : 'java');
+  const jar = opts.packaged ? bundledJar : opts.env.FORGE_API_JAR ?? bundledJar;
   return {
     command: java,
     args: ['-Xmx512m', '-jar', jar],

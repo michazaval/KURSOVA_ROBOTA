@@ -25,6 +25,7 @@ import type {
 import { CATEGORY_META, CATEGORY_ORDER } from '../types/domain';
 import type { CatalogFilters } from '../types/ui';
 import { formatIsoDateShortUk } from './localPrices';
+import { parseBuildJson, VALID_BUILD_ID_RE } from './buildSchema';
 
 /**
  * Pure offline local Java `desktop-api` client aligned 1-to-1 with Claude PR #6 (`docs/api/CONTRACT.md`
@@ -981,6 +982,87 @@ function deleteRemoteBuildMapping(localId: string): void {
   }
 }
 
+export interface SavedBuildSummary {
+  id: string;
+  name: string;
+  itemCount: number;
+}
+
+export type SavedBuildResult<T> = { ok: true; data: T } | { ok: false; errorUk: string };
+
+export function getJavaBuildId(localId: string): string {
+  return javaSyncedBuildMap.get(localId) ?? localId;
+}
+
+function forgetSavedBuild(remoteId: string): void {
+  for (const [localId, mappedId] of javaSyncedBuildMap) {
+    if (mappedId === remoteId) javaSyncedBuildMap.delete(localId);
+  }
+  persistBuildMap(javaSyncedBuildMap);
+}
+
+async function savedBuildRequest(
+  method: 'GET' | 'POST' | 'DELETE',
+  path: string,
+): Promise<NormalizedApiResponse | null> {
+  try {
+    return await invokeJavaBridge({ method, path });
+  } catch {
+    return null;
+  }
+}
+
+export async function listSavedBuilds(): Promise<SavedBuildResult<SavedBuildSummary[]>> {
+  try {
+    const response = await savedBuildRequest('GET', '/api/v1/builds');
+    if (response?.ok) {
+      const rows: unknown = JSON.parse(response.bodyText);
+      if (Array.isArray(rows) && rows.every((row) =>
+        row && typeof row.id === 'string' && VALID_BUILD_ID_RE.test(row.id)
+        && typeof row.name === 'string' && Number.isSafeInteger(row.itemCount) && row.itemCount >= 0)) {
+        return { ok: true, data: rows };
+      }
+    }
+  } catch {
+    // Surface transport and malformed responses through the same list error.
+  }
+  return { ok: false, errorUk: 'Не вдалося завантажити збережені збірки.' };
+}
+
+export async function loadSavedBuild(
+  id: string,
+  catalog: ComponentDto[],
+): Promise<SavedBuildResult<PCBuildDto>> {
+  if (VALID_BUILD_ID_RE.test(id)) {
+    const response = await savedBuildRequest('GET', `/api/v1/builds/${id}/export`);
+    if (response?.ok) {
+      const result = parseBuildJson(response.bodyText, catalog, { allowUnknownCatalogIds: true });
+      if (result.ok && result.build.id === id) return { ok: true, data: result.build };
+    }
+  }
+  return { ok: false, errorUk: 'Не вдалося відкрити збережену збірку.' };
+}
+
+export async function duplicateSavedBuild(id: string): Promise<SavedBuildResult<void>> {
+  if (VALID_BUILD_ID_RE.test(id)) {
+    const response = await savedBuildRequest('POST', `/api/v1/builds/${id}/duplicate`);
+    if (response?.status === 201) return { ok: true, data: undefined };
+  }
+  return { ok: false, errorUk: 'Не вдалося дублювати збірку.' };
+}
+
+export async function deleteSavedBuild(id: string, activeLocalId?: string): Promise<SavedBuildResult<void>> {
+  if (VALID_BUILD_ID_RE.test(id)) {
+    if (activeLocalId) await javaSyncQueues.get(activeLocalId);
+    const response = await savedBuildRequest('DELETE', `/api/v1/builds/${id}`);
+    if (response?.status === 204 || response?.status === 404) {
+      forgetSavedBuild(id);
+      return { ok: true, data: undefined };
+    }
+  }
+  return { ok: false, errorUk: 'Не вдалося видалити збірку.' };
+}
+
 export function resetJavaSyncCacheForTests(): void {
   javaSyncedBuildMap.clear();
   javaSyncQueues.clear();
@@ -1576,6 +1658,7 @@ export async function requestJavaRecommendation(
           typeof b.unpricedLineCount === 'number' && Number.isFinite(b.unpricedLineCount)
             ? b.unpricedLineCount
             : 0,
+        qualifierUk: parseJavaBudgetEvaluation(b)?.qualifierUk ?? null,
       };
     }
 

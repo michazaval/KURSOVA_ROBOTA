@@ -21,6 +21,9 @@ import ua.forge.core.recommendation.RecommendationRequest;
 import ua.forge.core.recommendation.RecommendationResult;
 import ua.forge.core.recommendation.RecommendationStrategy;
 
+import ua.forge.core.upgrade.UpgradeAdvisor;
+import ua.forge.core.upgrade.UpgradeResult;
+
 import java.time.Clock;
 import java.util.List;
 import java.util.UUID;
@@ -39,9 +42,12 @@ public class BuildService {
     private final Clock clock;
     private final PriceBook prices;
     private final RecommendationStrategy strategy;
+    private final UpgradeAdvisor upgrades;
 
     public BuildService(JsonBuildRepository builds, JsonCatalogRepository catalog, CompatibilityEngine engine,
-                        JsonCodec codec, Clock clock, PriceBook prices, RecommendationStrategy strategy) {
+                        JsonCodec codec, Clock clock, PriceBook prices, RecommendationStrategy strategy,
+                        UpgradeAdvisor upgrades) {
+        this.upgrades = upgrades;
         this.prices = prices;
         this.strategy = strategy;
         this.builds = builds;
@@ -158,6 +164,11 @@ public class BuildService {
             }
         }
         return new Dtos.RecommendationResponse(result, savedId);
+    }
+
+    /** FR14: proposals only; applying one is an ordinary item change with {@code expectedRevision}. */
+    public UpgradeResult upgrades(String id, java.math.BigDecimal extraBudgetUah) {
+        return upgrades.suggest(get(id), prices, extraBudgetUah);
     }
 
     public byte[] export(String id) {

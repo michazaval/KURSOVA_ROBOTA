@@ -15,8 +15,8 @@ import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * One JSON file per build ({@code <id>.json}). A corrupted file does not prevent other builds from loading;
- * it is reported through {@link #loadProblems()} and left untouched on disk.
+ * Репозиторій збірок: один JSON-файл на збірку ({@code <id>.json}). Пошкоджений файл не заважає завантажити інші; про
+ * нього повідомляє {@link #loadProblems()}, а сам файл лишається без змін.
  */
 public final class JsonBuildRepository implements BuildRepository {
     private final Path directory;

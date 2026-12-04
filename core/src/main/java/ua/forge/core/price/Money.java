@@ -13,14 +13,15 @@ public final class Money {
     }
 
     public static BigDecimal uah(BigDecimal value, String field) {
+        // Messages print the value in scientific notation: toPlainString() would expand 1e999999999 into a billion digits.
         if (value == null) {
             throw new ValidationException(field + " is required");
         }
         if (value.signum() <= 0 || value.compareTo(MAX_UAH) > 0) {
-            throw new ValidationException(field + " must be in (0, " + MAX_UAH.toPlainString() + "] UAH: " + value.toPlainString());
+            throw new ValidationException(field + " must be in (0, " + MAX_UAH.toPlainString() + "] UAH: " + value);
         }
         if (value.stripTrailingZeros().scale() > 2) {
-            throw new ValidationException(field + " must have at most 2 decimal places: " + value.toPlainString());
+            throw new ValidationException(field + " must have at most 2 decimal places: " + value);
         }
         return value.setScale(2, RoundingMode.UNNECESSARY);
     }

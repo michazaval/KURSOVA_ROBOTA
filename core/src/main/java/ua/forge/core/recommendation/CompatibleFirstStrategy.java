@@ -4,6 +4,8 @@ import ua.forge.core.catalog.CatalogRepository;
 import ua.forge.core.compatibility.CompatibilityEngine;
 import ua.forge.core.compatibility.CompatibilityReport;
 import ua.forge.core.compatibility.CompatibilityStatus;
+import ua.forge.core.compatibility.CoolerRule;
+import ua.forge.core.compatibility.DisplayOutputRule;
 import ua.forge.core.compatibility.PowerRule;
 import ua.forge.core.compatibility.ResolvedBuild;
 import ua.forge.core.compatibility.RuleResult;
@@ -64,13 +66,8 @@ public final class CompatibleFirstStrategy implements RecommendationStrategy {
         PriceResolver resolver = new PriceResolver(prices, clock);
         boolean budgetMode = request.budgetUah() != null;
         PCBuild start = PCBuild.create("recommendation", "Рекомендація", Instant.EPOCH);
-        // Pass 1 (budget mode only): priced candidates only. Pass 2 / the only pass otherwise: everything allowed.
-        Search s = new Search(request, resolver, budgetMode);
-        boolean complete = s.fill(0, start, BigDecimal.ZERO);
-        if (!complete && budgetMode) {
-            s = new Search(request, resolver, false);
-            complete = s.fill(0, start, BigDecimal.ZERO);
-        }
+        Search s = search(request, resolver, start);
+        boolean complete = s.best != null;
         PCBuild proposal = complete ? s.best : s.deepest;
 
         List<String> notes = new ArrayList<>(s.notesFor(proposal, complete));
@@ -103,6 +100,31 @@ public final class CompatibleFirstStrategy implements RecommendationStrategy {
                 budget, budgetVerified, new ArrayList<>(s.unpricedKept), notes);
     }
 
+    /**
+     * Search tiers, in order: with a budget first priced candidates only, then everything; without a budget just
+     * everything. Inside a tier, when the GAMING/WORKSTATION ranking (which ignores "no cooler / no GPU yet") finds no
+     * complete build, the tier is retried with those verdicts kept: ignoring them can push the only workable choice
+     * (e.g. the one CPU with a boxed cooler when no cooler fits the case, or when only it leaves a sufficient or
+     * affordable power supply) beyond the alternative cap.
+     */
+    private Search search(RecommendationRequest request, PriceResolver resolver, PCBuild start) {
+        boolean[] tiers = request.budgetUah() != null ? new boolean[]{true, false} : new boolean[]{false};
+        Search last = null;
+        for (boolean pricedOnly : tiers) {
+            last = new Search(request, resolver, pricedOnly, false);
+            if (last.fill(0, start, BigDecimal.ZERO)) {
+                return last;
+            }
+            if (request.purpose() != Purpose.BALANCED) {
+                Search retry = new Search(request, resolver, pricedOnly, true);
+                if (retry.fill(0, start, BigDecimal.ZERO)) {
+                    return retry;
+                }
+            }
+        }
+        return last;
+    }
+
     private static BudgetEvaluation withStatus(BudgetEvaluation b, BudgetStatus status) {
         return new BudgetEvaluation(b.budgetUah(), status, b.knownTotalUah(), b.unpricedLineCount(),
                 b.unpricedComponentIds(), b.pricesAvailable(), b.provenance(), b.lines());
@@ -118,13 +140,16 @@ public final class CompatibleFirstStrategy implements RecommendationStrategy {
         final Set<String> unpricedKept = new TreeSet<>();
         /** Budget mode, pass 1: candidates without a known price are not considered at all. */
         final boolean pricedOnly;
+        /** Rank by every verdict, including those a later step would resolve. */
+        final boolean keepPendingVerdicts;
         PCBuild best;
         PCBuild deepest;
         int deepestCount = -1;
         int steps;
         boolean limitReached;
 
-        Search(RecommendationRequest request, PriceResolver resolver, boolean pricedOnly) {
+        Search(RecommendationRequest request, PriceResolver resolver, boolean pricedOnly, boolean keepPendingVerdicts) {
+            this.keepPendingVerdicts = keepPendingVerdicts;
             this.request = request;
             this.resolver = resolver;
             this.pricedOnly = pricedOnly;
@@ -226,12 +251,29 @@ public final class CompatibleFirstStrategy implements RecommendationStrategy {
             return ok;
         }
 
+        /**
+         * True for a "not finished yet" verdict that a later step resolves: no cooler chosen yet (the cooler step
+         * follows) or no graphics card yet (the GPU step follows). For GAMING and WORKSTATION such a verdict must not
+         * rank candidates, otherwise a CPU with a boxed cooler beats every other CPU regardless of the purpose.
+         * BALANCED keeps these verdicts: preferring integrated graphics and a bundled cooler is what "balanced" means.
+         */
+        private boolean pendingLaterChoice(String ruleId, PCBuild whatIf, Component candidate) {
+            if (keepPendingVerdicts || request.purpose() == Purpose.BALANCED) {
+                return false;
+            }
+            return ruleId.equals(CoolerRule.ID) && candidate.category() != ComponentCategory.COOLER
+                    && whatIf.entriesOf(ComponentCategory.COOLER).isEmpty()
+                    || ruleId.equals(DisplayOutputRule.ID) && candidate.category() != ComponentCategory.GPU
+                    && whatIf.entriesOf(ComponentCategory.GPU).isEmpty();
+        }
+
         int worstStatusInvolving(PCBuild build, Component candidate) {
             PCBuild whatIf = build.copy();
             whatIf.add(candidate, 1, Instant.EPOCH);
-            int worst = 0;
+            // "Nothing to check" and PASS rank the same, so ignoring a pending verdict does not itself promote a part.
+            int worst = CompatibilityStatus.PASS.severity();
             for (RuleResult r : engine.check(ResolvedBuild.resolve(whatIf, catalog)).results()) {
-                if (r.affectedIds().contains(candidate.getId())) {
+                if (r.affectedIds().contains(candidate.getId()) && !pendingLaterChoice(r.ruleId(), whatIf, candidate)) {
                     worst = Math.max(worst, r.status().severity());
                 }
             }

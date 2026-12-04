@@ -10,7 +10,10 @@ import java.util.Map;
 
 import static ua.forge.core.compatibility.CompatibilityStatus.*;
 
-/** Runs every registered rule polymorphically and aggregates a deterministic report. */
+/**
+ * Рушій сумісності: поліморфно виконує всі зареєстровані правила (композиція) і зводить детермінований звіт із
+ * найгіршим статусом як загальним.
+ */
 public final class CompatibilityEngine {
     public static final String CATALOG_REFERENCE_RULE = "catalog-reference";
     static final List<ComponentCategory> REQUIRED = List.of(ComponentCategory.CPU, ComponentCategory.MOTHERBOARD,
@@ -22,6 +25,7 @@ public final class CompatibilityEngine {
         this.rules = List.copyOf(rules);
     }
 
+    /** Рушій із повним набором правил застосунку. */
     public static CompatibilityEngine withDefaultRules() {
         return new CompatibilityEngine(List.of(new SocketRule(), new BiosRule(), new MemoryRule(), new FormFactorRule(),
                 new PsuFormFactorRule(), new GpuClearanceRule(), new CoolerRule(), new StorageRule(), new PowerRule(),
@@ -32,6 +36,7 @@ public final class CompatibilityEngine {
         return rules;
     }
 
+    /** Звіт для збірки; посилання на відсутні в каталозі компоненти дають {@code UNKNOWN}. */
     public CompatibilityReport check(ResolvedBuild build) {
         List<RuleResult> results = new ArrayList<>();
         if (!build.missingIds().isEmpty()) {
