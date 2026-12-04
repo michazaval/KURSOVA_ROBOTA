@@ -282,9 +282,11 @@ interface MockBuildRecord {
  */
 export function createMockJavaBridge(options?: {
   available?: boolean;
+  guidesAvailable?: boolean;
   catalogItems?: Array<Record<string, unknown>>;
 }) {
   let available = options?.available ?? true;
+  let guidesAvailable = options?.guidesAvailable ?? true;
   const items: Array<Record<string, unknown>> = (
     options?.catalogItems ?? RAW_JAVA_CATALOG_ITEMS
   ).map((i) => ({ ...i }));
@@ -345,6 +347,175 @@ export function createMockJavaBridge(options?: {
     }
     return { ok: true, item: { ...raw, id, category: cat, name, manufacturer, verification } };
   };
+
+  const mockGuides = [
+    {
+      id: 'beginner-first-build',
+      title: 'Перша збірка ПК: крок за кроком',
+      summary: 'Послідовний вибір усіх 8 категорій комплектуючих із перевіркою сумісності.',
+      audience: 'BEGINNER',
+      steps: [
+        {
+          id: 'goal',
+          title: 'Визначте мету й бюджет',
+          category: null,
+          why: 'Мета визначає пріоритет бюджету між CPU і відеокартою.',
+          whatToCheck: ['Оберіть сценарій: ігри, робота чи збалансований.', 'Вкажіть бюджет опціонально.'],
+          ruleIds: [],
+          glossaryIds: ['socket'],
+        },
+        {
+          id: 'cpu',
+          title: 'Процесор',
+          category: 'CPU',
+          why: 'Процесор визначає платформу: його сокет диктує, яка материнська плата підійде.',
+          whatToCheck: ['Запамʼятайте сокет процесора.', 'Перевірте кількість ядер і TDP.'],
+          ruleIds: ['socket'],
+          glossaryIds: ['socket', 'tdp'],
+        },
+        {
+          id: 'motherboard',
+          title: 'Материнська плата',
+          category: 'MOTHERBOARD',
+          why: 'Плата поєднує всі вузли й повинна збігатися з CPU за сокетом.',
+          whatToCheck: ['Сокет плати дорівнює сокету процесора.', 'Перевірте тип памʼяті DDR4/DDR5.'],
+          ruleIds: ['socket', 'memory'],
+          glossaryIds: ['socket', 'bios'],
+        },
+        {
+          id: 'memory',
+          title: 'Оперативна памʼять',
+          category: 'MEMORY',
+          why: 'Покоління DDR має збігатися з материнською платою.',
+          whatToCheck: ['DDR4 або DDR5.', 'Кількість модулів не перевищує слоти плати.'],
+          ruleIds: ['memory'],
+          glossaryIds: ['ddr'],
+        },
+        {
+          id: 'gpu',
+          title: 'Відеокарта',
+          category: 'GPU',
+          why: 'Відеокарта визначає продуктивність у 3D та іграх і повинна вміститися в корпус.',
+          whatToCheck: ['Довжина карти у мм.', 'Споживання енергії у Вт.'],
+          ruleIds: ['gpu-clearance'],
+          glossaryIds: ['tdp'],
+        },
+        {
+          id: 'storage',
+          title: 'Накопичувач',
+          category: 'STORAGE',
+          why: 'NVMe M.2 забезпечує швидкий запуск системи й програм.',
+          whatToCheck: ['Інтерфейс M.2 або SATA.', 'Обсяг у ГБ.'],
+          ruleIds: [],
+          glossaryIds: ['nvme'],
+        },
+        {
+          id: 'case',
+          title: 'Корпус',
+          category: 'CASE',
+          why: 'Корпус задає фізичні обмеження для плати, GPU та кулера.',
+          whatToCheck: ['Запас довжини під відеокарту.', 'Підтримка форм-фактора плати.'],
+          ruleIds: ['gpu-clearance'],
+          glossaryIds: ['form-factor'],
+        },
+        {
+          id: 'cooler',
+          title: 'Охолодження процесора',
+          category: 'COOLER',
+          why: 'Відводить тепло від процесора й має підходити до сокета та корпусу.',
+          whatToCheck: ['Підтримка сокета.', 'Висота кулера або розмір радіатора.'],
+          ruleIds: [],
+          glossaryIds: ['tdp'],
+        },
+        {
+          id: 'psu',
+          title: 'Блок живлення',
+          category: 'PSU',
+          why: 'Забезпечує стабільне живлення із запасом потужності.',
+          whatToCheck: ['Потужність у Вт із запасом.', 'Наявні розʼєми живлення GPU.'],
+          ruleIds: ['power'],
+          glossaryIds: ['tdp'],
+        },
+        {
+          id: 'review',
+          title: 'Перевірка й збереження',
+          category: null,
+          why: 'Переконайтесь, що Java Core не має конфліктів, і збережіть збірку у JSON.',
+          whatToCheck: ['Перевірте вердикт сумісності.', 'Збережіть файл JSON для повторного відкриття.'],
+          ruleIds: ['socket', 'power'],
+          glossaryIds: ['bios'],
+        },
+      ],
+    },
+    {
+      id: 'expert-compatibility-checklist',
+      title: 'Чекліст перевірки сумісності',
+      summary: 'Швидка перевірка вузьких місць сумісності для досвідчених користувачів.',
+      audience: 'EXPERT',
+      steps: [
+        {
+          id: 'sockets-bios',
+          title: 'Сокет і BIOS',
+          category: null,
+          why: 'Навіть при однаковому сокеті BIOS може не підтверджувати новий CPU.',
+          whatToCheck: ['Перевірте статус правила bios.'],
+          ruleIds: ['socket'],
+          glossaryIds: ['socket', 'bios'],
+        },
+      ],
+    },
+  ];
+
+  const mockGlossary = [
+    {
+      id: 'bios',
+      term: 'BIOS / UEFI',
+      shortText: 'Мікропрограма материнської плати, що запускає компʼютер.',
+      detail: 'Нові процесори можуть вимагати оновлення BIOS; без даних FORGE показує Невідомо.',
+      aliases: ['UEFI', 'прошивка'],
+      related: ['socket'],
+    },
+    {
+      id: 'ddr',
+      term: 'DDR4 / DDR5',
+      shortText: 'Покоління оперативної памʼяті, фізично несумісні між собою.',
+      detail: 'Модулі DDR5 не встановлюються в слоти DDR4 і навпаки.',
+      aliases: ['RAM', 'ОЗП'],
+      related: ['socket'],
+    },
+    {
+      id: 'form-factor',
+      term: 'Форм-фактор',
+      shortText: 'Стандартні розміри материнської плати або блока живлення.',
+      detail: 'Корпус підтримує конкретний перелік форм-факторів (ATX, Micro-ATX, Mini-ITX).',
+      aliases: ['ATX', 'mATX'],
+      related: [],
+    },
+    {
+      id: 'nvme',
+      term: 'NVMe M.2',
+      shortText: 'Швидкісний твердотільний накопичувач у компактному слоті M.2.',
+      detail: 'Підключається напряму до шини PCIe без кабелів живлення й даних.',
+      aliases: ['SSD', 'M.2'],
+      related: [],
+    },
+    {
+      id: 'socket',
+      term: 'Сокет',
+      shortText: 'Розʼєм на материнській платі, у який встановлюється процесор.',
+      detail: 'Процесор і плата повинні мати однаковий сокет (наприклад, AM5 або LGA1700).',
+      aliases: ['CPU socket', 'AM5', 'LGA1700'],
+      related: ['bios'],
+    },
+    {
+      id: 'tdp',
+      term: 'TDP',
+      shortText: 'Номінальне тепловиділення компонента у ватах.',
+      detail: 'Допомагає підібрати охолодження та оцінити потрібну потужність блока живлення.',
+      aliases: ['PPT', 'PL2', 'Ват'],
+      related: [],
+    },
+  ];
 
   const evaluateBuild = (rec: MockBuildRecord) => {
     const resolved = rec.entries
@@ -1158,12 +1329,108 @@ export function createMockJavaBridge(options?: {
       };
     }
 
+    if (method === 'GET' && pathname === '/api/v1/guides') {
+      if (!guidesAvailable) {
+        return {
+          status: 503,
+          contentType: 'application/problem+json',
+          body: JSON.stringify({ status: 503, code: 'internal', detail: 'Guides unavailable' }),
+        };
+      }
+      return {
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify(
+          mockGuides.map((g) => ({
+            id: g.id,
+            title: g.title,
+            summary: g.summary,
+            audience: g.audience,
+            stepCount: g.steps.length,
+          })),
+        ),
+      };
+    }
+
+    const guideProgMatch = pathname.match(/^\/api\/v1\/guides\/([^/]+)\/progress$/);
+    if (guideProgMatch && method === 'GET') {
+      const gid = decodeURIComponent(guideProgMatch[1]);
+      const bid = params.get('buildId') ?? '';
+      const guide = mockGuides.find((g) => g.id === gid);
+      const rec = builds.get(bid);
+      if (!guide || !rec) {
+        return { status: 404, body: '{"code":"not-found"}', contentType: 'application/problem+json' };
+      }
+      const present = new Set(rec.entries.map((e) => e.category));
+      return {
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          guideId: guide.id,
+          buildId: rec.id,
+          steps: guide.steps.map((s) => ({
+            stepId: s.id,
+            done: s.category === null ? null : present.has(s.category),
+          })),
+        }),
+      };
+    }
+
+    const guideMatch = pathname.match(/^\/api\/v1\/guides\/([^/]+)$/);
+    if (guideMatch && method === 'GET') {
+      if (!guidesAvailable) {
+        return {
+          status: 503,
+          contentType: 'application/problem+json',
+          body: JSON.stringify({ status: 503, code: 'internal', detail: 'Guides unavailable' }),
+        };
+      }
+      const gid = decodeURIComponent(guideMatch[1]);
+      const guide = mockGuides.find((g) => g.id === gid);
+      if (!guide) {
+        return { status: 404, body: '{"code":"not-found"}', contentType: 'application/problem+json' };
+      }
+      return { status: 200, contentType: 'application/json', body: JSON.stringify(guide) };
+    }
+
+    if (method === 'GET' && pathname === '/api/v1/glossary') {
+      if (!guidesAvailable) {
+        return {
+          status: 503,
+          contentType: 'application/problem+json',
+          body: JSON.stringify({ status: 503, code: 'internal', detail: 'Glossary unavailable' }),
+        };
+      }
+      const q = (params.get('q') ?? '').trim().toLowerCase();
+      const tokens = q ? q.split(/\s+/).filter(Boolean) : [];
+      const filtered =
+        tokens.length === 0
+          ? mockGlossary
+          : mockGlossary.filter((entry) => {
+              const hay = `${entry.term} ${entry.aliases.join(' ')} ${entry.shortText}`.toLowerCase();
+              return tokens.every((t) => hay.includes(t));
+            });
+      return { status: 200, contentType: 'application/json', body: JSON.stringify(filtered) };
+    }
+
+    const glossaryMatch = pathname.match(/^\/api\/v1\/glossary\/([^/]+)$/);
+    if (glossaryMatch && method === 'GET') {
+      const tid = decodeURIComponent(glossaryMatch[1]);
+      const term = mockGlossary.find((t) => t.id === tid);
+      if (!term) {
+        return { status: 404, body: '{"code":"not-found"}', contentType: 'application/problem+json' };
+      }
+      return { status: 200, contentType: 'application/json', body: JSON.stringify(term) };
+    }
     return { status: 404, body: '{}', contentType: 'application/json' };
   };
 
   return {
     setAvailable: (v: boolean) => {
       available = v;
+    },
+    setGuidesAvailable: (v: boolean) => {
+      guidesAvailable = v;
     },
     bridge: {
       apiRequest,

@@ -99,6 +99,8 @@ export interface ForgeStateContextValue {
   deleteBuildFromLibrary: (id: string) => Promise<SavedBuildResult<void>>;
   validation: BuildValidationDto | null;
   validationErrorUk: string | null;
+  remoteBuildId: string | null;
+  remoteSyncSeq: number;
   localPrices: LocalPriceRecord[];
   selectedComponentPrices: LocalPriceRecord[];
   csvImportErrorUk: string | null;
@@ -115,6 +117,7 @@ export interface ForgeStateContextValue {
   requestRecommendation: (
     purpose: RecommendationPurpose,
     budgetUah?: number | null,
+    signal?: AbortSignal,
   ) => Promise<{ ok: true; data: RecommendationResultDto } | { ok: false; errorUk: string }>;
   renameBuild: (name: string) => void;
   commitBuildName: () => void;
@@ -826,8 +829,8 @@ export const ForgeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   );
 
   const requestRecommendation = useCallback(
-    async (purpose: RecommendationPurpose, budgetUah?: number | null) => {
-      return requestJavaRecommendation(purpose, budgetUah);
+    async (purpose: RecommendationPurpose, budgetUah?: number | null, signal?: AbortSignal) => {
+      return requestJavaRecommendation(purpose, budgetUah, signal);
     },
     [],
   );
@@ -1094,6 +1097,8 @@ export const ForgeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   }, [switchActiveBuild]);
 
   const activeSavedBuildId = getJavaBuildId(build.id);
+  const remoteBuildId = remoteSyncState?.remoteBuildId ?? null;
+  const remoteSyncSeq = remoteSyncState?.seq ?? 0;
 
   const value = useMemo<ForgeStateContextValue>(
     () => ({
@@ -1117,6 +1122,8 @@ export const ForgeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       deleteBuildFromLibrary,
       validation,
       validationErrorUk,
+      remoteBuildId,
+      remoteSyncSeq,
       localPrices,
       selectedComponentPrices,
       csvImportErrorUk,
@@ -1177,6 +1184,8 @@ export const ForgeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       deleteBuildFromLibrary,
       validation,
       validationErrorUk,
+      remoteBuildId,
+      remoteSyncSeq,
       localPrices,
       selectedComponentPrices,
       csvImportErrorUk,
