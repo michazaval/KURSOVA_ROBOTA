@@ -68,9 +68,10 @@ function reportKey(
   budgetUah: number | null | undefined,
   entries: RecommendationResultDto['entries'],
   manualPrices: Record<string, { priceUah: number }> | undefined,
+  priceSnapshotKey: string,
 ): string {
   const lines = entries.map((e) => `${e.componentId}x${e.quantity}:${manualPrices?.[e.componentId]?.priceUah ?? ''}`);
-  return `${budgetUah ?? ''}|${lines.sort().join()}`;
+  return `${budgetUah ?? ''}|${lines.sort().join()}|${priceSnapshotKey}`;
 }
 
 const PURPOSE_LABELS_UK: Record<RecommendationPurpose, string> = {
@@ -85,6 +86,7 @@ export const BeginnerGuide: React.FC = () => {
     setGuideOpen,
     catalog,
     build,
+    localPrices,
     validation,
     remoteBuildId,
     remoteSyncSeq,
@@ -105,6 +107,7 @@ export const BeginnerGuide: React.FC = () => {
   const [lastResult, setLastResult] = useState<RecommendationResultDto | null>(null);
   const [appliedPurpose, setAppliedPurpose] = useState<RecommendationPurpose | null>(null);
   const [lastResultKey, setLastResultKey] = useState<string | null>(null);
+  const priceSnapshotKey = useMemo(() => JSON.stringify(localPrices), [localPrices]);
 
   // Guides API state (PR #34: /api/v1/guides, /api/v1/guides/{id}, /api/v1/guides/{id}/progress)
   const [guidesList, setGuidesList] = useState<GuideSummaryDto[]>([]);
@@ -309,7 +312,7 @@ export const BeginnerGuide: React.FC = () => {
         return;
       }
       setLastResult(res.data);
-      setLastResultKey(reportKey(build.budgetUah, res.data.entries.length > 0 ? res.data.entries : build.entries, build.manualPrices));
+      setLastResultKey(reportKey(build.budgetUah, res.data.entries.length > 0 ? res.data.entries : build.entries, build.manualPrices, priceSnapshotKey));
       if (res.data.entries.length > 0) {
         applyRecommendedEntries(titleUk, res.data.entries);
         setExperience('beginner');
@@ -403,7 +406,7 @@ export const BeginnerGuide: React.FC = () => {
     : stepCandidates;
   const hiddenCandidates = stepCandidates.length - offeredCandidates.length;
   const reportOutdated =
-    lastResult !== null && lastResultKey !== reportKey(build.budgetUah, build.entries, build.manualPrices);
+    lastResult !== null && lastResultKey !== reportKey(build.budgetUah, build.entries, build.manualPrices, priceSnapshotKey);
 
   if (!guideOpen) return null;
 
@@ -553,7 +556,7 @@ export const BeginnerGuide: React.FC = () => {
                   </div>
                   {reportOutdated ? (
                     <p role="status" className="mt-1 text-[var(--text-secondary)]">
-                      Бюджет, ручні ціни або склад змінено після підбору — запустіть підбір ще раз.
+                      Бюджет, ціни або склад змінено після підбору — запустіть підбір ще раз.
                     </p>
                   ) : (
                   <>

@@ -234,10 +234,24 @@ describe('FR08 / FR09 Guided Beginner Flow, Guides API & Searchable Glossary (#2
     expect(await within(guide).findByText(/^бюджет перевірено$/i)).toBeTruthy();
     expect(within(guide).getByText(/FITS \(ціни станом на .*2026.*може бути неактуальною/i)).toBeTruthy();
 
-    fireEvent.change(budget, { target: { value: '1000' } });
-    await waitFor(() => expect(within(guide).queryByText(/^бюджет перевірено$/i)).toBeNull());
-    expect(within(guide).queryByText(/FITS/)).toBeNull();
-    expect(within(guide).getByText(/запустіть підбір ще раз/i)).toBeTruthy();
+    fireEvent.click(within(guide).getByRole('button', { name: 'Закрити гід' }));
+    const csv = 'componentId;priceUah;seller;url;observedAt\ncpu-ryzen-9-7950x;200000;Test Shop;;2026-12-04';
+    const file = new File([csv], 'updated-prices.csv', { type: 'text/csv' });
+    Object.defineProperty(file, 'text', { value: async () => csv });
+    fireEvent.change(screen.getByLabelText('Вибір CSV-файлу цін'), { target: { files: [file] } });
+    await screen.findByText(/Імпортовано цін/i);
+    fireEvent.click(screen.getByRole('button', { name: /Відкрити офлайн-гід та глосарій/i }));
+    const reopened = screen.getByLabelText(/Офлайн-гід для новачків та глосарій/i);
+    expect(within(reopened).getByText(/звіт застарів/i)).toBeTruthy();
+    expect(within(reopened).queryByText(/^бюджет перевірено$/i)).toBeNull();
+
+    fireEvent.click(within(reopened).getAllByRole('button', { name: /Підібрати в 3D/i })[1]);
+    expect(await within(reopened).findByText(/^бюджет перевірено$/i)).toBeTruthy();
+    const reopenedBudget = within(reopened).getByLabelText(/Цільовий бюджет для підбору/i);
+    fireEvent.change(reopenedBudget, { target: { value: '1000' } });
+    await waitFor(() => expect(within(reopened).queryByText(/^бюджет перевірено$/i)).toBeNull());
+    expect(within(reopened).queryByText(/FITS/)).toBeNull();
+    expect(within(reopened).getByText(/запустіть підбір ще раз/i)).toBeTruthy();
   });
 
   it('keeps Expert mode unchanged and surfaces honest error + retry when /guides or /glossary fails', async () => {
