@@ -1,6 +1,6 @@
 # FORGE — Презентація для захисту курсового проєкту (12 слайдів)
 
-> **Візуальний стиль:** `01 Obsidian Monolith` (інтерактивна HTML-версія: [presentation.html](presentation.html)).  
+> **Візуальний стиль:** `01 Obsidian Monolith` (інтерактивна HTML-версія: [presentation.html](presentation.html)).
 > **Мова:** українська. Усі скриншоти та числові показники отримані з реальних збірок і прогонів репозиторію `michazaval/KURSOVA_ROBOTA`.
 
 ---
