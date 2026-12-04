@@ -1,7 +1,8 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { resetJavaSyncCacheForTests } from '../data/apiClient';
-import { createMockJavaBridge } from './testFixtures';
+import { createMockJavaBridge, RAW_JAVA_CATALOG_ITEMS } from './testFixtures';
+import { ForgeProvider, useForge } from '../store/useForgeStore';
 
 vi.mock('../scene/ForgeViewport3D', () => ({
   default: () => <div data-testid="mock-viewport-3d" />,
@@ -108,4 +109,51 @@ describe('saved build library (FR04)', () => {
     expect(within(dialog).getAllByRole('listitem')).toHaveLength(1);
     expect(within(dialog).queryByText(/Активна/)).toBeNull();
   });
+
+  it('finishes saving an in-flight replacement before opening another build', async () => {
+    const currentStorage = 'ssd-samsung-990-pro-2tb';
+    const replacement = 'ssd-race-test';
+    const storage = RAW_JAVA_CATALOG_ITEMS.find((item) => item.id === currentStorage)!;
+    const mock = createMockJavaBridge({ catalogItems: [...RAW_JAVA_CATALOG_ITEMS, { ...storage, id: replacement }] });
+    let releaseDelete: (() => void) | undefined;
+    window.forgeBridge = {
+      ...mock.bridge,
+      apiRequest: async (req) => {
+        const response = await mock.bridge.apiRequest(req);
+        if (req.method === 'DELETE' && req.path.includes('/items/' + currentStorage)) {
+          await new Promise<void>((resolve) => { releaseDelete = resolve; });
+        }
+        return response;
+      },
+    };
+    const { result } = renderHook(() => useForge(), { wrapper: ForgeProvider });
+    const readJava = async (path: string) => {
+      const response = await mock.bridge.apiRequest({ method: 'GET', path });
+      return JSON.parse(response.body);
+    };
+    await waitFor(async () => expect((await readJava('/api/v1/builds'))[0]?.itemCount).toBe(8));
+    const [original] = await readJava('/api/v1/builds');
+    const copyResponse = await mock.bridge.apiRequest({
+      method: 'POST', path: `/api/v1/builds/${original.id}/duplicate`,
+    });
+    const copy = JSON.parse(copyResponse.body).build;
+
+    act(() => result.current.selectComponent('STORAGE', replacement));
+    await waitFor(() => expect(releaseDelete).toBeDefined());
+    let opening!: ReturnType<typeof result.current.openBuildFromLibrary>;
+    await act(async () => {
+      opening = result.current.openBuildFromLibrary(copy.id);
+    });
+    expect(result.current.build.id).not.toBe(copy.id);
+
+    await act(async () => {
+      releaseDelete?.();
+      expect(await opening).toMatchObject({ ok: true });
+    });
+    expect(result.current.build.id).toBe(copy.id);
+    const final = await readJava(`/api/v1/builds/${original.id}`);
+    expect(final.build.entries.filter((entry: { category: string }) => entry.category === 'STORAGE'))
+      .toEqual([{ category: 'STORAGE', componentId: replacement, quantity: 1 }]);
+  });
+
 });

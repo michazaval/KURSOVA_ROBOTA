@@ -586,6 +586,9 @@ export const ForgeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     [build.id, committedBuildName, buildEntriesSignature, manualPricesSignature],
   );
 
+  const currentSyncSnapshot = useRef(syncBuildSnapshot);
+  currentSyncSnapshot.current = syncBuildSnapshot;
+
   // The untouched startup draft is local until the user adds parts or commits a name.
   const hasBuildToSync = !isUntouchedDraft(build, committedBuildName);
 
@@ -1044,21 +1047,36 @@ export const ForgeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     setBuild(next);
   }, []);
 
+  const saveActiveBuild = useCallback(async (): Promise<SavedBuildResult<string | null>> => {
+    if (!hasBuildToSync) return { ok: true, data: null };
+    const saved = await syncBuildAndFetchCompatibility(syncBuildSnapshot, catalog);
+    if (!saved.ok) return saved;
+    if (currentSyncSnapshot.current !== syncBuildSnapshot) {
+      return { ok: false, errorUk: 'Поточну збірку змінено. Повторіть дію після її збереження.' };
+    }
+    return { ok: true, data: saved.remoteBuildId };
+  }, [hasBuildToSync, syncBuildSnapshot, catalog]);
+
   const openBuildFromLibrary = useCallback(async (id: string): Promise<SavedBuildResult<void>> => {
+    const saved = await saveActiveBuild();
+    if (!saved.ok) return saved;
     const result = await loadSavedBuild(id, catalog);
     if (!result.ok) return result;
+    if (currentSyncSnapshot.current !== syncBuildSnapshot) {
+      return { ok: false, errorUk: 'Поточну збірку змінено. Повторіть дію після її збереження.' };
+    }
     switchActiveBuild(result.data);
     return { ok: true, data: undefined };
-  }, [catalog, switchActiveBuild]);
+  }, [catalog, saveActiveBuild, switchActiveBuild, syncBuildSnapshot]);
 
   const duplicateBuildInLibrary = useCallback(async (id: string): Promise<SavedBuildResult<void>> => {
     if (getJavaBuildId(syncBuildSnapshot.id) === id) {
-      const latest = await syncBuildAndFetchCompatibility(syncBuildSnapshot, catalog);
-      if (!latest.ok) return latest;
-      return duplicateSavedBuild(latest.remoteBuildId);
+      const saved = await saveActiveBuild();
+      if (!saved.ok) return saved;
+      return duplicateSavedBuild(saved.data ?? id);
     }
     return duplicateSavedBuild(id);
-  }, [syncBuildSnapshot, catalog]);
+  }, [saveActiveBuild, syncBuildSnapshot]);
 
   const deleteBuildFromLibrary = useCallback(async (id: string): Promise<SavedBuildResult<void>> => {
     const current = buildRef.current;
