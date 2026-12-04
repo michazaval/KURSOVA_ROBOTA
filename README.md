@@ -16,6 +16,21 @@ FORGE — навчальний проєкт інтерактивного під�
 
 Відомі обмеження зібраного прев’ю наведено в [CHANGELOG](CHANGELOG.md). Стан вимог до 1.0 зафіксовано в [чернетці приміток](docs/RELEASE-1.0.md).
 
+### Запуск із вихідного коду
+
+Потрібні JDK 21, Maven 3.9+ та Node.js 22. Запустіть у PowerShell із кореня репозиторію.
+
+```powershell
+mvn -B clean install
+cd desktop
+npm ci
+npm run build
+$env:FORGE_API_JAR = (Resolve-Path ..\desktop-api\target\forge-desktop-api-0.1.0-SNAPSHOT.jar).Path
+npx electron .
+```
+
+Команди збірки та діагностики наведено в [docs/BUILD.md](docs/BUILD.md).
+
 ## Product vision
 - **Studio:** immersive 3D-конфігуратор з анімованим складанням, розбиранням та інтерактивними інструкціями.
 - **Workspace:** практичний каталог, порівняння, діагностика, ціни та компактний 3D-перегляд; спільний стан збірки зі Studio.
