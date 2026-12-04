@@ -1,6 +1,6 @@
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { app, BrowserWindow, ipcMain, session, shell } from 'electron';
+import { app, BrowserWindow, ipcMain, session, shell, type IpcMainInvokeEvent } from 'electron';
 import {
   isAllowedApiPath,
   resolveLaunch,
@@ -22,6 +22,16 @@ const isSmokeTest = process.argv.includes('--forge-smoke-test');
 // With --forge-smoke-java the smoke test also starts the Java API and checks the bridge end to end.
 const smokeWithJava = process.argv.includes('--forge-smoke-java');
 
+const rawDevUrl = process.env.FORGE_RENDERER_URL;
+const devServerUrl = !app.isPackaged && isAllowedLoopbackDevUrl(rawDevUrl) ? rawDevUrl : undefined;
+const distIndexPath = path.join(__dirname, '../../dist/index.html');
+const allowedFileUrl = pathToFileURL(distIndexPath).href;
+
+function isTrustedIpcSender({ senderFrame }: IpcMainInvokeEvent): boolean {
+  return senderFrame !== null && senderFrame.parent === null
+    && isAllowedNavigationUrl(senderFrame.url, allowedFileUrl, devServerUrl);
+}
+
 let javaApi: JavaApi | undefined;
 let javaStartError: string | null = null;
 let javaStartPromise: Promise<void> | null = null;
@@ -38,6 +48,7 @@ async function ensureJavaApiStarted(): Promise<void> {
           dataDir,
           env: process.env,
           platform: process.platform,
+          packaged: app.isPackaged,
         }),
         START_TIMEOUT_MS,
         (code) => {
@@ -53,21 +64,16 @@ async function ensureJavaApiStarted(): Promise<void> {
     } catch (err) {
       javaApi = undefined;
       javaStartError = err instanceof Error ? err.message : String(err);
-    } finally {
-      javaStartPromise = null;
     }
   })();
-  return javaStartPromise;
+  try {
+    await javaStartPromise;
+  } finally {
+    javaStartPromise = null;
+  }
 }
 
 function createMainWindow(): BrowserWindow {
-  // Security: only allow loopback dev server URL in unpackaged development builds
-  const rawDevUrl = process.env.FORGE_RENDERER_URL;
-  const devServerUrl =
-    !app.isPackaged && isAllowedLoopbackDevUrl(rawDevUrl) ? rawDevUrl : undefined;
-  const distIndexPath = path.join(__dirname, '../../dist/index.html');
-  const allowedFileUrl = pathToFileURL(distIndexPath).href;
-
   const win = new BrowserWindow({
     width: 1480,
     height: 920,
@@ -181,7 +187,10 @@ app.whenReady().then(async () => {
    * - If Java failed to start, returns 503 so Obsidian renders its honest in-app error screen
    *   and retries Java startup on subsequent `/api/v1/health` retry requests.
    */
-  ipcMain.handle('forge:api-request', async (_event, req: ApiRequest) => {
+  ipcMain.handle('forge:api-request', async (event, req: ApiRequest) => {
+    if (!isTrustedIpcSender(event)) {
+      return { status: 403, contentType: 'application/json', body: '{"code":"bridge-forbidden-sender"}' };
+    }
     if (!req || typeof req !== 'object') {
       return { status: 400, contentType: 'application/json', body: '{"code":"bridge-rejected"}' };
     }
@@ -223,7 +232,10 @@ app.whenReady().then(async () => {
     }
   });
 
-  ipcMain.handle('forge:open-external-url', async (_event, rawUrl: unknown) => {
+  ipcMain.handle('forge:open-external-url', async (event, rawUrl: unknown) => {
+    if (!isTrustedIpcSender(event)) {
+      return { ok: false, reason: 'FORBIDDEN_SENDER' };
+    }
     if (typeof rawUrl !== 'string' || !isSafeExternalUrl(rawUrl)) {
       return { ok: false, reason: 'INVALID_OR_UNSAFE_URL' };
     }
