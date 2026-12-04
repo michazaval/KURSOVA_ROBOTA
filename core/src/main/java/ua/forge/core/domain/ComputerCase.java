@@ -6,6 +6,7 @@ import java.util.Map;
 import java.util.OptionalInt;
 import java.util.Set;
 
+/** Корпус: підтримувані форм-фактори плати й блока живлення, місце для відеокарти, кулера та радіаторів. */
 public final class ComputerCase extends Component {
     private final Set<FormFactor> motherboardFormFactors;
     private final Set<PsuFormFactor> psuFormFactors;
@@ -51,6 +52,6 @@ public final class ComputerCase extends Component {
     public Set<PsuFormFactor> getPsuFormFactors() { return psuFormFactors; }
     public Integer getMaxGpuLengthMm() { return maxGpuLengthMm; }
     public Integer getMaxCoolerHeightMm() { return maxCoolerHeightMm; }
-    /** Supported radiator lengths (e.g. 240, 360); empty set = no radiator mounts, null = unknown. */
+    /** Підтримувані довжини радіаторів (240, 360 тощо); порожня множина — кріплень немає, null — невідомо. */
     public Set<Integer> getRadiatorSizesMm() { return radiatorSizesMm; }
 }

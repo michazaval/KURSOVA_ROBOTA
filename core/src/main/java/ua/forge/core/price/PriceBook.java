@@ -3,10 +3,11 @@ package ua.forge.core.price;
 import java.util.List;
 
 /**
- * Price lookup. Release: {@link #localPrices} only. {@link #liveOffers} and {@link #cachedOffers} are the bonus B1
- * extension points (live adapter and its cached snapshot) and are empty in the offline release.
+ * Джерело цін (у PRD — {@code PriceProvider}). У релізі є лише {@link #localPrices}. {@link #liveOffers} і
+ * {@link #cachedOffers} — точки розширення бонусу B1 (живий адаптер і його кеш), в офлайн-релізі вони порожні.
  */
 public interface PriceBook {
+    /** Локальні ціни компонента з файлу та імпорту; порожній список — ціна невідома. */
     List<LocalPrice> localPrices(String componentId);
 
     default List<PriceOffer> liveOffers(String componentId) {
@@ -17,6 +18,6 @@ public interface PriceBook {
         return List.of();
     }
 
-    /** No price data at all: fresh install without a price file. */
+    /** Жодних цін: чиста інсталяція без файлу цін. */
     PriceBook EMPTY = componentId -> List.of();
 }

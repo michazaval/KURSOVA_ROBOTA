@@ -5,6 +5,7 @@ import com.fasterxml.jackson.annotation.JsonCreator;
 import java.util.Map;
 import java.util.OptionalInt;
 
+/** Відеокарта: графічний чип, обсяг відеопам’яті, довжина, споживання плати та роз’єми живлення. */
 public final class GraphicsCard extends Component {
     private final String gpuChip;
     private final Integer vramGb;
@@ -12,9 +13,7 @@ public final class GraphicsCard extends Component {
     private final Integer boardPowerW;
     private final Map<PowerConnector, Integer> powerConnectors;
 
-    /**
-     * @param powerConnectors required auxiliary connectors; empty map = none needed, null = unknown
-     */
+    /** @param powerConnectors потрібні додаткові роз’єми; порожня мапа — не потрібні, null — невідомо */
     @JsonCreator
     public GraphicsCard(String id, String name, String manufacturer, String mpn, Verification verification,
                         String sourceUrl, String gpuChip, Integer vramGb, Integer lengthMm, Integer boardPowerW,
@@ -32,7 +31,7 @@ public final class GraphicsCard extends Component {
         return ComponentCategory.GPU;
     }
 
-    /** Uses total board power as published by the vendor. */
+    /** Береться опубліковане виробником споживання всієї плати. */
     @Override
     public OptionalInt estimatedPowerDrawW() {
         return boardPowerW == null ? OptionalInt.empty() : OptionalInt.of(boardPowerW);
