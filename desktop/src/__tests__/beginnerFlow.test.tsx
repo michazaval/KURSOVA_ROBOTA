@@ -121,6 +121,7 @@ describe('FR08 / FR09 Guided Beginner Flow, Guides API & Searchable Glossary (#2
       fireEvent.click(within(guide).getByRole('button', { name: /Зберегти готову збірку \(JSON\)/i }));
       expect(createObjUrl).toHaveBeenCalledTimes(1);
       expect(clickSpy).toHaveBeenCalledTimes(1);
+      await waitFor(() => expect(revokeObjUrl).toHaveBeenCalledWith('blob:mock-build'), { timeout: 2000 });
     } finally {
       URL.createObjectURL = origCreate;
       URL.revokeObjectURL = origRevoke;
