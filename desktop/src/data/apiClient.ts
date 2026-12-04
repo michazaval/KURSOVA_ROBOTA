@@ -11,6 +11,7 @@ import type {
   EffectiveComponentPrice,
   EffectivePriceSource,
   LocalPriceRecord,
+  ManualPriceEntry,
   ModelArchetype3D,
   PCBuildDto,
   RecommendationPurpose,
@@ -999,6 +1000,7 @@ export interface ParsedBuildView {
     revision: number;
     entries: Array<{ componentId: string; quantity: number }>;
     manualPrices: Record<string, number>;
+    manualPriceEntries: Record<string, ManualPriceEntry>;
   };
   compatibility: unknown;
 }
@@ -1023,6 +1025,7 @@ export function parseBuildView(raw: unknown): ParsedBuildView | null {
     }
   }
   const manualPrices: Record<string, number> = {};
+  const manualPriceEntries: Record<string, ManualPriceEntry> = {};
   if (b.manualPrices && typeof b.manualPrices === 'object' && !Array.isArray(b.manualPrices)) {
     for (const [k, v] of Object.entries(b.manualPrices as Record<string, unknown>)) {
       if (v && typeof v === 'object' && !Array.isArray(v)) {
@@ -1030,6 +1033,9 @@ export function parseBuildView(raw: unknown): ParsedBuildView | null {
         const price = typeof mp.priceUah === 'number' ? mp.priceUah : Number(mp.priceUah);
         if (Number.isFinite(price) && price > 0) {
           manualPrices[k] = Math.round(price * 100) / 100;
+          if (typeof mp.enteredAt === 'string' && Number.isFinite(Date.parse(mp.enteredAt))) {
+            manualPriceEntries[k] = { priceUah: manualPrices[k], enteredAt: mp.enteredAt };
+          }
         }
       }
     }
@@ -1041,18 +1047,22 @@ export function parseBuildView(raw: unknown): ParsedBuildView | null {
       revision: b.revision,
       entries,
       manualPrices,
+      manualPriceEntries,
     },
     compatibility: root.compatibility,
   };
 }
 
 export type SyncCompatibilityResult =
-  | { ok: true; validation: BuildValidationDto; remoteBuildId: string; remoteRevision: number }
+  | { ok: true; validation: BuildValidationDto; remoteBuildId: string; remoteRevision: number; replacedManualPrice?: ManualPriceEntry }
   | { ok: false; errorUk: string; bridgeUnavailable?: boolean };
 
-interface ExpectedBuildRevision {
+interface ExpectedBuildReplacement {
   remoteBuildId: string;
   remoteRevision: number;
+  fromId: string;
+  toId: string;
+  restoredManualPrice?: ManualPriceEntry;
 }
 
 function isBridgeUnavailableStatus(status: number): boolean {
@@ -1063,7 +1073,7 @@ async function runSerializedBuildSync(
   build: PCBuildDto,
   catalog: ComponentDto[],
   externalSignal?: AbortSignal,
-  expected?: ExpectedBuildRevision,
+  expected?: ExpectedBuildReplacement,
 ): Promise<SyncCompatibilityResult> {
   if (typeof window === 'undefined' || !window.forgeBridge?.apiRequest || externalSignal?.aborted) {
     return { ok: false, errorUk: 'Локальний Java API недоступний.' };
@@ -1099,6 +1109,7 @@ async function runSerializedBuildSync(
     let serverEntries: Array<{ componentId: string; quantity: number }> = [];
     let serverManualPrices: Record<string, number> = {};
     let latestCompatibility: unknown = null;
+    let replacedManualPrice: ManualPriceEntry | undefined;
 
     const safeBuildName = build.name.trim().slice(0, 120) || 'Нова збірка FORGE';
 
@@ -1143,6 +1154,7 @@ async function runSerializedBuildSync(
       serverRevision = existingView.build.revision;
       serverEntries = existingView.build.entries;
       serverManualPrices = existingView.build.manualPrices;
+      if (expected) replacedManualPrice = existingView.build.manualPriceEntries[expected.fromId];
       latestCompatibility = existingView.compatibility;
     } else {
       return {
@@ -1154,6 +1166,32 @@ async function runSerializedBuildSync(
 
     if (expected && (expected.remoteBuildId !== remoteId || expected.remoteRevision !== serverRevision)) {
       return { ok: false, errorUk: 'Збірка Java змінилася. Повторіть пошук апгрейдів.' };
+    }
+
+    if (expected) {
+      const replacement = await proxy({
+        method: 'POST',
+        path: `/api/v1/builds/${encodeURIComponent(remoteId)}/items`,
+        body: {
+          componentId: expected.toId,
+          replaceComponentId: expected.fromId,
+          expectedRevision: serverRevision,
+          restoredManualPrice: expected.restoredManualPrice,
+        },
+      });
+      if (!replacement.ok) {
+        return {
+          ok: false,
+          errorUk: replacement.status === 409
+            ? 'Збірка Java змінилася. Повторіть пошук апгрейдів.'
+            : `Помилка заміни компонента (HTTP ${replacement.status}).`,
+          bridgeUnavailable: isBridgeUnavailableStatus(replacement.status),
+        };
+      }
+      const view = parseBuildView(JSON.parse(replacement.bodyText));
+      const validation = view && parseClaudeCompatibilityReport(view.compatibility, build.slots, catalog, build.entries);
+      if (!view || !validation) return { ok: false, errorUk: 'Некоректна відповідь BuildView після заміни.' };
+      return { ok: true, validation, remoteBuildId: remoteId, remoteRevision: view.build.revision, replacedManualPrice };
     }
 
     const desiredMap = new Map(build.entries.map((e) => [e.componentId, e.quantity]));
@@ -1182,8 +1220,6 @@ async function runSerializedBuildSync(
       mutated = true;
     }
 
-    // Delete removed items. Normally first (frees slots); an upgrade replacement (`expected`) does it last, so a
-    // failed write never leaves Java without the part being replaced. A single-slot add has already removed it.
     const deleteRemoved = async (): Promise<SyncCompatibilityResult | null> => {
       for (const compId of serverEntries.map((e) => e.componentId)) {
         if (desiredMap.has(compId)) continue;
@@ -1210,11 +1246,9 @@ async function runSerializedBuildSync(
       return null;
     };
 
-    // 1. Delete removed items first
-    if (!expected) {
-      const failed = await deleteRemoved();
-      if (failed) return failed;
-    }
+    // 1. Delete removed items first to free capacity.
+    const failed = await deleteRemoved();
+    if (failed) return failed;
 
     // 2. Apply quantity decreases before additions/increases
     for (const [compId, qty] of desiredMap) {
@@ -1286,11 +1320,6 @@ async function runSerializedBuildSync(
         latestCompatibility = putView.compatibility;
         mutated = true;
       }
-    }
-
-    if (expected) {
-      const failed = await deleteRemoved();
-      if (failed) return failed;
     }
 
     // 4. Sync manualPrices inside the same serialized queue using expectedRevision (P1-4)
@@ -1383,7 +1412,7 @@ export async function syncBuildAndFetchCompatibility(
   build: PCBuildDto,
   catalog: ComponentDto[],
   externalSignal?: AbortSignal,
-  expected?: ExpectedBuildRevision,
+  expected?: ExpectedBuildReplacement,
 ): Promise<SyncCompatibilityResult> {
   const prev = javaSyncQueues.get(build.id) ?? Promise.resolve();
   let result: SyncCompatibilityResult = { ok: false, errorUk: 'Синхронізацію скасовано.' };

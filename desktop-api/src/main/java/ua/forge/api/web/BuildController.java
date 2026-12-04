@@ -62,6 +62,16 @@ public class BuildController {
     @PostMapping("/{id}/items")
     public BuildView addItem(@PathVariable String id, @RequestBody AddItemRequest request) {
         require(request);
+        if (request.replaceComponentId() != null) {
+            if (request.expectedRevision() == null || request.quantity() != null) {
+                throw new ValidationException("replacement requires expectedRevision and keeps the existing quantity");
+            }
+            return view(service.replaceItem(id, request.replaceComponentId(), request.componentId(),
+                    request.restoredManualPrice(), request.expectedRevision()));
+        }
+        if (request.restoredManualPrice() != null) {
+            throw new ValidationException("restoredManualPrice requires replaceComponentId");
+        }
         int quantity = request.quantity() == null ? 1 : request.quantity();
         return view(service.addItem(id, request.componentId(), quantity, request.expectedRevision()));
     }

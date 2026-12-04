@@ -3,6 +3,7 @@ package ua.forge.api.dto;
 import ua.forge.core.compatibility.CompatibilityReport;
 import ua.forge.core.domain.Component;
 import ua.forge.core.domain.PCBuild;
+import ua.forge.core.price.ManualPrice;
 
 import ua.forge.core.recommendation.Purpose;
 import ua.forge.core.recommendation.RecommendationResult;
@@ -38,7 +39,8 @@ public final class Dtos {
     /**
      * @param expectedRevision optional optimistic-lock check; a stale value yields 409 {@code stale-build}
      */
-    public record AddItemRequest(String componentId, Integer quantity, Long expectedRevision) {
+    public record AddItemRequest(String componentId, Integer quantity, Long expectedRevision, String replaceComponentId,
+                                 ManualPrice restoredManualPrice) {
     }
 
     public record SetQuantityRequest(Integer quantity, Long expectedRevision) {

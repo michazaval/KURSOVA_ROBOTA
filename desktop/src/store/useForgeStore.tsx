@@ -1135,34 +1135,36 @@ export const ForgeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     [focusSlotIn3D],
   );
 
-  const applyUpgradeProposal = useCallback(
-    async (proposal: UpgradeProposalDto) => {
-      if (upgradeApplicationPending.current) return;
-      if (!upgradeResult?.proposals.includes(proposal)
-        || remoteSyncState?.snapshot !== syncBuildSnapshot) {
-        showToast('Склад збірки змінився. Повторіть пошук апгрейдів.');
-        return;
+  const persistUpgradeReplacement = useCallback(
+    async (from: BuildEntryDto, toId: string, restoredPrice?: ManualPriceEntry) => {
+      if (upgradeApplicationPending.current) return null;
+      if (remoteSyncState?.snapshot !== syncBuildSnapshot) {
+        showToast('Склад збірки змінився або ще зберігається. Повторіть дію.');
+        return null;
       }
       const current = buildRef.current;
-      const from = current.entries.find((entry) => entry.componentId === proposal.fromComponentId
-        && entry.category === proposal.category && entry.quantity === proposal.quantity);
-      if (!from || current.entries.some((entry) => entry.componentId === proposal.toComponentId)) {
+      if (!current.entries.some((entry) => entry.componentId === from.componentId
+        && entry.category === from.category && entry.quantity === from.quantity)
+        || current.entries.some((entry) => entry.componentId === toId)) {
         showToast('Склад збірки змінився. Повторіть пошук апгрейдів.');
-        return;
+        return null;
       }
-
-      const entries = current.entries.map((entry) => entry === from
-        ? { ...entry, componentId: proposal.toComponentId }
+      const entries = current.entries.map((entry) => entry.componentId === from.componentId
+        ? { ...entry, componentId: toId }
         : entry);
       upgradeApplicationPending.current = true;
       const synced = await syncBuildAndFetchCompatibility({
         ...syncBuildSnapshot,
         entries,
         slots: entriesToSlots(entries),
-        manualPrices: pruneManualPrices(current.manualPrices, entries),
-      }, catalog, undefined, remoteSyncState);
+      }, catalog, undefined, {
+        ...remoteSyncState,
+        fromId: from.componentId,
+        toId,
+        restoredManualPrice: restoredPrice,
+      });
       upgradeApplicationPending.current = false;
-      if (syncBuildSnapshotRef.current !== syncBuildSnapshot) return;
+      if (syncBuildSnapshotRef.current !== syncBuildSnapshot) return null;
       if (!synced.ok) {
         setResyncNonce((n) => n + 1);
         setUpgradeResult(null);
@@ -1172,32 +1174,48 @@ export const ForgeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           setJavaApiErrorUk(synced.errorUk);
           setJavaApiState('unavailable');
         }
-        return;
+        return null;
       }
-
-      const toName = catalog.find((c) => c.id === proposal.toComponentId)?.name ?? proposal.toComponentId;
-      preserveLastAppliedRef.current = true;
-      setLastAppliedUpgrade({
-        from,
-        toComponentId: proposal.toComponentId,
-        toName,
-        previousManualPrice: current.manualPrices[from.componentId],
-      });
-      setUpgradeResult(null);
       setUpgradeErrorUk(null);
-      replaceUpgradeEntry(from, proposal.toComponentId);
-      showToast(`Застосовано апгрейд: ${toName} (ресумісність перевіряється Java Core)`);
+      return synced;
     },
-    [catalog, remoteSyncState, syncBuildSnapshot, upgradeResult, replaceUpgradeEntry, showToast],
+    [catalog, remoteSyncState, syncBuildSnapshot, showToast],
   );
 
-  const undoLastUpgrade = useCallback(() => {
+  const applyUpgradeProposal = useCallback(async (proposal: UpgradeProposalDto) => {
+    if (!proposal.fromComponentId || !upgradeResult?.proposals.includes(proposal)) {
+      showToast('Склад збірки змінився. Повторіть пошук апгрейдів.');
+      return;
+    }
+    const from = {
+      componentId: proposal.fromComponentId,
+      category: proposal.category,
+      quantity: proposal.quantity,
+    };
+    const synced = await persistUpgradeReplacement(from, proposal.toComponentId);
+    if (!synced) return;
+    const toName = catalog.find((c) => c.id === proposal.toComponentId)?.name ?? proposal.toComponentId;
+    preserveLastAppliedRef.current = true;
+    setLastAppliedUpgrade({
+      from,
+      toComponentId: proposal.toComponentId,
+      toName,
+      previousManualPrice: synced.replacedManualPrice,
+    });
+    setUpgradeResult(null);
+    replaceUpgradeEntry(from, proposal.toComponentId);
+    showToast(`Застосовано апгрейд: ${toName}`);
+  }, [catalog, persistUpgradeReplacement, upgradeResult, replaceUpgradeEntry, showToast]);
+
+  const undoLastUpgrade = useCallback(async () => {
     if (!lastAppliedUpgrade) return;
     const { from, toComponentId, toName, previousManualPrice } = lastAppliedUpgrade;
+    const replaced = { ...from, componentId: toComponentId };
+    if (!await persistUpgradeReplacement(replaced, from.componentId, previousManualPrice)) return;
     setLastAppliedUpgrade(null);
-    replaceUpgradeEntry({ ...from, componentId: toComponentId }, from.componentId, previousManualPrice);
+    replaceUpgradeEntry(replaced, from.componentId, previousManualPrice);
     showToast(`Скасовано заміну «${toName}» — повернуто попередній компонент`);
-  }, [lastAppliedUpgrade, replaceUpgradeEntry, showToast]);
+  }, [lastAppliedUpgrade, persistUpgradeReplacement, replaceUpgradeEntry, showToast]);
 
   const localBudgetSummary = useMemo(
     () =>

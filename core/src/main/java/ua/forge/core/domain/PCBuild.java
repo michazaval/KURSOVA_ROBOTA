@@ -122,6 +122,24 @@ public final class PCBuild {
         touch(now);
     }
 
+    /** Replaces a single entry in place, keeping its category, quantity and position. */
+    public void replaceItem(String currentId, Component replacement, ManualPrice restoredPrice, Instant now) {
+        BuildEntry current = findEntry(currentId)
+                .orElseThrow(() -> new ValidationException("component " + currentId + " is not in build " + id));
+        if (replacement.category() != current.category()) {
+            throw new ValidationException("replacement must be in the same category");
+        }
+        if (findEntry(replacement.getId()).isPresent()) {
+            throw new ValidationException("replacement must not already be in the build");
+        }
+        entries.set(entries.indexOf(current), new BuildEntry(replacement.getId(), current.category(), current.quantity()));
+        manualPrices.remove(currentId);
+        if (restoredPrice != null) {
+            manualPrices.put(replacement.getId(), restoredPrice);
+        }
+        touch(now);
+    }
+
     /** Sets the quantity of an existing entry; zero removes it. */
     public void setQuantity(String componentId, int quantity, Instant now) {
         BuildEntry entry = findEntry(componentId)

@@ -103,8 +103,8 @@ describe('FR14 Upgrade Suggestions API client and UI (#54 + Claude #52)', () => 
     }
   });
 
-  it('rejects a stale Java proposal before mutation and preserves the exact storage entry through undo', async () => {
-    const primary = { componentId: 'ssd-primary', category: 'STORAGE', quantity: 1 } as const;
+  it('rejects stale proposals and atomically replaces and restores storage at capacity', async () => {
+    const primary = { componentId: 'ssd-primary', category: 'STORAGE', quantity: 14 } as const;
     const secondary = { componentId: 'ssd-secondary', category: 'STORAGE', quantity: 2 } as const;
     const replacement = { ...secondary, componentId: 'ssd-upgrade' };
     const storage = RAW_JAVA_CATALOG_ITEMS.find((item) => item.category === 'STORAGE');
@@ -114,6 +114,7 @@ describe('FR14 Upgrade Suggestions API client and UI (#54 + Claude #52)', () => 
     let remotePath = '';
     let staleResponse = false;
     let staleOnApply = false;
+    let rejectUndo = false;
     let applyWrites = 0;
     let upgradeRequests = 0;
     let delayManualPrice = false;
@@ -139,6 +140,9 @@ describe('FR14 Upgrade Suggestions API client and UI (#54 + Claude #52)', () => 
               }],
             }),
           };
+        }
+        if (rejectUndo && req.method === 'POST' && req.path === remotePath + '/items') {
+          return { status: 500, contentType: 'application/json', body: '{"code":"storage"}' };
         }
         if (staleOnApply && req.path.startsWith(remotePath + '/items')) applyWrites += 1;
         return mock.bridge.apiRequest(req);
@@ -179,13 +183,27 @@ describe('FR14 Upgrade Suggestions API client and UI (#54 + Claude #52)', () => 
     await waitFor(async () => { expect((await result.current.requestUpgradeSuggestions()).ok).toBe(true); });
     // waitFor can resolve before React has rendered the new result
     await waitFor(() => expect(result.current.upgradeResult).not.toBeNull());
+    const readJava = async () => JSON.parse((await mock.bridge.apiRequest({ method: 'GET', path: remotePath })).body).build;
+    const originalPrice = (await readJava()).manualPrices[secondary.componentId];
     await act(async () => result.current.applyUpgradeProposal(result.current.upgradeResult!.proposals[0]));
     expect(result.current.build.entries).toEqual([primary, replacement]);
     expect(result.current.build.slots.STORAGE).toBe(primary.componentId);
     expect(result.current.build.manualPrices[secondary.componentId]).toBeUndefined();
-    act(() => result.current.undoLastUpgrade());
+    await waitFor(async () => expect((await readJava()).entries).toEqual([primary, replacement]));
+    rejectUndo = true;
+    await act(async () => { await result.current.undoLastUpgrade(); });
+    expect(result.current.upgradeErrorUk).toMatch(/HTTP 500/);
+    expect(result.current.lastAppliedUpgrade).not.toBeNull();
+    expect(result.current.build.entries).toEqual([primary, replacement]);
+    expect((await readJava()).entries).toEqual([primary, replacement]);
+    rejectUndo = false;
+    await waitFor(async () => {
+      await act(async () => { await result.current.undoLastUpgrade(); });
+      expect(result.current.build.entries).toEqual([primary, secondary]);
+    });
     expect(result.current.build.entries).toEqual([primary, secondary]);
-    expect(result.current.build.manualPrices[secondary.componentId].priceUah).toBe(3000);
+    expect(result.current.build.manualPrices[secondary.componentId]).toEqual(originalPrice);
+    expect((await readJava()).manualPrices[secondary.componentId]).toEqual(originalPrice);
   });
 
   it('never builds its own proposals when the Java upgrade endpoint answers 404', async () => {
@@ -209,7 +227,7 @@ describe('FR14 Upgrade Suggestions API client and UI (#54 + Claude #52)', () => 
     expect(result.current.upgradeResult).toBeNull();
   });
 
-  it.each(['POST', 'DELETE'])('keeps the replaced part in Java when the %s of a replacement fails', async (failing) => {
+  it.each([400, 500])('keeps the replaced part in Java when the atomic write returns HTTP %s', async (status) => {
     const primary = { componentId: 'ssd-primary', category: 'STORAGE', quantity: 1 } as const;
     const secondary = { componentId: 'ssd-secondary', category: 'STORAGE', quantity: 2 } as const;
     const storage = RAW_JAVA_CATALOG_ITEMS.find((item) => item.category === 'STORAGE');
@@ -235,9 +253,9 @@ describe('FR14 Upgrade Suggestions API client and UI (#54 + Claude #52)', () => 
           };
         }
         const isItemWrite = req.method !== 'GET' && req.path.startsWith(`${buildPath}/items`);
-        if (armed && isItemWrite && !failed && req.method === failing) {
+        if (armed && isItemWrite && !failed && req.method === 'POST') {
           failed = true;
-          return { status: 500, contentType: 'application/json', body: '{"code":"storage"}' };
+          return { status, contentType: 'application/json', body: '{}' };
         }
         const res = await mock.bridge.apiRequest(req);
         if (armed && isItemWrite) {
@@ -261,7 +279,7 @@ describe('FR14 Upgrade Suggestions API client and UI (#54 + Claude #52)', () => 
     expect(javaItemsAfterWrite.every((items) => items.includes('ssd-secondary'))).toBe(true);
     // Java is brought back to what the user sees without waiting for another edit
     await waitFor(async () => expect(await javaItems()).toEqual(['ssd-primary', 'ssd-secondary']));
-    expect(result.current.upgradeErrorUk).toMatch(/HTTP 500/);
+    expect(result.current.upgradeErrorUk).toContain(`HTTP ${status}`);
   });
 
   it('persists Undo across tab switches, aborts in-flight Cancel cleanly, and surfaces Java errors instead of 0 proposals', async () => {

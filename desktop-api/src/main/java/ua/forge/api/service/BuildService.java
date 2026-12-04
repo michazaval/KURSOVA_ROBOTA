@@ -90,6 +90,13 @@ public class BuildService {
         return mutate(id, expectedRevision, b -> b.add(component, quantity, clock.instant()));
     }
 
+    public PCBuild replaceItem(String id, String currentId, String replacementId, ManualPrice restoredPrice,
+                               long expectedRevision) {
+        Component replacement = catalog.findById(replacementId)
+                .orElseThrow(() -> new ValidationException("Component " + replacementId + " is not in the catalog"));
+        return mutate(id, expectedRevision, b -> b.replaceItem(currentId, replacement, restoredPrice, clock.instant()));
+    }
+
     public PCBuild setQuantity(String id, String componentId, int quantity, Long expectedRevision) {
         return mutate(id, expectedRevision, b -> b.setQuantity(componentId, quantity, clock.instant()));
     }

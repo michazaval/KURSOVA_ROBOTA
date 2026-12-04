@@ -264,6 +264,47 @@ class DesktopApiIntegrationTest {
     }
 
     @Test
+    void replacementAtCapacityAndUndoAreSingleRevisionWrites() throws Exception {
+        String id = call("POST", "/api/v1/builds", "{\"name\":\"Storage at capacity\"}")
+                .body().get("build").get("id").asString();
+        String path = "/api/v1/builds/" + id;
+        String oldId = "demo-ssd-nvme-1tb";
+        String newId = "demo-hdd-2tb";
+        assertEquals(200, call("POST", path + "/items",
+                "{\"componentId\":\"demo-ssd-nvme-1tb\",\"quantity\":16}").status());
+        JsonNode before = call("PUT", path + "/manual-prices/" + oldId, "{\"priceUah\":2500}")
+                .body().get("build");
+        JsonNode originalPrice = before.get("manualPrices").get(oldId);
+        long revision = before.get("revision").asLong();
+        String replacement = """
+                {"componentId":"%s","replaceComponentId":"%s","expectedRevision":%d}
+                """;
+        assertEquals(409, call("POST", path + "/items",
+                replacement.formatted(newId, oldId, revision - 1)).status());
+        assertEquals(400, call("POST", path + "/items",
+                replacement.formatted("demo-cpu-am5-6c", oldId, revision)).status());
+        assertEquals(before, call("GET", path, null).body().get("build"));
+
+        Res replaced = call("POST", path + "/items", replacement.formatted(newId, oldId, revision));
+        assertEquals(200, replaced.status(), replaced.raw());
+        JsonNode after = replaced.body().get("build");
+        assertEquals(revision + 1, after.get("revision").asLong());
+        assertEquals(1, after.get("entries").size());
+        assertEquals(newId, after.get("entries").get(0).get("componentId").asString());
+        assertEquals(16, after.get("entries").get(0).get("quantity").asInt());
+        assertEquals(0, after.get("manualPrices").size());
+
+        Res restored = call("POST", path + "/items", """
+                {"componentId":"%s","replaceComponentId":"%s","expectedRevision":%d,"restoredManualPrice":%s}
+                """.formatted(oldId, newId, revision + 1, originalPrice));
+        assertEquals(200, restored.status(), restored.raw());
+        JsonNode undone = call("GET", path, null).body().get("build");
+        assertEquals(revision + 2, undone.get("revision").asLong());
+        assertEquals(before.get("entries"), undone.get("entries"));
+        assertEquals(originalPrice, undone.get("manualPrices").get(oldId));
+    }
+
+    @Test
     void requestBodiesAreParsedStrictly() throws Exception { // round 2, P2-A
         String id = call("POST", "/api/v1/builds", "{\"name\":\"Strict\"}").body().get("build").get("id").asString();
         String items = "/api/v1/builds/" + id + "/items";
