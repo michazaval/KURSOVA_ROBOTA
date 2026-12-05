@@ -1028,8 +1028,12 @@ export const ForgeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         return result;
       }
       setCommittedBuildName(result.build.name);
+      // As in the Java contract, an import is always a new build: keeping the file id would
+      // overwrite the saved build the file was exported from.
+      const id = `build-import-${crypto.randomUUID()}`;
       setBuild((prev) => ({
         ...result.build,
+        id,
         budgetUah: result.build.budgetUah ?? prev.budgetUah,
       }));
       showToast(`Збірку «${result.build.name}» імпортовано`);
@@ -1038,7 +1042,9 @@ export const ForgeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     [catalog, showToast],
   );
 
-  const switchActiveBuild = useCallback((next: PCBuildDto) => {
+  const switchActiveBuild = useCallback((target: PCBuildDto) => {
+    // The budget is UI input that Java builds do not store: keep it across a switch.
+    const next = { ...target, budgetUah: target.budgetUah ?? buildRef.current.budgetUah };
     buildRef.current = next;
     setCommittedBuildName(next.name);
     setValidation(null);

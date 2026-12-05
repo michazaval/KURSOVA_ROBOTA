@@ -156,4 +156,67 @@ describe('saved build library (FR04)', () => {
       .toEqual([{ category: 'STORAGE', componentId: replacement, quantity: 1 }]);
   });
 
+  async function twoSavedBuilds() {
+    const mock = createMockJavaBridge();
+    window.forgeBridge = mock.bridge;
+    const { result } = renderHook(() => useForge(), { wrapper: ForgeProvider });
+    const readJava = async (path: string) => {
+      const response = await mock.bridge.apiRequest({ method: 'GET', path });
+      return JSON.parse(response.body);
+    };
+    await waitFor(async () => expect((await readJava('/api/v1/builds'))[0]?.itemCount).toBe(8));
+    const [original] = await readJava('/api/v1/builds');
+    const copyResponse = await mock.bridge.apiRequest({
+      method: 'POST', path: `/api/v1/builds/${original.id}/duplicate`,
+    });
+    return { mock, result, readJava, original, copy: JSON.parse(copyResponse.body).build };
+  }
+
+  it('keeps the entered budget when another saved build is opened or the active one is deleted', async () => {
+    const { result, copy } = await twoSavedBuilds();
+    act(() => result.current.setBudgetUah(90000));
+
+    await act(async () => {
+      expect(await result.current.openBuildFromLibrary(copy.id)).toMatchObject({ ok: true });
+    });
+    expect(result.current.build.id).toBe(copy.id);
+    expect(result.current.build.budgetUah).toBe(90000);
+
+    await act(async () => {
+      expect(await result.current.deleteBuildFromLibrary(copy.id)).toMatchObject({ ok: true });
+    });
+    expect(result.current.build.budgetUah).toBe(90000);
+  });
+
+  it('imports a JSON file as a new build instead of overwriting the saved build it was exported from', async () => {
+    const { mock, result, readJava, original, copy } = await twoSavedBuilds();
+    const exported = (await mock.bridge.apiRequest({ method: 'GET', path: `/api/v1/builds/${original.id}/export` })).body;
+    await act(async () => {
+      expect(await result.current.openBuildFromLibrary(copy.id)).toMatchObject({ ok: true });
+    });
+    await mock.bridge.apiRequest({ method: 'DELETE', path: `/api/v1/builds/${original.id}/items/ssd-samsung-990-pro-2tb` });
+
+    act(() => { expect(result.current.importBuildJson(exported)).toEqual({ ok: true }); });
+
+    await waitFor(async () => expect(await readJava('/api/v1/builds')).toHaveLength(3));
+    expect((await readJava(`/api/v1/builds/${original.id}`)).build.entries).toHaveLength(7);
+  });
+
+  it('focuses the safe choice on delete confirmation and can be reopened after the browser closes it', async () => {
+    window.forgeBridge = createMockJavaBridge().bridge;
+    render(<App />);
+    await screen.findByTestId('mock-viewport-3d');
+    const opener = screen.getByRole('button', { name: 'Збережені збірки' });
+    await waitFor(() => expect((opener as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(opener);
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.click(await within(dialog).findByRole('button', { name: 'Видалити' }));
+    expect(document.activeElement).toBe(within(dialog).getByRole('button', { name: 'Скасувати' }));
+
+    // Chromium closes a modal on a repeated Escape even when `cancel` is prevented.
+    fireEvent(dialog, new Event('close'));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    fireEvent.click(opener);
+    expect(await screen.findByRole('dialog')).toBeTruthy();
+  });
 });
