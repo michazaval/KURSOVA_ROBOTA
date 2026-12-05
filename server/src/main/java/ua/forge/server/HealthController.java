@@ -12,25 +12,20 @@ import org.springframework.web.bind.annotation.RestController;
 final class HealthController {
     static final String PATH = "/api/v1/health";
 
-    interface Availability {
-        boolean marketReady();
-        boolean assistantReady();
-    }
-
     record Services(String market, String assistant) {}
     record Health(String service, int apiVersion, String status, String serverTime, Services services) {}
 
     private final Clock clock;
-    private final ObjectProvider<Availability> availability;
+    private final ObjectProvider<ServiceAvailability> availability;
 
-    HealthController(Clock clock, ObjectProvider<Availability> availability) {
+    HealthController(Clock clock, ObjectProvider<ServiceAvailability> availability) {
         this.clock = clock;
         this.availability = availability;
     }
 
     @GetMapping(path = PATH, produces = "application/json")
     ResponseEntity<Health> health() {
-        Availability current = availability.getIfAvailable();
+        ServiceAvailability current = availability.getIfAvailable();
         boolean market = current != null && current.marketReady();
         boolean assistant = current != null && current.assistantReady();
         var body = new Health("forge-server", 1, market && assistant ? "ok" : "degraded",

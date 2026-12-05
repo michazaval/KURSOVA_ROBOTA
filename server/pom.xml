@@ -45,6 +45,20 @@
                     <include>catalog.json</include>
                 </includes>
             </resource>
+            <resource>
+                <directory>${project.basedir}/../data/guides</directory>
+                <targetPath>seed/guides</targetPath>
+                <includes>
+                    <include>*.json</include>
+                </includes>
+            </resource>
+            <resource>
+                <directory>${project.basedir}/../data/prices</directory>
+                <targetPath>seed</targetPath>
+                <includes>
+                    <include>prices.csv</include>
+                </includes>
+            </resource>
         </resources>
         <plugins>
             <plugin>

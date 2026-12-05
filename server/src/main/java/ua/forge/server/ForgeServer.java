@@ -10,12 +10,14 @@ import org.springframework.boot.tomcat.servlet.TomcatServletWebServerFactory;
 import org.springframework.boot.web.server.WebServerFactoryCustomizer;
 import org.springframework.context.annotation.Bean;
 import org.springframework.core.io.ClassPathResource;
+import org.springframework.scheduling.annotation.EnableScheduling;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
 import org.springframework.web.servlet.config.annotation.AsyncSupportConfigurer;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 import ua.forge.core.catalog.InMemoryCatalog;
 import ua.forge.core.persistence.JsonCodec;
 
+@EnableScheduling
 @SpringBootApplication
 public class ForgeServer {
     public static void main(String[] args) {
