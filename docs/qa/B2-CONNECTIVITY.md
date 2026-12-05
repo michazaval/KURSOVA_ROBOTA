@@ -29,7 +29,7 @@ error code: 502
 - Direct synthetic tool-choice probes exactly matched fixture IDs in two out of three cases. One mismatched result was a model failure.
 - The packaged Java origin at PR #91 head `f64387cdbd7868c3262ba9f27f455da93777c77a` returned a compatible health DTO with `assistant: ok` and `market: down` on loopback. A bearer-authenticated compatibility question streamed `started`, two `working` and one `result` in 2.23 s. Java classified the partial CPU build as `overall: PASS`, `complete: false`, with no mutation proposal.
 
-Redacted terminal event from the authenticated loopback stream:
+Summary of the terminal `result` event from the authenticated loopback stream. This is not raw output: on the wire the server sends `{"type":"result","data":{"tool":…,"javaResult":{…},"proposals":[…]}}`, and the fields below were extracted from `data` and `javaResult`.
 
 ```json
 {"type":"result","tool":"checkCompatibility","overall":"PASS","complete":false,"proposals":[]}
