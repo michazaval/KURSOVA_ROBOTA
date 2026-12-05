@@ -292,6 +292,7 @@ export function createMockJavaBridge(options?: {
   ).map((i) => ({ ...i }));
   const byId = new Map<string, Record<string, unknown>>(items.map((i) => [String(i.id), i]));
   const builds = new Map<string, MockBuildRecord>();
+  let nextBuildId = 1;
   let storedPrices: LocalPriceRecord[] = [];
 
   const ID_RE = /^[a-z0-9][a-z0-9-]{1,63}$/;
@@ -1008,12 +1009,42 @@ export function createMockJavaBridge(options?: {
       };
     }
 
+    if (method === 'GET' && pathname === '/api/v1/builds') {
+      return {
+        status: 200, contentType: 'application/json',
+        body: JSON.stringify([...builds.values()].map(({ id, name, entries }) => ({
+          id, name, itemCount: entries.reduce((sum, entry) => sum + entry.quantity, 0),
+        }))),
+      };
+    }
+
+    const libraryMatch = pathname.match(/^\/api\/v1\/builds\/([^/]+)\/(export|duplicate)$/);
+    if (libraryMatch) {
+      const source = builds.get(libraryMatch[1]);
+      if (!source) return { status: 404, body: '{}', contentType: 'application/json' };
+      if (method === 'GET' && libraryMatch[2] === 'export') {
+        return {
+          status: 200, contentType: 'application/json',
+          body: JSON.stringify({ schemaVersion: 1, build: makeView(source).build }),
+        };
+      }
+      if (method === 'POST' && libraryMatch[2] === 'duplicate') {
+        const id = `b-mock-${nextBuildId++}`;
+        const copy = {
+          id, name: source.name + ' (копія)', revision: 0,
+          entries: structuredClone(source.entries), manualPrices: structuredClone(source.manualPrices),
+        };
+        builds.set(id, copy);
+        return { status: 201, body: JSON.stringify(makeView(copy)), contentType: 'application/json' };
+      }
+    }
+
     if (method === 'POST' && pathname === '/api/v1/builds') {
       const body = parsedBody as { name?: string };
       if (!body.name || body.name.trim().length === 0) {
         return { status: 400, body: '{"code":"validation"}', contentType: 'application/json' };
       }
-      const id = `b-mock-${builds.size + 1}`;
+      const id = `b-mock-${nextBuildId++}`;
       const rec: MockBuildRecord = {
         id,
         name: body.name,
@@ -1042,6 +1073,10 @@ export function createMockJavaBridge(options?: {
           contentType: 'application/json',
           body: JSON.stringify(makeView(rec)),
         };
+      }
+      if (method === 'DELETE') {
+        builds.delete(id);
+        return { status: 204, body: '', contentType: null };
       }
       if (method === 'PATCH') {
         const body = parsedBody as { name?: string; expectedRevision?: number };
