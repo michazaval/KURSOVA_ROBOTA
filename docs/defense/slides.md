@@ -47,7 +47,7 @@
 ---
 
 ## Слайд 6 — Інтерфейс «Студія» та Ultra 3D (FR06 / FR07 / FR13)
-- **Візуал:** [`assets/02-studio-exploded.png`](assets/02-studio-exploded.png) (режим *Розбір / Exploded View* на реальному `develop` `8811798` + Java `desktop-api`; додатковий `batchStaticMeshes` — у відкритому PR #44, ще не в `develop`).
+- **Візуал:** [`assets/02-studio-exploded.png`](assets/02-studio-exploded.png) (режим *Розбір / Exploded View* на реальному `develop` `8811798` + Java `desktop-api`; додатковий `batchStaticMeshes` — PR #44; знімок зроблено до його злиття).
 - **Рендеринг строго Ultra:** HalfFloat 4× MSAA, `UnrealBloomPass`, 2048×2048 `PCFSoftShadowMap`, процедурний PMREM Studio HDRI (~0.4 МБ VRAM).
 - **Деталізація FR13:** OLED-помпа СВО, ребра GPU, кабель 12V-2x6 із гребінками, PCIe edge, VRM-дроселі, M.2 щиток, верхній I/O кластер.
 - **Чесна примітка (FR07):** «3D-геометрія орієнтовна» в інспекторі.
@@ -64,34 +64,35 @@
 
 ## Слайд 8 — Жива діагностика конфліктів (FR05) та офлайн-гід Java Core (FR08 / FR09)
 - **Візуал 1:** [`assets/04-diagnostics-conflict.png`](assets/04-diagnostics-conflict.png) — реальний `CONFLICT` від Java `FormFactorRule`: ATX-плата `ASUS ROG STRIX B650E-F GAMING WIFI` у Micro-ATX корпусі `Fractal Design Pop Mini Air RGB` → дослівне повідомлення «Корпус не підтримує плати формату ATX.» із червоним підсвічуванням плати у 3D та тегами `ПЛАТА` / `КОРПУС`.
-- **Візуал 2:** [`assets/05-beginner-guide.png`](assets/05-beginner-guide.png) — реальний офлайн-гід `BeginnerGuide` на `develop` `8811798` із живим викликом `POST /api/v1/recommendations` (`GAMING`) на 61-компонентному каталозі: чесний вердикт «бюджет не перевірено — немає цін» (Java для FR14 вже в develop, панель — у PR #59).
+- **Візуал 2:** [`assets/05-beginner-guide.png`](assets/05-beginner-guide.png) — реальний офлайн-гід `BeginnerGuide` на `develop` `8811798` із живим викликом `POST /api/v1/recommendations` (`GAMING`) на 61-компонентному каталозі: чесний вердикт «бюджет не перевірено — немає цін» (панель апгрейдів FR14 — PR #59; знімок зроблено до його злиття, без файлу цін).
 
 ---
 
-## Слайд 9 — План живої демонстрації на реальному каталозі `develop`
-1. **Сценарій 1 — Новачок (`BALANCED`) + CSV цін:** режим «Новачок» → панель «Гід» → жива рекомендація `BALANCED` (`Ryzen 5 7600 Box + ROG STRIX B650E-E + 990 PRO`) → без CSV чесний `UNKNOWN`; після імпорту CSV FITS можливий лише за відомої ціни всіх деталей. Якщо сума відомих цін вже вища за ліміт, буде OVER навіть із пропусками, інакше неповне покриття дає UNKNOWN. Некоректний CSV відхиляється без втрати цін.
-2. **Сценарій 2 — Ігровий AM5 + живий `CONFLICT`:** `Ryzen 7 7800X3D Tray + ASUS ROG STRIX B650E-F (ATX) + MSI RTX 5070 12G` → вибір Micro-ATX корпусу `Fractal Design Pop Mini Air RGB` → миттєвий `CONFLICT` від `FormFactorRule` + червона 3D-підсвітка → введення ручної ціни (FR09).
+## Слайд 9 — План живої демонстрації на релізному каталозі з поставленим знімком цін
+1. **Сценарій 1 — Новачок (`BALANCED`) + CSV цін:** режим «Новачок» → панель «Гід» → бюджет 85 000 ₴ → жива рекомендація `BALANCED` (`Ryzen 5 7600 Box + ROG STRIX B650E-E + 990 PRO`): із поставленим знімком цін (PR #88, 60 з 61 моделі) — `FITS`, 79 074 ₴ із датою спостереження. FITS можливий лише за відомої ціни всіх деталей. Якщо сума відомих цін вже вища за ліміт, буде OVER навіть із пропусками, інакше неповне покриття дає UNKNOWN. Некоректний CSV відхиляється без втрати цін.
+2. **Сценарій 2 — Ігровий AM5 + живий `CONFLICT`:** `Ryzen 7 7800X3D Tray + ASUS ROG STRIX B650E-F (ATX) + MSI RTX 5070 12G` → вибір Micro-ATX корпусу `Fractal Design Pop Mini Air RGB` (до зміни корпусу очікуваний `WARNING` по BIOS і кулеру) → миттєвий `CONFLICT` від `FormFactorRule` + червона 3D-підсвітка → введення ручної ціни (FR09).
 3. **Сценарій 3 — Флагман AM5 + 3D-розбір + JSON:** `Ryzen 9 7900X Box + MSI RTX 5080 16G + Kingston FURY 32/64 GB + Corsair RM850x + Define 7 Compact + Arctic LF III` → режим «Розбір» (`Exploded View`) + загальний `PASS` → експорт/імпорт JSON збірки (`schemaVersion: 1`) та CRUD каталогу (FR02) повністю офлайн.
 
 ---
 
-## Слайд 10 — Заміри продуктивності NFR01 (PR #44, ще не в `develop`) та доступності NFR05
-- **Примітка про набір даних:** нижченаведені заміри NFR01/NFR05 взяті з `desktop/docs/PERFORMANCE_PLAN.md` у відкритому **PR #44 (`feature/obsidian-polish`, ще не злитий у `develop`)** на синтетичному 8-компонентному стенді (`InstancedMesh` + `batchStaticMeshes`: **964 → 559 → 246 (−74.5%)** у Hero та **609 → 216 (−64.5%)** у Exploded/Interior, `91 592` tris). Ілюстрації показують каталог з develop 8811798.
-- **RTX 2070 8GB (Electron 45.5.0 `dist/`, відкритий PR #44):**
+## Слайд 10 — Заміри продуктивності NFR01 та доступності NFR05 (PR #44)
+- **Примітка про набір даних:** нижченаведені заміри NFR01/NFR05 взяті з `desktop/docs/PERFORMANCE_PLAN.md` з **PR #44 (`feature/obsidian-polish`)** на синтетичному 8-компонентному стенді (`InstancedMesh` + `batchStaticMeshes`: **964 → 559 → 246 (−74.5%)** у Hero та **609 → 216 (−64.5%)** у Exploded/Interior, `91 592` tris). Ілюстрації показують каталог з develop 8811798.
+- **Релізний каталог (той самий звіт, §3.1а; develop `7453b29`, RTX 2070, 60 Hz):** Studio Hero / Exploded — **59–60 FPS**, 226–234 draws.
+- **RTX 2070 8GB (Electron 45.5.0 `dist/`, синтетичний стенд):**
   - 1920×1080 (144 Hz): **144 FPS**, avg `7.0 ms`, `p95 7.0 ms`, 246 draws, 0 помилок.
   - Continuous Orbit + Exploded (1440×900, 60 Hz VSync): **60.1 FPS**, avg `16.65 ms`, `p95 16.80 ms`, 190 draws, 0 помилок.
   - Workspace Split View (1920×1080, 60 Hz VSync): **60.3 FPS**, avg `16.58 ms`, `p95 16.80 ms`, 232 draws, 0 помилок.
 - **SwiftShader CPU fallback (без GPU, 1280×720):** **2 FPS** (`584.7–606.9 ms`), 0 помилок; `reducedMotion` переводить 3D в on-demand без зниження Ultra-якості.
-- **NFR05 (живий аудит):** `Alt+1/2`, `Escape`, `Enter`, `Tab`/`Shift+Tab` (18/18 Studio, 20/20 Workspace, 0 пасток, 100% `:focus-visible` `outline: 2px solid`); WCAG 2.1 AA контраст перевірено на **248** текстових вузлах (**0 порушень**, Studio min `5.72:1`, Workspace/Guide min `4.72:1`).
+- **NFR05 (живий аудит):** `Alt+1/2`, `Escape`, `Enter`, `Tab`/`Shift+Tab` (18/18 Studio, 20/20 Workspace, 0 пасток, 100% `:focus-visible` `outline: 2px solid`); WCAG 2.1 AA контраст перевірено на **248** текстових вузлах (**0 порушень**, Studio min `5.72:1`, Workspace/Guide min `4.72:1`). Пізніший аудит axe (PR #82) не визначив фон для частини елементів на багатошарових поверхнях — їх треба перевірити вручну.
 
 ---
 
 ## Слайд 11 — Тестування та контроль якості
-- **`core/` (Java 21):** 98 вихідних Java-файлів, **21 JUnit-клас** (`22` файли тестів із хелперами: `CompatibilityEngineTest`, `CompatibilityRulesTest`, `BudgetEvaluatorTest`, `LocalPriceTest`, `RecommendationTest`, `UmlConsistencyTest`, `StrictJsonRegressionTest` та ін.).
-- **`desktop-api/` (Spring Boot):** 18 вихідних Java-файлів, **4 тест-класи** (`DesktopApiIntegrationTest`, `ApiGuardFilterTest`, `NoOutboundNetworkTest`, `StdinWatchdogTest`).
-- **`desktop/` (Electron + React 19 + TS):** **7 наборів Vitest (52 тести)** на develop 8811798; **8 наборів (56 тестів)** у PR #59. Скріншоти на слайдах 1, 6–8 отримано з production-збірки.
+- **`core/` (Java 21):** 98 вихідних Java-файлів, **22 тест-класи** (24 файли тестів із хелперами), **200 тестів** (`CompatibilityEngineTest`, `CompatibilityRulesTest`, `BudgetEvaluatorTest`, `LocalPriceTest`, `RecommendationTest`, `UmlConsistencyTest`, `StrictJsonRegressionTest` та ін.).
+- **`desktop-api/` (Spring Boot):** 18 вихідних Java-файлів, **4 тест-класи**, **26 тестів** (`DesktopApiIntegrationTest`, `ApiGuardFilterTest`, `NoOutboundNetworkTest`, `StdinWatchdogTest`).
+- **`desktop/` (Electron + React 19 + TS):** **12 наборів Vitest (86 тестів)** та 2 наскрізні сценарії Electron + Java. Числа — з пробного злиття релізного ланцюжка (#33) 05.12.2026; перед захистом перезапустити на релізному SHA. Скріншоти на слайдах 1, 6–8 отримано з production-збірки develop `8811798`.
 - **`packaging/`:** Windows portable zip (`build-portable.sh`) та NSIS installer (`forge.nsi` + `test_uninstall_manifest.py`).
-- **Процес:** двоступеневе незалежне рев’ю (внутрішнє + зовнішнє Codex) із регресійними тестами для знайдених дефектів.
+- **Процес:** двоступеневе незалежне рев’ю (внутрішнє + зовнішнє іншим агентом: Codex або Claude) із регресійними тестами для знайдених дефектів.
 
 ---
 

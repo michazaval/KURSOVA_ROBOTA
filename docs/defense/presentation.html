@@ -572,7 +572,7 @@
         </div>
       </div>
       <div class="footer-note">
-        <span>На develop (8811798): InstancedMesh; додатковий batchStaticMeshes — у відкритому PR #44 (ще не злитий)</span>
+        <span>На develop (8811798): InstancedMesh; додатковий batchStaticMeshes — PR #44 (знімок зроблено до його злиття)</span>
         <span>Шорткати: Alt+1 Студія · Alt+2 Робоча область</span>
       </div>
     </section>
@@ -634,25 +634,25 @@
       </div>
       <div class="footer-note">
         <span>Обидва скриншоти знято на develop (8811798) + реальному Java desktop-api (0 моків)</span>
-        <span>FR14: Java-рушій уже в develop; панель апгрейдів у PR #59</span>
+        <span>FR14: панель апгрейдів — PR #59 (знімки зроблено до його злиття, без файлу цін)</span>
       </div>
     </section>
 
     <!-- SLIDE 9: LIVE DEMO PLAN (REAL 61-PART CATALOG) -->
-    <section class="slide" data-title="План живого демо на каталозі develop">
+    <section class="slide" data-title="План живого демо на релізному каталозі">
       <div class="slide-header">
         <span class="kicker">09 · Відтворюваний сценарій живої демонстрації на захисті</span>
         <span class="slide-num">09 / 12</span>
       </div>
       <div class="body">
-        <h2>3 сценарії на реальному 61-компонентному каталозі <code>develop</code> (~5 хв)</h2>
+        <h2>3 сценарії на реальному 61-компонентному каталозі з поставленими цінами (~5 хв)</h2>
         <div class="grid-3">
           <div class="card">
             <span class="pill pill-pass" style="margin-bottom:8px;">Сценарій 1 · Новачок (BALANCED)</span>
             <h3>Автопідбір AM5 та імпорт CSV</h3>
             <ul>
               <li>Режим <strong>«Новачок»</strong> → панель <strong>«Гід»</strong> → жива рекомендація <span class="mono">BALANCED</span> на каталозі AM5 (<span class="mono">Ryzen 5 7600 Box + ROG STRIX B650E-E + 990 PRO</span>).</li>
-              <li>Після імпорту CSV <code>FITS</code> вимагає цін усіх деталей. Без повного покриття — <code>UNKNOWN</code>; якщо відома сума вже перевищує ліміт — <code>OVER</code>.</li>
+              <li>Бюджет 85 000 ₴ і поставлений знімок цін (PR #88): <code>FITS</code>, 79 074 ₴ з датою. <code>FITS</code> вимагає цін усіх деталей. Без повного покриття — <code>UNKNOWN</code>; якщо відома сума вже перевищує ліміт — <code>OVER</code>.</li>
               <li>Некоректний CSV відхиляється атомарно без втрати попередніх цін.</li>
             </ul>
           </div>
@@ -661,7 +661,7 @@
             <h3>Перевірка фізичного конфлікту</h3>
             <ul>
               <li>Збірка <span class="mono">Ryzen 7 7800X3D + ASUS ROG STRIX B650E-F (ATX) + MSI RTX 5070 12G</span>.</li>
-              <li>Вибір Micro-ATX корпусу <span class="mono">Fractal Design Pop Mini Air RGB</span> → миттєвий <span class="mono">CONFLICT</span> від <code>FormFactorRule</code> + червона підсвітка в 3D.</li>
+              <li>Вибір Micro-ATX корпусу <span class="mono">Fractal Design Pop Mini Air RGB</span> (до того очікуваний <span class="mono">WARNING</span> по BIOS і кулеру) → миттєвий <span class="mono">CONFLICT</span> від <code>FormFactorRule</code> + червона підсвітка в 3D.</li>
               <li>Введення ручної ціни (FR09) для миттєвої оцінки бюджету.</li>
             </ul>
           </div>
@@ -681,18 +681,18 @@
       </div>
       <div class="footer-note">
         <span>Для прикладу FITS потрібні ціни всіх деталей вибраної збірки</span>
-        <span>Сценарії використовують каталог develop (8811798)</span>
+        <span>Каталог 61 модель, знімок цін PR #88 (60 з 61)</span>
       </div>
     </section>
 
     <!-- SLIDE 10: PERFORMANCE & ACCESSIBILITY EVIDENCE -->
     <section class="slide" data-title="Профілювання Ultra 3D (NFR01) та доступність (NFR05)">
       <div class="slide-header">
-        <span class="kicker">10 · Заміри продуктивності NFR01 (PR #44, не в develop) та доступності NFR05</span>
+        <span class="kicker">10 · Заміри продуктивності NFR01 (PR #44) та доступності NFR05</span>
         <span class="slide-num">10 / 12</span>
       </div>
       <div class="body">
-        <h2>Профілювання Ultra 3D у відкритому PR #44 (<code>feature/obsidian-polish</code>) та базовий <code>develop</code></h2>
+        <h2>Профілювання Ultra 3D з PR #44 (<code>feature/obsidian-polish</code>)</h2>
         <div class="grid-4">
           <div class="card">
             <div class="metric-val" style="color:var(--pass);">−74.5%</div>
@@ -704,7 +704,7 @@
           </div>
           <div class="card">
             <div class="metric-val" style="color:var(--accent);">248 / 0</div>
-            <div class="metric-lbl">Вузлів DOM / порушень WCAG AA</div>
+            <div class="metric-lbl">Текстових вузлів / порушень (аудит #44)</div>
           </div>
           <div class="card">
             <div class="metric-val" style="color:var(--pass);">61</div>
@@ -758,11 +758,11 @@
           </tbody>
         </table>
         <p style="font-size:11.5px;color:var(--text-muted);">
-          <strong>Примітка про набір даних:</strong> таблиця вище — заміри з <code>PERFORMANCE_PLAN.md</code> у відкритому <strong>PR #44</strong> (ще не злитий у <code>develop</code>) на синтетичному 8-компонентному стенді (Exploded/Interior: 216 draws / 91 592 tris). Ілюстрації на інших слайдах показують релізний каталог з develop 8811798.
+          <strong>Примітка про набір даних:</strong> таблиця вище — заміри з <code>PERFORMANCE_PLAN.md</code> з <strong>PR #44</strong> на синтетичному 8-компонентному стенді (Exploded/Interior: 216 draws / 91 592 tris). Релізний каталог (§3.1а, RTX 2070, 60 Гц): 59–60 FPS, 226–234 draws. Контраст на багатошарових фонах потребує ручної перевірки (аудит #82).
         </p>
       </div>
       <div class="footer-note">
-        <span>Джерело: desktop/docs/PERFORMANCE_PLAN.md у відкритому PR #44 (ще не в develop)</span>
+        <span>Джерело: desktop/docs/PERFORMANCE_PLAN.md (PR #44)</span>
         <span>Замір на Windows iGPU планується на цільовій машині Windows</span>
       </div>
     </section>
@@ -787,38 +787,38 @@
             <tbody>
               <tr>
                 <td><strong>Java Core (<code>core/</code>)</strong></td>
-                <td><strong>21 JUnit-клас</strong> (98 Java-файлів)</td>
+                <td><strong>22 класи / 200 тестів</strong> (98 Java-файлів)</td>
                 <td>11 правил сумісності, <code>BudgetEvaluator</code>, <code>LocalPriceStore</code>, <code>Recommendation</code>, <code>UmlConsistencyTest</code>, <code>StrictJsonRegressionTest</code></td>
               </tr>
               <tr>
                 <td><strong>Local API (<code>desktop-api/</code>)</strong></td>
-                <td><strong>4 тест-класи</strong> (18 Java-файлів)</td>
+                <td><strong>4 класи / 26 тестів</strong> (18 Java-файлів)</td>
                 <td><code>DesktopApiIntegrationTest</code>, <code>ApiGuardFilterTest</code> (токен/CORS), <code>NoOutboundNetworkTest</code>, <code>StdinWatchdogTest</code></td>
               </tr>
               <tr>
                 <td><strong>Desktop UI (<code>desktop/</code>)</strong></td>
-                <td><strong>7 / 52</strong> (develop 8811798); <strong>8 / 56</strong> (PR #59)</td>
-                <td>Набори develop 8811798 · окремо scene3dBatching (#44) та upgradeSuggestions (#59)</td>
+                <td><strong>12 наборів / 86 тестів</strong> + 2 E2E</td>
+                <td>Vitest: інтерфейс, IPC, збірки, гід, апгрейди; E2E: Electron + Java</td>
               </tr>
               <tr>
                 <td><strong>Дані та Packaging</strong></td>
                 <td><strong>61 компонент</strong> + Electron smoke + NSIS test</td>
-                <td><code>FORGE_ELECTRON_SMOKE_OK</code>, zero-leaks bundle scan, <code>test_uninstall_manifest.py</code></td>
+                <td><code>FORGE_ELECTRON_SMOKE_OK</code>, <code>test_uninstall_manifest.py</code></td>
               </tr>
             </tbody>
           </table>
           <div class="card">
             <h3>Контроль якості в процесі розробки</h3>
             <ul>
-              <li><strong>Незалежний цикл рев’ю:</strong> кожна задача проходила внутрішнє незалежне рев’ю + зовнішнє рев’ю Codex перед злиттям у <span class="mono">develop</span>.</li>
+              <li><strong>Незалежний цикл рев’ю:</strong> кожен PR проходить внутрішнє рев’ю + незалежне зовнішнє (Codex або Claude) перед злиттям у <span class="mono">develop</span>.</li>
               <li><strong>Реальні регресійні тести на знайдені баги:</strong> stale-revision <code>409</code> build identity (<code>93482db</code>), ізоляція продавців при зміні слота (<code>b573852</code>), path-vs-query allowlist (<code>6eb196a</code>), скасування in-flight запитів апгрейду.</li>
-              <li><strong>Повний офлайн-аудит збірки:</strong> автоматична перевірка <code>dist/</code> та <code>out/</code> на відсутність зовнішніх шрифтів, демо-фікстур, телеметрії та несанкціонованих маршрутів.</li>
+              <li><strong>Офлайн-гарантії:</strong> <code>NoOutboundNetworkTest</code> (у Java-класах немає мережевих клієнтів), CSP <code>connect-src 'self'</code>, вузький IPC-allowlist.</li>
             </ul>
           </div>
         </div>
       </div>
       <div class="footer-note">
-        <span>Цифри з michazaval/KURSOVA_ROBOTA: develop (8811798), профілювання #44 і тести панелі #59</span>
+        <span>Тести: пробне злиття релізного ланцюжка (#33), 05.12.2026</span>
         <span>Заборона ослаблення тестів і формального схвалення</span>
       </div>
     </section>
