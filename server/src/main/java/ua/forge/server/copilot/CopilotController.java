@@ -4,9 +4,9 @@ import java.io.IOException;
 import java.io.OutputStream;
 import java.time.Duration;
 import java.util.concurrent.ExecutionException;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Future;
+import java.util.concurrent.FutureTask;
 import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -34,9 +34,9 @@ final class CopilotController {
 
     private final JsonMapper json = JsonCodec.strictBuilder().build();
     private final CopilotService service;
-    private final ExecutorService modelWork;
+    private final ThreadPoolExecutor modelWork;
 
-    CopilotController(CopilotService service, @Qualifier("copilotModelWork") ExecutorService modelWork) {
+    CopilotController(CopilotService service, @Qualifier("copilotModelWork") ThreadPoolExecutor modelWork) {
         this.service = service;
         this.modelWork = modelWork;
     }
@@ -57,9 +57,9 @@ final class CopilotController {
     }
 
     private void respond(OutputStream output, String message, PCBuild snapshot) throws IOException {
-        final Future<CopilotService.Result> work;
+        var work = new FutureTask<>(() -> service.answer(message, snapshot));
         try {
-            work = modelWork.submit(() -> service.answer(message, snapshot));
+            modelWork.execute(work);
         } catch (RejectedExecutionException ex) {
             write(output, new Event("error", new Error("assistant-busy")));
             return;
@@ -89,6 +89,7 @@ final class CopilotController {
             write(output, new Event("error", new Error(code)));
         } finally {
             work.cancel(true);
+            modelWork.remove(work);
         }
     }
 
