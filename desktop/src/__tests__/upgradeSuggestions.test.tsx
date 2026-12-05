@@ -103,7 +103,7 @@ describe('FR14 Upgrade Suggestions API client and UI (#54 + Claude #52)', () => 
     }
   });
 
-  it.each(['before-search', 'before-read', 'during-write'])('preserves a concurrent Java change %s and replaces storage at capacity', async (timing) => {
+  it.each(['before-search', 'before-search-with-draft', 'before-read', 'during-write'])('preserves a concurrent Java change %s and replaces storage at capacity', async (timing) => {
     const primary = { componentId: 'ssd-primary', category: 'STORAGE', quantity: 14 } as const;
     const secondary = { componentId: 'ssd-secondary', category: 'STORAGE', quantity: 2 } as const;
     const replacement = { ...secondary, componentId: 'ssd-upgrade' };
@@ -114,6 +114,7 @@ describe('FR14 Upgrade Suggestions API client and UI (#54 + Claude #52)', () => 
     let remotePath = '';
     let staleResponse = false;
     let staleOnApply = false;
+    let resumeRefresh: (() => void) | undefined;
     let moved: Awaited<ReturnType<typeof mock.bridge.apiRequest>> | undefined;
     const renameExternally = () => mock.bridge.apiRequest({
       method: 'PATCH', path: remotePath, body: JSON.stringify({ name: 'Changed elsewhere' }),
@@ -145,6 +146,10 @@ describe('FR14 Upgrade Suggestions API client and UI (#54 + Claude #52)', () => 
             }),
           };
         }
+        if (timing === 'before-search-with-draft' && staleOnApply && !resumeRefresh
+          && req.method === 'GET' && req.path === remotePath) {
+          await new Promise<void>((resolve) => { resumeRefresh = resolve; });
+        }
         if (rejectUndo && req.method === 'POST' && req.path === remotePath + '/items') {
           return { status: 500, contentType: 'application/json', body: '{"code":"storage"}' };
         }
@@ -174,10 +179,21 @@ describe('FR14 Upgrade Suggestions API client and UI (#54 + Claude #52)', () => 
     expect(result.current.upgradeResult).toBeNull();
 
     staleResponse = false;
-    if (timing === 'before-search') {
+    if (timing.startsWith('before-search')) {
       moved = await renameExternally();
       staleOnApply = true;
-      await act(async () => { expect((await result.current.requestUpgradeSuggestions()).ok).toBe(false); });
+      if (timing === 'before-search-with-draft') {
+        let search!: ReturnType<typeof result.current.requestUpgradeSuggestions>;
+        act(() => { search = result.current.requestUpgradeSuggestions(); });
+        await waitFor(() => expect(resumeRefresh).toBeDefined());
+        act(() => result.current.renameBuild('Typing a new name'));
+        await act(async () => {
+          resumeRefresh?.();
+          expect((await search).ok).toBe(false);
+        });
+      } else {
+        await act(async () => { expect((await result.current.requestUpgradeSuggestions()).ok).toBe(false); });
+      }
     } else {
       await act(async () => { expect((await result.current.requestUpgradeSuggestions()).ok).toBe(true); });
       if (timing === 'before-read') moved = await renameExternally();
@@ -187,7 +203,8 @@ describe('FR14 Upgrade Suggestions API client and UI (#54 + Claude #52)', () => 
     expect(result.current.build.entries).toEqual([primary, secondary]);
     expect(result.current.toast).toMatch(/Збірка Java змінилася/);
     expect(moved?.status).toBe(200);
-    await waitFor(() => expect(result.current.build.name).toBe('Changed elsewhere'));
+    const expectedName = timing === 'before-search-with-draft' ? 'Typing a new name' : 'Changed elsewhere';
+    await waitFor(() => expect(result.current.build.name).toBe(expectedName));
     const afterRefusal = JSON.parse((await mock.bridge.apiRequest({ method: 'GET', path: remotePath })).body).build;
     expect(afterRefusal).toEqual(JSON.parse(moved!.body).build);
     expect(applyWrites).toBe(timing === 'during-write' ? 1 : 0);

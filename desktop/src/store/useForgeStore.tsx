@@ -926,10 +926,12 @@ export const ForgeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   }, []);
 
   const adoptPersistedBuild = useCallback(({ build: newer, validation }: PersistedBuildView) => {
+    const current = buildRef.current;
     const localBuild = {
       ...newer,
-      id: buildRef.current.id,
-      budgetUah: buildRef.current.budgetUah,
+      id: current.id,
+      name: current.name === committedBuildName ? newer.name : current.name,
+      budgetUah: current.budgetUah,
     };
     adoptedRemoteBuild.current = {
       localBuild,
@@ -940,7 +942,7 @@ export const ForgeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     setCommittedBuildName(newer.name);
     setBuild(localBuild);
     setRemoteRefresh((n) => n + 1);
-  }, []);
+  }, [committedBuildName]);
 
   const requestUpgradeSuggestions = useCallback(
     async (
