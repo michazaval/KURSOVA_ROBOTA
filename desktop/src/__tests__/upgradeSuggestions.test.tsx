@@ -122,6 +122,7 @@ describe('FR14 Upgrade Suggestions API client and UI (#54 + Claude #52)', () => 
     let rejectUndo = false;
     let applyWrites = 0;
     let upgradeRequests = 0;
+    let buildReads = 0;
     let delayManualPrice = false;
     let releaseManualPrice: (() => void) | undefined;
     window.forgeBridge = {
@@ -146,6 +147,7 @@ describe('FR14 Upgrade Suggestions API client and UI (#54 + Claude #52)', () => 
             }),
           };
         }
+        if (req.method === 'GET' && req.path === remotePath) buildReads += 1;
         if (timing === 'before-search-with-draft' && staleOnApply && !resumeRefresh
           && req.method === 'GET' && req.path === remotePath) {
           await new Promise<void>((resolve) => { resumeRefresh = resolve; });
@@ -208,6 +210,11 @@ describe('FR14 Upgrade Suggestions API client and UI (#54 + Claude #52)', () => 
     const afterRefusal = JSON.parse((await mock.bridge.apiRequest({ method: 'GET', path: remotePath })).body).build;
     expect(afterRefusal).toEqual(JSON.parse(moved!.body).build);
     expect(applyWrites).toBe(timing === 'during-write' ? 1 : 0);
+
+    // A later catalog change must be re-checked by Java, not answered from the adopted view.
+    const readsBeforeReload = buildReads;
+    await act(async () => { await result.current.reloadCatalog(); });
+    await waitFor(() => expect(buildReads).toBeGreaterThan(readsBeforeReload));
 
     staleOnApply = false;
     // The renderer adopts the latest Java revision without writing over it.

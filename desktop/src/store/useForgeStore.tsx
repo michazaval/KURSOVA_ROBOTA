@@ -646,7 +646,9 @@ export const ForgeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       return;
     }
     if (deletingBuildId.current === getJavaBuildId(syncBuildSnapshot.id)) return;
+    // Used once: a later catalog change or reconnect must be re-checked by Java.
     const adopted = adoptedRemoteBuild.current;
+    adoptedRemoteBuild.current = null;
     if (adopted && adopted.localBuild === buildRef.current) {
       // The Java view is already persisted. Updating the renderer must not echo any write back.
       setValidation(adopted.validation);
@@ -660,7 +662,6 @@ export const ForgeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       }));
       return;
     }
-    adoptedRemoteBuild.current = null;
     setJavaBudgetEvaluation(null);
     const controller = new AbortController();
     void syncBuildAndFetchCompatibility(syncBuildSnapshot, catalog, controller.signal).then(
