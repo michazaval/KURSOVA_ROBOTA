@@ -1,3 +1,4 @@
+import type { ChatReply, ChatRequest, HealthState } from '../../electron/copilot';
 import type {
   BudgetEvaluationDto,
   BudgetFitStatus,
@@ -56,6 +57,13 @@ declare global {
     forgeBridge?: {
       apiRequest?: (req: BridgeApiRequest) => Promise<BridgeApiResponse>;
       openExternalUrl: (url: string) => Promise<{ ok: boolean; reason?: string }>;
+      copilot?: {
+        setEnabled: (enabled: boolean) => Promise<boolean>;
+        health: () => Promise<HealthState>;
+        chat: (request: ChatRequest) => Promise<ChatReply>;
+        cancel: () => Promise<void>;
+        onProgress: (onProgress: () => void) => () => void;
+      };
       platform: string;
     };
   }
@@ -1532,5 +1540,22 @@ export async function requestJavaRecommendation(
     };
   } catch {
     return { ok: false, errorUk: 'Помилка розбору відповіді Java-рекомендацій.' };
+  }
+}
+
+
+/** Revalidates remote Copilot proposals with the local Java authority without persisting them. */
+export async function checkCopilotProposal(entries: BuildEntryDto[]): Promise<boolean> {
+  const response = await invokeJavaBridge({
+    method: 'POST', path: '/api/v1/compatibility/check',
+    body: { entries: entries.map(({ componentId, quantity }) => ({ componentId, quantity })) },
+  });
+  if (!response?.ok) return false;
+  try {
+    const report: unknown = JSON.parse(response.bodyText);
+    return typeof report === 'object' && report !== null && 'complete' in report && report.complete === true
+      && 'overall' in report && report.overall === 'PASS';
+  } catch {
+    return false;
   }
 }

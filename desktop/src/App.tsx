@@ -7,6 +7,7 @@ import { StudioView } from './components/StudioView';
 import { WorkspaceView } from './components/WorkspaceView';
 import { IntroCurtain } from './components/IntroCurtain';
 import { BeginnerGuide } from './components/BeginnerGuide';
+import { CopilotPanel } from './components/CopilotPanel';
 
 const JavaCoreUnavailableView: React.FC = () => {
   const { javaApiErrorUk, retryJavaConnection } = useForge();
@@ -84,6 +85,8 @@ const ForgeShell: React.FC = () => {
           <IntroCurtain />
         </>
       )}
+
+      <CopilotPanel />
 
       {toast && (
         <div

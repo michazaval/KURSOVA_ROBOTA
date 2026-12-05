@@ -17,6 +17,8 @@ import {
   isSafeExternalUrl,
 } from './security.js';
 
+import { RemoteCopilot } from './copilot.js';
+
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const isSmokeTest = process.argv.includes('--forge-smoke-test');
 // With --forge-smoke-java the smoke test also starts the Java API and checks the bridge end to end.
@@ -31,6 +33,8 @@ function isTrustedIpcSender({ senderFrame }: IpcMainInvokeEvent): boolean {
   return senderFrame !== null && senderFrame.parent === null
     && isAllowedNavigationUrl(senderFrame.url, allowedFileUrl, devServerUrl);
 }
+
+const copilot = new RemoteCopilot();
 
 let javaApi: JavaApi | undefined;
 let javaStartError: string | null = null;
@@ -232,6 +236,24 @@ app.whenReady().then(async () => {
     }
   });
 
+  ipcMain.handle('forge:copilot-enabled', (event, enabled: unknown) => {
+    if (!isTrustedIpcSender(event) || typeof enabled !== 'boolean') return false;
+    copilot.setEnabled(enabled);
+    return true;
+  });
+  ipcMain.handle('forge:copilot-health', (event) => {
+    return isTrustedIpcSender(event) ? copilot.health() : { state: 'OFFLINE', reason: 'unreachable' };
+  });
+  ipcMain.handle('forge:copilot-chat', (event, request: unknown) => {
+    if (!isTrustedIpcSender(event)) return { ok: false, code: 'offline' };
+    return copilot.chat(request, () => {
+      if (!event.sender.isDestroyed()) event.sender.send('forge:copilot-progress');
+    });
+  });
+  ipcMain.handle('forge:copilot-cancel', (event) => {
+    if (isTrustedIpcSender(event)) copilot.cancel();
+  });
+
   ipcMain.handle('forge:open-external-url', async (event, rawUrl: unknown) => {
     if (!isTrustedIpcSender(event)) {
       return { ok: false, reason: 'FORBIDDEN_SENDER' };
@@ -253,11 +275,13 @@ app.whenReady().then(async () => {
 });
 
 app.on('before-quit', () => {
+  copilot.setEnabled(false);
   javaApi?.stop();
   javaApi = undefined;
 });
 
 app.on('window-all-closed', () => {
+  copilot.setEnabled(false);
   if (process.platform !== 'darwin') {
     app.quit();
   }
