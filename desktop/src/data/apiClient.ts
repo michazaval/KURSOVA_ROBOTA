@@ -1135,7 +1135,7 @@ export function parseBuildView(raw: unknown): ParsedBuildView | null {
   };
 }
 
-interface PersistedBuildView {
+export interface PersistedBuildView {
   build: PCBuildDto;
   validation: BuildValidationDto;
 }
@@ -1144,16 +1144,35 @@ export type SyncCompatibilityResult =
   | { ok: true; validation: BuildValidationDto; remoteBuildId: string; remoteRevision: number; replacedManualPrice?: ManualPriceEntry }
   | { ok: false; errorUk: string; bridgeUnavailable?: boolean; newerBuild?: PersistedBuildView };
 
-function staleReplacement(raw: unknown, catalog: ComponentDto[], expectedId: string): SyncCompatibilityResult {
-  const errorUk = 'Збірка Java змінилася. Повторіть пошук апгрейдів.';
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return { ok: false, errorUk };
+function parsePersistedBuildView(raw: unknown, catalog: ComponentDto[], expectedId: string): PersistedBuildView | undefined {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return;
   const view = raw as Record<string, unknown>;
   const parsed = parseBuildJson(JSON.stringify({ schemaVersion: 1, build: view.build }), catalog,
     { allowUnknownCatalogIds: true });
-  if (!parsed.ok || parsed.build.id !== expectedId) return { ok: false, errorUk };
+  if (!parsed.ok || parsed.build.id !== expectedId) return;
   const { build } = parsed;
   const validation = parseClaudeCompatibilityReport(view.compatibility, build.slots, catalog, build.entries);
-  return { ok: false, errorUk, newerBuild: validation ? { build, validation } : undefined };
+  return validation ? { build, validation } : undefined;
+}
+
+export async function readPersistedBuildView(
+  id: string, catalog: ComponentDto[],
+): Promise<PersistedBuildView | undefined> {
+  const response = await savedBuildRequest('GET', `/api/v1/builds/${encodeURIComponent(id)}`);
+  if (!response?.ok) return;
+  try {
+    return parsePersistedBuildView(JSON.parse(response.bodyText), catalog, id);
+  } catch {
+    return;
+  }
+}
+
+function staleReplacement(raw: unknown, catalog: ComponentDto[], expectedId: string): SyncCompatibilityResult {
+  return {
+    ok: false,
+    errorUk: 'Збірка Java змінилася. Повторіть пошук апгрейдів.',
+    newerBuild: parsePersistedBuildView(raw, catalog, expectedId),
+  };
 }
 
 interface ExpectedBuildReplacement {

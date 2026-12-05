@@ -103,7 +103,7 @@ describe('FR14 Upgrade Suggestions API client and UI (#54 + Claude #52)', () => 
     }
   });
 
-  it.each(['before-read', 'during-write'])('preserves a concurrent Java change %s and replaces storage at capacity', async (timing) => {
+  it.each(['before-search', 'before-read', 'during-write'])('preserves a concurrent Java change %s and replaces storage at capacity', async (timing) => {
     const primary = { componentId: 'ssd-primary', category: 'STORAGE', quantity: 14 } as const;
     const secondary = { componentId: 'ssd-secondary', category: 'STORAGE', quantity: 2 } as const;
     const replacement = { ...secondary, componentId: 'ssd-upgrade' };
@@ -174,18 +174,23 @@ describe('FR14 Upgrade Suggestions API client and UI (#54 + Claude #52)', () => 
     expect(result.current.upgradeResult).toBeNull();
 
     staleResponse = false;
-    await act(async () => { expect((await result.current.requestUpgradeSuggestions()).ok).toBe(true); });
-    // The Java build moves on behind the UI's back: the revision the proposal was computed for is gone
-    if (timing === 'before-read') moved = await renameExternally();
-    staleOnApply = true;
-    await act(async () => result.current.applyUpgradeProposal(result.current.upgradeResult!.proposals[0]));
+    if (timing === 'before-search') {
+      moved = await renameExternally();
+      staleOnApply = true;
+      await act(async () => { expect((await result.current.requestUpgradeSuggestions()).ok).toBe(false); });
+    } else {
+      await act(async () => { expect((await result.current.requestUpgradeSuggestions()).ok).toBe(true); });
+      if (timing === 'before-read') moved = await renameExternally();
+      staleOnApply = true;
+      await act(async () => result.current.applyUpgradeProposal(result.current.upgradeResult!.proposals[0]));
+    }
     expect(result.current.build.entries).toEqual([primary, secondary]);
     expect(result.current.toast).toMatch(/Збірка Java змінилася/);
     expect(moved?.status).toBe(200);
     await waitFor(() => expect(result.current.build.name).toBe('Changed elsewhere'));
     const afterRefusal = JSON.parse((await mock.bridge.apiRequest({ method: 'GET', path: remotePath })).body).build;
     expect(afterRefusal).toEqual(JSON.parse(moved!.body).build);
-    expect(applyWrites).toBe(timing === 'before-read' ? 0 : 1);
+    expect(applyWrites).toBe(timing === 'during-write' ? 1 : 0);
 
     staleOnApply = false;
     // The renderer adopts the latest Java revision without writing over it.

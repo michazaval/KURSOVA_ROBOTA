@@ -54,6 +54,8 @@ import {
   loadJavaCatalog,
   loadJavaLocalPrices,
   probeLocalJavaCore,
+  readPersistedBuildView,
+  type PersistedBuildView,
   requestJavaRecommendation,
   requestJavaUpgradeSuggestions,
   syncBuildAndFetchCompatibility,
@@ -923,6 +925,23 @@ export const ForgeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     setUpgradeErrorUk(null);
   }, []);
 
+  const adoptPersistedBuild = useCallback(({ build: newer, validation }: PersistedBuildView) => {
+    const localBuild = {
+      ...newer,
+      id: buildRef.current.id,
+      budgetUah: buildRef.current.budgetUah,
+    };
+    adoptedRemoteBuild.current = {
+      localBuild,
+      remoteId: newer.id,
+      revision: newer.revision,
+      validation,
+    };
+    setCommittedBuildName(newer.name);
+    setBuild(localBuild);
+    setRemoteRefresh((n) => n + 1);
+  }, []);
+
   const requestUpgradeSuggestions = useCallback(
     async (
       extraBudgetUah?: number | null,
@@ -966,18 +985,26 @@ export const ForgeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         return { ok: false, errorUk: 'Пошук апгрейдів скасовано через зміну збірки.' };
       }
 
-      setUpgradeLoading(false);
       if (javaRes.ok) {
         if (javaRes.data.buildId !== remoteBuildId
           || javaRes.data.buildRevision !== remoteSyncState.remoteRevision) {
+          const newer = await readPersistedBuildView(remoteBuildId, catalog);
+          if (isStale()) return { ok: false, errorUk: 'Пошук апгрейдів скасовано через зміну збірки.' };
           const errorUk = 'Збірка Java змінилася. Повторіть пошук апгрейдів.';
+          setUpgradeLoading(false);
           setUpgradeResult(null);
           setUpgradeErrorUk(errorUk);
+          if (newer && newer.build.revision !== remoteSyncState.remoteRevision) {
+            adoptPersistedBuild(newer);
+            showToast(errorUk);
+          }
           return { ok: false, errorUk };
         }
+        setUpgradeLoading(false);
         setUpgradeResult(javaRes.data);
         return javaRes;
       }
+      setUpgradeLoading(false);
       setUpgradeResult(null);
       setUpgradeErrorUk(javaRes.errorUk);
       if (javaRes.bridgeUnavailable) {
@@ -986,7 +1013,7 @@ export const ForgeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       }
       return { ok: false, errorUk: javaRes.errorUk };
     },
-    [javaApiState, remoteSyncState, syncBuildSnapshot],
+    [adoptPersistedBuild, catalog, javaApiState, remoteSyncState, showToast, syncBuildSnapshot],
   );
 
   const renameBuild = useCallback((name: string) => {
@@ -1201,23 +1228,7 @@ export const ForgeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       upgradeApplicationPending.current = false;
       if (syncBuildSnapshotRef.current !== syncBuildSnapshot) return null;
       if (!synced.ok) {
-        if (synced.newerBuild) {
-          const newer = synced.newerBuild.build;
-          const localBuild = {
-            ...newer,
-            id: buildRef.current.id,
-            budgetUah: buildRef.current.budgetUah,
-          };
-          adoptedRemoteBuild.current = {
-            localBuild,
-            remoteId: newer.id,
-            revision: newer.revision,
-            validation: synced.newerBuild.validation,
-          };
-          setCommittedBuildName(newer.name);
-          setBuild(localBuild);
-          setRemoteRefresh((n) => n + 1);
-        }
+        if (synced.newerBuild) adoptPersistedBuild(synced.newerBuild);
         setUpgradeResult(null);
         setUpgradeErrorUk(synced.errorUk);
         showToast(synced.errorUk);
@@ -1230,7 +1241,7 @@ export const ForgeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       setUpgradeErrorUk(null);
       return synced;
     },
-    [catalog, remoteSyncState, syncBuildSnapshot, showToast],
+    [adoptPersistedBuild, catalog, remoteSyncState, showToast, syncBuildSnapshot],
   );
 
   const applyUpgradeProposal = useCallback(async (proposal: UpgradeProposalDto) => {
