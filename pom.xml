@@ -16,6 +16,15 @@
         <module>desktop-api</module>
     </modules>
 
+    <profiles>
+        <profile>
+            <id>b2</id>
+            <modules>
+                <module>server</module>
+            </modules>
+        </profile>
+    </profiles>
+
     <properties>
         <java.version>21</java.version>
         <maven.compiler.release>21</maven.compiler.release>
