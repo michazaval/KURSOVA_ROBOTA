@@ -1,0 +1,28 @@
+[Unit]
+Description=FORGE Copilot Spring Boot origin
+After=network.target forge-ollama.service
+Wants=forge-ollama.service
+
+[Service]
+Type=exec
+DynamicUser=yes
+StateDirectory=forge-server
+EnvironmentFile=-/etc/forge/server.env
+Environment=HOME=/var/lib/forge-server
+WorkingDirectory=/opt/forge
+ExecStart=/usr/bin/java -jar /opt/forge/forge-server.jar --server.address=127.0.0.1 --server.port=8080
+Restart=on-failure
+RestartSec=3s
+TimeoutStopSec=15s
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+RestrictSUIDSGID=yes
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target
