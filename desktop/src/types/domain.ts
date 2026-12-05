@@ -272,6 +272,8 @@ export interface RecommendationResultDto {
     status: string;
     pricesAvailable: boolean;
     unpricedLineCount: number;
+    /** FITS/OVER with its weakest price source and date, as required by the PRD offline budget flow. */
+    qualifierUk: string | null;
   } | null;
   budgetVerified: boolean;
   unpricedCandidateIds: string[];
