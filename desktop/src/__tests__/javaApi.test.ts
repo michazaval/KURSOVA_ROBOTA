@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { isAllowedLocalApiPath } from '../../electron/security';
 import { isAllowedApiPath, parseStartupLine, resolveLaunch, startJavaApi } from '../../electron/javaApi';
 
@@ -57,6 +57,34 @@ describe('javaApi bridge', () => {
     expect(dev.args.at(-1)).toBe('/dev/custom.jar');
     expect(resolveLaunch({ ...launch, env: {}, packaged: false, exists: () => false }).command)
       .toBe('java');
+  });
+
+  it('keeps inherited JVM option variables away from a packaged Java process', async () => {
+    // lower case too: Windows environment names are case-insensitive
+    const names = ['JAVA_TOOL_OPTIONS', 'JDK_JAVA_OPTIONS', '_JAVA_OPTIONS', 'java_tool_options'];
+    const script = `
+      const http = require('node:http');
+      const server = http.createServer((req, res) => res.end(JSON.stringify(Object.keys(process.env))))
+        .listen(0, '127.0.0.1', () => console.log('FORGE_API_READY port=' + server.address().port));
+    `;
+    const seenByChild = async (packaged: boolean) => {
+      const spec = resolveLaunch({ ...launch, env: process.env, packaged, exists: () => true });
+      const api = await startJavaApi({ ...spec, command: process.execPath, args: ['-e', script] }, 10_000);
+      try {
+        const keys = JSON.parse((await api.request({ method: 'GET', path: '/api/v1/health' })).body) as string[];
+        return names.filter((name) => keys.includes(name));
+      } finally {
+        api.stop();
+      }
+    };
+    // harmless for the Node stand-in, only their presence is checked
+    for (const name of names) vi.stubEnv(name, '-Dforge.test=1');
+    try {
+      expect(await seenByChild(true)).toEqual([]);
+      expect(await seenByChild(false)).toEqual(names);
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   it('starts a process, adds the token and proxies requests', async () => {

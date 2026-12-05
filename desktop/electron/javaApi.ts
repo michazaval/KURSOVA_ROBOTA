@@ -33,6 +33,8 @@ const FAILED = /^FORGE_API_FAILED reason=(.*)$/;
 const ALLOWED_METHODS = new Set(['GET', 'POST', 'PUT', 'PATCH', 'DELETE']);
 export const MAX_REQUEST_BYTES = 16 * 1024 * 1024;
 export const START_TIMEOUT_MS = 30_000;
+// Java reads extra options from these before any application code runs, e.g. a debug agent that listens on the network.
+const JVM_OPTION_VARS = new Set(['JAVA_TOOL_OPTIONS', 'JDK_JAVA_OPTIONS', '_JAVA_OPTIONS']);
 
 export function parseStartupLine(line: string): { port?: number; failure?: string } | null {
   const ready = READY.exec(line);
@@ -86,10 +88,14 @@ export function resolveLaunch(opts: {
 
   const java = opts.packaged ? bundledJava : opts.env.FORGE_JAVA ?? (exists(bundledJava) ? bundledJava : 'java');
   const jar = opts.packaged ? bundledJar : opts.env.FORGE_API_JAR ?? bundledJar;
+  // A packaged app does not pass them on. `undefined` removes an inherited variable at spawn; names are compared in
+  // upper case because Windows environment names are case-insensitive.
+  const dropped = opts.packaged ? Object.keys(opts.env).filter((name) => JVM_OPTION_VARS.has(name.toUpperCase())) : [];
   return {
     command: java,
     args: ['-Xmx512m', '-jar', jar],
     env: {
+      ...Object.fromEntries(dropped.map((name) => [name, undefined])),
       FORGE_DATA_DIR: opts.dataDir,
       FORGE_API_PORT: '0',
       FORGE_NETWORK_ENABLED: 'false',
