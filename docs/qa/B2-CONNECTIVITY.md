@@ -6,21 +6,34 @@ FR12b is **blocked** pending activation of the reviewed origin and an owner-appr
 
 | Field | Observation |
 | --- | --- |
-| Timestamp | 2026-12-05 11:32:10 Europe/Kyiv (09:32:10 UTC) |
+| Timestamp | 2026-12-05 11:42:54 Europe/Kyiv (09:42:54 UTC) |
 | Route | `https://api.zalupagriz.dev/api/v1/health`, cache-busting query, TLS verified, no redirects |
 | Response | HTTP 502, `text/plain; charset=UTF-8`, body `error code: 502` |
-| Response markers | `server: cloudflare`, `cf-ray: a6520ac25fbee51a-TXL`, cache control includes `no-store` |
-| Elapsed | 147 ms |
+| Response markers | `server: cloudflare`, `cf-ray: a6521a7e1b95167b-TXL`, cache control includes `no-store` |
+| Elapsed | 121 ms |
 | Client classification | OFFLINE per Connectivity validation |
 
 The Cloudflare response establishes public reachability at the edge. The deployed Java origin has yet to return a valid public health response during this check.
+
+Captured curl output and response body:
+
+```text
+HTTP 502, TLS verification 0, 0.120738 s
+error code: 502
+```
 
 ## Local RTX 2070 measurement
 
 - NVIDIA GeForce RTX 2070, 8,192 MiB, driver 595.99.02. Ollama 0.40.19 served `qwen3:4b-q4_K_M` locally. Registry digest `2bfd38a7daaf4b1037efe517ccb73d1a3bbd4822cf89f1a82be1569050a114e0`. Ollama reported 37/37 GPU layers.
 - Cold first response event 10.791 s, including 10.310 s model load. Median warm first response event 76 ms, median warm generation 94.375 tokens/s. GPU memory was 506 MiB before the run and peaked at 3,794 MiB total device use.
 - Direct synthetic tool-choice probes exactly matched fixture IDs in two out of three cases. One mismatched result was a model failure.
-- The packaged Java origin at PR #91 head `cd7421465cf560bed0bbcdffa0e4936845ab0457` returned a compatible health DTO with `assistant: ok` and `market: down` on loopback. A bearer-authenticated compatibility question streamed `started`, four `working` and one `result` in 4.41 s. Java classified the partial CPU build as `overall: PASS`, `complete: false`, with no mutation proposal.
+- The packaged Java origin at PR #91 head `f64387cdbd7868c3262ba9f27f455da93777c77a` returned a compatible health DTO with `assistant: ok` and `market: down` on loopback. A bearer-authenticated compatibility question streamed `started`, two `working` and one `result` in 2.23 s. Java classified the partial CPU build as `overall: PASS`, `complete: false`, with no mutation proposal.
+
+Redacted terminal event from the authenticated loopback stream:
+
+```json
+{"type":"result","tool":"checkCompatibility","overall":"PASS","complete":false,"proposals":[]}
+```
 
 ## Owner verification after deployment
 
