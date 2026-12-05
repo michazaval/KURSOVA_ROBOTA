@@ -27,6 +27,7 @@ import {
   MAX_PRICE_UAH,
 } from '../data/localPrices';
 import { resolveEffectiveComponentPrice } from '../data/budget';
+import { STUDIO_NO_PRICES_HINT_UK } from '../data/emptyStateMessages';
 import { openSafeExternalUrl } from '../data/apiClient';
 import { CategoryIcon } from './Icons';
 import { DiagnosticsPanel } from './DiagnosticsPanel';
@@ -213,6 +214,11 @@ export const StudioView: React.FC = () => {
               {budgetEvaluation.hasAgedLocalPrices && (
                 <div className="mt-0.5 font-mono text-[9.5px] text-[var(--status-warning)]">
                   може бути неактуальною (&gt;30 дн.)
+                </div>
+              )}
+              {filledSlotCount > 0 && !budgetEvaluation.pricesAvailable && (
+                <div className="mt-1 text-[10px] leading-snug text-[var(--text-muted)]">
+                  {STUDIO_NO_PRICES_HINT_UK}
                 </div>
               )}
             </div>
