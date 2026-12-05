@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
   ArrowLeft,
@@ -137,6 +137,17 @@ export const BeginnerGuide: React.FC = () => {
   const [glossaryLoading, setGlossaryLoading] = useState<boolean>(false);
   const [glossaryErrorUk, setGlossaryErrorUk] = useState<string | null>(null);
   const [glossaryReloadNonce, setGlossaryReloadNonce] = useState<number>(0);
+
+  const closeButton = useRef<HTMLButtonElement>(null);
+
+  useLayoutEffect(() => {
+    if (!guideOpen) return;
+    const opener = document.activeElement;
+    closeButton.current?.focus();
+    return () => {
+      if (opener instanceof HTMLElement && opener.isConnected) opener.focus();
+    };
+  }, [guideOpen]);
 
   const recommendationAbortRef = useRef<AbortController | null>(null);
   const termAbortRef = useRef<AbortController | null>(null);
@@ -412,6 +423,7 @@ export const BeginnerGuide: React.FC = () => {
 
   return (
     <aside
+      id="forge-beginner-guide"
       aria-label="Офлайн-гід для новачків та глосарій"
       className="forge-panel forge-enter fixed top-[64px] left-4 z-40 flex max-h-[calc(100vh-80px)] w-[456px] max-w-[calc(100vw-32px)] flex-col overflow-hidden"
     >
@@ -432,6 +444,7 @@ export const BeginnerGuide: React.FC = () => {
           type="button"
           onClick={() => setGuideOpen(false)}
           className="rounded-[var(--radius-control)] p-1 text-[var(--text-secondary)] hover:bg-[var(--bg-surface)] hover:text-[var(--text-primary)]"
+          ref={closeButton}
           aria-label="Закрити гід"
         >
           <X className="h-4 w-4" />

@@ -116,7 +116,11 @@ interface ForgeStateContextValue {
   localPrices: LocalPriceRecord[];
   selectedComponentPrices: LocalPriceRecord[];
   csvImportErrorUk: string | null;
+  setCsvImportErrorUk: (err: string | null) => void;
   clearCsvImportError: () => void;
+  buildImportErrorUk: string | null;
+  setBuildImportErrorUk: (err: string | null) => void;
+  clearBuildImportError: () => void;
   importPricesCsv: (
     raw: string,
   ) => Promise<{ ok: true; count: number } | { ok: false; errorUk: string }>;
@@ -427,6 +431,7 @@ export const ForgeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     rows: LocalPriceRecord[];
   } | null>(null);
   const [csvImportErrorUk, setCsvImportErrorUk] = useState<string | null>(null);
+  const [buildImportErrorUk, setBuildImportErrorUk] = useState<string | null>(null);
   const [javaBudgetEvaluation, setJavaBudgetEvaluation] = useState<BudgetEvaluationDto | null>(null);
   const [selectedSlot, setSelectedSlotState] = useState<ComponentCategory>('GPU');
   const [lastInstalledSlot, setLastInstalledSlot] = useState<{
@@ -1314,15 +1319,23 @@ export const ForgeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   const exportBuildJson = useCallback(() => serializeBuildJson(build), [build]);
 
+  const clearBuildImportError = useCallback(() => setBuildImportErrorUk(null), []);
+
   const importBuildJson = useCallback(
     (raw: string): { ok: true } | { ok: false; errorUk: string } => {
       const result = parseBuildJson(raw, catalog);
       if (!result.ok) {
+        setBuildImportErrorUk(result.errorUk);
         return result;
       }
+      setBuildImportErrorUk(null);
       setCommittedBuildName(result.build.name);
+      // As in the Java contract, an import is always a new build: keeping the file id would
+      // overwrite the saved build the file was exported from.
+      const id = `build-import-${crypto.randomUUID()}`;
       setBuild((prev) => ({
         ...result.build,
+        id,
         budgetUah: result.build.budgetUah ?? prev.budgetUah,
       }));
       showToast(`Збірку «${result.build.name}» імпортовано`);
@@ -1331,7 +1344,9 @@ export const ForgeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     [catalog, showToast],
   );
 
-  const switchActiveBuild = useCallback((next: PCBuildDto) => {
+  const switchActiveBuild = useCallback((target: PCBuildDto) => {
+    // The budget is UI input that Java builds do not store: keep it across a switch.
+    const next = { ...target, budgetUah: target.budgetUah ?? buildRef.current.budgetUah };
     buildRef.current = next;
     setCommittedBuildName(next.name);
     setValidation(null);
@@ -1420,7 +1435,11 @@ export const ForgeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       localPrices,
       selectedComponentPrices,
       csvImportErrorUk,
+      setCsvImportErrorUk,
       clearCsvImportError,
+      buildImportErrorUk,
+      setBuildImportErrorUk,
+      clearBuildImportError,
       importPricesCsv,
       budgetEvaluation,
       selectedSlot,
@@ -1490,7 +1509,11 @@ export const ForgeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       localPrices,
       selectedComponentPrices,
       csvImportErrorUk,
+      setCsvImportErrorUk,
       clearCsvImportError,
+      buildImportErrorUk,
+      setBuildImportErrorUk,
+      clearBuildImportError,
       importPricesCsv,
       budgetEvaluation,
       selectedSlot,

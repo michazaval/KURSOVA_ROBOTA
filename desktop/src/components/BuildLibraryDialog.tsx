@@ -62,6 +62,8 @@ export function BuildLibraryDialog({ onClose }: { onClose: () => void }) {
     <dialog
       ref={dialog}
       aria-labelledby="forge-builds-title"
+      // Chromium closes the dialog on a repeated Escape even if `cancel` was prevented.
+      onClose={onClose}
       onCancel={(event) => {
         event.preventDefault();
         if (pending) return;
@@ -80,7 +82,7 @@ export function BuildLibraryDialog({ onClose }: { onClose: () => void }) {
         <div className="space-y-3">
           <p>Видалити збірку «{confirmation.name}»? Цю дію неможливо скасувати.</p>
           <div className="flex flex-wrap gap-2">
-            <button type="button" className="forge-btn" disabled={pending} onClick={() => setConfirmation(null)}>Скасувати</button>
+            <button type="button" autoFocus className="forge-btn" disabled={pending} onClick={() => setConfirmation(null)}>Скасувати</button>
             <button type="button" className="forge-btn" disabled={pending} onClick={() => void perform('delete', confirmation)}>Підтвердити видалення</button>
           </div>
         </div>

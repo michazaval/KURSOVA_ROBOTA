@@ -1,6 +1,7 @@
 import React, { useRef, useState } from 'react';
 import {
   Activity,
+  AlertTriangle,
   Compass,
   Download,
   FileSpreadsheet,
@@ -10,8 +11,13 @@ import {
   SlidersHorizontal,
   Upload,
   Wrench,
+  X,
 } from 'lucide-react';
 import { useForge } from '../store/useForgeStore';
+import {
+  BUILD_IMPORT_NEXT_ACTION_UK,
+  CSV_IMPORT_NEXT_ACTION_UK,
+} from '../data/emptyStateMessages';
 import { ForgeWordmark } from './Icons';
 import { BuildLibraryDialog } from './BuildLibraryDialog';
 
@@ -32,6 +38,12 @@ export const TopBar: React.FC = () => {
     exportBuildJson,
     importBuildJson,
     importPricesCsv,
+    csvImportErrorUk,
+    setCsvImportErrorUk,
+    clearCsvImportError,
+    buildImportErrorUk,
+    setBuildImportErrorUk,
+    clearBuildImportError,
     showToast,
     build,
   } = useForge();
@@ -58,10 +70,20 @@ export const TopBar: React.FC = () => {
     e.target.value = '';
     if (!file) return;
     if (file.size > MAX_JSON_IMPORT_BYTES) {
-      showToast('Файл завеликий: максимальний розмір JSON-збірки — 1 МБ.');
+      const msg = 'Файл завеликий: максимальний розмір JSON-збірки — 1 МБ.';
+      setBuildImportErrorUk(msg);
+      showToast(msg);
       return;
     }
-    const raw = await file.text();
+    let raw: string;
+    try {
+      raw = await file.text();
+    } catch {
+      const msg = 'Не вдалося прочитати вибраний JSON-файл з диска.';
+      setBuildImportErrorUk(msg);
+      showToast(msg);
+      return;
+    }
     const res = importBuildJson(raw);
     if (!res.ok) {
       showToast(res.errorUk);
@@ -73,17 +95,31 @@ export const TopBar: React.FC = () => {
     e.target.value = '';
     if (!file) return;
     if (file.size > MAX_CSV_IMPORT_BYTES) {
-      showToast('Файл завеликий: максимальний розмір CSV-файлу цін — 4 МБ.');
+      const msg = 'Файл завеликий: максимальний розмір CSV-файлу цін — 4 МБ.';
+      setCsvImportErrorUk(msg);
+      showToast(msg);
       return;
     }
-    const raw = await file.text();
+    let raw: string;
+    try {
+      raw = await file.text();
+    } catch {
+      const msg = 'Не вдалося прочитати вибраний CSV-файл цін з диска.';
+      setCsvImportErrorUk(msg);
+      showToast(msg);
+      return;
+    }
     const res = await importPricesCsv(raw);
     if (!res.ok) {
       showToast(res.errorUk);
     }
   };
 
+  const showStudioCsvBanner = isReady && layout === 'studio' && Boolean(csvImportErrorUk);
+  const showBuildImportBanner = isReady && Boolean(buildImportErrorUk);
+
   return (
+    <>
     <header className="relative z-30 flex h-[56px] shrink-0 items-center justify-between gap-3 border-b border-[var(--border-subtle)] bg-[color-mix(in_srgb,var(--bg-elevated)_92%,transparent)] px-5 backdrop-blur-xl">
       {/* Left: Brand Monolith */}
       <div className="flex items-center">
@@ -136,6 +172,7 @@ export const TopBar: React.FC = () => {
             setGuideOpen(next === 'beginner');
           }}
           aria-label="Перемкнути режим Новачок / Експерт"
+          aria-controls={guideOpen ? "forge-beginner-guide" : undefined}
           aria-pressed={experience === 'beginner'}
           className={`forge-btn hidden !px-2.5 lg:inline-flex ${
             experience === 'beginner' ? 'forge-btn-accent' : ''
@@ -159,6 +196,7 @@ export const TopBar: React.FC = () => {
           disabled={!isReady}
           onClick={() => setGuideOpen(!guideOpen)}
           aria-label="Відкрити офлайн-гід та глосарій"
+          aria-controls={guideOpen ? "forge-beginner-guide" : undefined}
           aria-pressed={guideOpen}
           className={`forge-btn !px-2.5 ${guideOpen ? 'forge-btn-accent' : ''}`}
           title="Офлайн-гід та глосарій"
@@ -245,5 +283,84 @@ export const TopBar: React.FC = () => {
         </button>
       </div>
     </header>
+
+    {showBuildImportBanner && buildImportErrorUk && (
+      <div
+        role="alert"
+        className="relative z-30 flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-red-500/35 bg-red-950/85 px-5 py-2.5 text-xs text-[var(--text-primary)] backdrop-blur-md"
+      >
+        <div className="flex min-w-0 items-start gap-2.5">
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-[var(--status-conflict)]" />
+          <div className="min-w-0">
+            <div className="font-semibold text-[var(--status-conflict)]">
+              Не вдалося імпортувати збірку JSON
+            </div>
+            <div className="mt-0.5 break-words font-mono text-[11px] text-[var(--text-primary)]">
+              {buildImportErrorUk}
+            </div>
+            <div className="mt-0.5 text-[11px] text-[var(--text-secondary)]">
+              {BUILD_IMPORT_NEXT_ACTION_UK}
+            </div>
+          </div>
+        </div>
+        <div className="flex shrink-0 items-center gap-2">
+          <button
+            type="button"
+            onClick={() => jsonInputRef.current?.click()}
+            className="forge-btn !px-2.5 !py-1 text-[11px]"
+          >
+            Обрати інший JSON
+          </button>
+          <button
+            type="button"
+            onClick={clearBuildImportError}
+            aria-label="Закрити помилку імпорту збірки"
+            className="rounded-[6px] p-1 text-[var(--text-secondary)] transition-colors hover:bg-white/10 hover:text-[var(--text-primary)]"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      </div>
+    )}
+
+    {showStudioCsvBanner && csvImportErrorUk && (
+      <div
+        role="alert"
+        className="relative z-30 flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-red-500/35 bg-red-950/85 px-5 py-2.5 text-xs text-[var(--text-primary)] backdrop-blur-md"
+      >
+        <div className="flex min-w-0 items-start gap-2.5">
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-[var(--status-conflict)]" />
+          <div className="min-w-0">
+            <div className="font-semibold text-[var(--status-conflict)]">
+              Помилка імпорту CSV-файлу цін
+            </div>
+            <div className="mt-0.5 break-words font-mono text-[11px] text-[var(--text-primary)]">
+              {csvImportErrorUk}
+            </div>
+            <div className="mt-0.5 text-[11px] text-[var(--text-secondary)]">
+              {CSV_IMPORT_NEXT_ACTION_UK}
+            </div>
+          </div>
+        </div>
+        <div className="flex shrink-0 items-center gap-2">
+          <button
+            type="button"
+            onClick={() => csvInputRef.current?.click()}
+            className="forge-btn !px-2.5 !py-1 text-[11px]"
+          >
+            Спробувати інший CSV
+          </button>
+          <button
+            type="button"
+            onClick={clearCsvImportError}
+            aria-label="Закрити помилку імпорту CSV"
+            className="rounded-[6px] p-1 text-[var(--text-secondary)] transition-colors hover:bg-white/10 hover:text-[var(--text-primary)]"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      </div>
+    )}
+    </>
   );
 };
