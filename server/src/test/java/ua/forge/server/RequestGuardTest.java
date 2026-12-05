@@ -1,6 +1,8 @@
 package ua.forge.server;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import java.time.Clock;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -28,5 +30,26 @@ class RequestGuardTest {
         }
         assertEquals(120, reached.get());
         assertFalse(tokens.accepts("Bearer anything"));
+    }
+
+    @Test
+    void exhaustionOfDeniedBudgetDoesNotConsumeAuthenticatedBudget() throws Exception {
+        var tokens = mock(AccessTokens.class);
+        when(tokens.accepts("Bearer valid")).thenReturn(true);
+        var guard = new RequestGuard(tokens, 120, 600);
+        var reached = new AtomicInteger();
+        for (int i = 0; i < 160; i++) {
+            var response = new MockHttpServletResponse();
+            guard.doFilter(new MockHttpServletRequest("GET", "/api/v1/assistant"), response,
+                    (req, res) -> reached.incrementAndGet());
+            if (i == 159) assertEquals(429, response.getStatus());
+        }
+        assertEquals(0, reached.get());
+        var authenticated = new MockHttpServletRequest("GET", "/api/v1/assistant");
+        authenticated.addHeader("Authorization", "Bearer valid");
+        var response = new MockHttpServletResponse();
+        guard.doFilter(authenticated, response, (req, res) -> reached.incrementAndGet());
+        assertEquals(200, response.getStatus());
+        assertEquals(1, reached.get());
     }
 }

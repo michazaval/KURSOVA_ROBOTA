@@ -43,7 +43,7 @@ final class AccessTokens {
     }
 
     boolean accepts(String authorization) {
-        if (decoder == null || authorization == null || !authorization.startsWith("Bearer ")) {
+        if (decoder == null || authorization == null || !authorization.regionMatches(true, 0, "Bearer ", 0, "Bearer ".length())) {
             return false;
         }
         try {

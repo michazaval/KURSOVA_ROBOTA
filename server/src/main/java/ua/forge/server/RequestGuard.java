@@ -21,6 +21,7 @@ final class RequestGuard extends OncePerRequestFilter {
     private final AccessTokens tokens;
     private final RateLimit health;
     private final RateLimit protectedRoutes = new RateLimit(120, 600);
+    private final RateLimit deniedRequests = new RateLimit(120, 600);
 
     RequestGuard(AccessTokens tokens, @Value("${forge.health.burst:120}") int healthBurst,
                  @Value("${forge.health.per-minute:600}") int healthPerMinute) {
@@ -33,15 +34,16 @@ final class RequestGuard extends OncePerRequestFilter {
             throws IOException, ServletException {
         response.setHeader("Cache-Control", "no-store");
         boolean isHealth = "GET".equals(request.getMethod()) && HealthController.PATH.equals(request.getRequestURI());
-        if (!(isHealth ? health : protectedRoutes).take()) {
-            response.setHeader("Retry-After", "1");
-            reject(response, 429, "rate-limited");
-            return;
-        }
-        if (!isHealth && !tokens.accepts(request.getHeader("Authorization"))) {
-            response.setHeader("WWW-Authenticate", "Bearer");
-            reject(response, 401, "unauthorized");
-            return;
+        if (isHealth) {
+            if (!allow(health, response)) return;
+        } else {
+            if (!tokens.accepts(request.getHeader("Authorization"))) {
+                if (!allow(deniedRequests, response)) return;
+                response.setHeader("WWW-Authenticate", "Bearer");
+                reject(response, 401, "unauthorized");
+                return;
+            }
+            if (!allow(protectedRoutes, response)) return;
         }
         if (request.getHeader("Transfer-Encoding") != null) {
             reject(response, 411, "length-required");
@@ -52,6 +54,13 @@ final class RequestGuard extends OncePerRequestFilter {
             return;
         }
         chain.doFilter(request, response);
+    }
+
+    private static boolean allow(RateLimit budget, HttpServletResponse response) throws IOException {
+        if (budget.take()) return true;
+        response.setHeader("Retry-After", "1");
+        reject(response, 429, "rate-limited");
+        return false;
     }
 
     private static void reject(HttpServletResponse response, int status, String code) throws IOException {
