@@ -146,7 +146,8 @@ select:focus-visible {
   color: var(--text-primary);
 }
 
-.forge-btn-accent:hover {
+/* :not(:disabled) matches the specificity of the generic hover rule, which would otherwise win */
+.forge-btn-accent:hover:not(:disabled) {
   background: color-mix(in srgb, var(--accent) 22%, transparent);
 }
 
@@ -167,6 +168,10 @@ select:focus-visible {
 }
 
 /* Reduced Motion (NFR05): controls motion only, NEVER graphics quality */
+[data-reduced-motion="true"] .forge-btn:active:not(:disabled) {
+  transform: none;
+}
+
 [data-reduced-motion="true"] *,
 [data-reduced-motion="true"] *::before,
 [data-reduced-motion="true"] *::after {

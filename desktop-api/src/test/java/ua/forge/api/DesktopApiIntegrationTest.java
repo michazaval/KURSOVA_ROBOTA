@@ -40,6 +40,7 @@ class DesktopApiIntegrationTest {
         registry.add("forge.data-dir", () -> dataDir.resolve("run-" + System.nanoTime()).toString());
         registry.add("forge.api-token", () -> TOKEN);
         registry.add("forge.catalog-seed", () -> "/seed/catalog.sample.json");
+        registry.add("forge.price-seed", () -> "/seed/no-prices-for-demo-fixture.csv");
     }
 
     @Value("${local.server.port}")
@@ -412,7 +413,7 @@ class DesktopApiIntegrationTest {
     @Test
     void csvPriceImportDrivesBudgetWithLocalSourceAndRejectsBadFiles() throws Exception { // FR10, cases (b), (g)
         Path userFile = currentDataDir.resolve("prices-user.csv");
-        assertEquals(0, call("GET", "/api/v1/prices", null).body().get("rows").asInt(), "no price file ships yet");
+        assertEquals(0, call("GET", "/api/v1/prices", null).body().get("rows").asInt(), "the isolated fixture starts without prices");
 
         String header = "componentId;priceUah;seller;url;observedAt\n";
         String ok = "\uFEFF" + header + "demo-cpu-am5-6c;8999,50;shop-a;https://test.invalid/cpu;2026-11-30\n"
