@@ -15,6 +15,7 @@ import java.nio.file.Path;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -25,18 +26,29 @@ class CuratedMotherboardTest {
     void allMotherboardsHaveVerifiedMemoryLimitsAndBaselineCpuSupport() throws Exception {
         var components = new JsonCodec().readCatalog(Files.readAllBytes(CATALOG)).components();
         var catalog = new InMemoryCatalog(components);
-        var limits = Map.of(
-                "asus-rog-strix-b650e-e-gaming-wifi", 192, "asus-rog-strix-b650e-f-gaming-wifi", 192,
-                "asus-rog-strix-b650-a-gaming-wifi", 192, "asus-rog-strix-b650e-i-gaming-wifi", 96,
-                "asus-tuf-gaming-b650-plus-wifi", 256, "asus-tuf-gaming-b650-plus", 256,
-                "asus-tuf-gaming-b650m-plus-wifi", 256, "asus-tuf-gaming-b650m-plus", 256);
+        var limits = Map.ofEntries(
+                Map.entry("asus-rog-strix-b650e-e-gaming-wifi", 192),
+                Map.entry("asus-rog-strix-b650e-f-gaming-wifi", 192),
+                Map.entry("asus-rog-strix-b650-a-gaming-wifi", 192),
+                Map.entry("asus-rog-strix-b650e-i-gaming-wifi", 96),
+                Map.entry("asus-tuf-gaming-b650-plus-wifi", 256),
+                Map.entry("asus-tuf-gaming-b650-plus", 256),
+                Map.entry("asus-tuf-gaming-b650m-plus-wifi", 256),
+                Map.entry("asus-tuf-gaming-b650m-plus", 256),
+                Map.entry("asus-prime-b650m-k", 96),
+                Map.entry("asus-tuf-gaming-b850-plus-wifi", 256),
+                Map.entry("asus-tuf-gaming-x870-plus-wifi", 256),
+                Map.entry("asus-rog-strix-x870e-e-gaming-wifi", 256));
+        var verified7800X3dBoards = Set.of("asus-prime-b650m-k", "asus-tuf-gaming-b850-plus-wifi",
+                "asus-tuf-gaming-x870-plus-wifi", "asus-rog-strix-x870e-e-gaming-wifi");
         for (var component : components) {
             if (!(component instanceof Motherboard board)) continue;
             assertEquals(limits.get(board.getId()), board.getMaxMemoryGb(), board.getId());
             var cpuIds = board.getSupportedCpuIds();
             assertNotNull(cpuIds, board.getId());
             assertTrue(cpuIds.contains("amd-ryzen-5-7600-box"), board.getId());
-            assertFalse(cpuIds.contains("amd-ryzen-7-7800x3d-tray"), board.getId());
+            assertEquals(verified7800X3dBoards.contains(board.getId()),
+                    cpuIds.contains("amd-ryzen-7-7800x3d-tray"), board.getId());
             for (String id : cpuIds) {
                 assertEquals(ComponentCategory.CPU, catalog.findById(id).orElseThrow().category(), id);
             }

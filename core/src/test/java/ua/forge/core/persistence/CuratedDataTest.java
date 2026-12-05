@@ -26,9 +26,9 @@ class CuratedDataTest {
         var components = new JsonCodec().readCatalog(Files.readAllBytes(CATALOG)).components();
         assertDoesNotThrow(() -> new InMemoryCatalog(components));
         assertEquals(components.size(), components.stream().map(Component::getId).distinct().count());
-        assertTrue(components.size() >= 60 && components.size() <= 100);
+        assertTrue(components.size() >= 93 && components.size() <= 100);
         for (ComponentCategory category : ComponentCategory.values()) {
-            assertTrue(components.stream().filter(c -> c.category() == category).count() >= 7, category.name());
+            assertTrue(components.stream().filter(c -> c.category() == category).count() >= 11, category.name());
         }
         for (Component component : components) {
             assertEquals(Verification.VERIFIED, component.getVerification(), component.getId());
@@ -50,7 +50,7 @@ class CuratedDataTest {
         var ids = new JsonCodec().readCatalog(Files.readAllBytes(CATALOG)).components().stream()
                 .map(Component::getId).collect(Collectors.toSet());
         var prices = PriceCsv.parseStored(Files.readAllBytes(Path.of("..", "data", "prices", "prices.csv")), true);
-        assertFalse(prices.isEmpty());
+        assertTrue(prices.stream().map(price -> price.componentId()).distinct().count() >= 92);
         for (var price : prices) {
             assertTrue(ids.contains(price.componentId()), price.componentId());
         }
