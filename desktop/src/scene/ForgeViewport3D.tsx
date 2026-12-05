@@ -70,6 +70,7 @@ export const ForgeViewport3D: React.FC<ForgeViewport3DProps> = ({
   const paletteRef = useRef<ForgeMaterialPalette | null>(null);
   const envHandleRef = useRef<StudioEnvironmentHandle | null>(null);
   const assembledRef = useRef<AssembledPCResult | null>(null);
+  const interiorLightRef = useRef<THREE.PointLight | null>(null);
   const needsRenderRef = useRef<boolean>(true);
 
   const reducedMotionRef = useRef(reducedMotion);
@@ -280,9 +281,15 @@ export const ForgeViewport3D: React.FC<ForgeViewport3DProps> = ({
     rimLight.position.set(1.3, 1.1, -1.7);
     scene.add(rimLight);
 
-    const interiorLight = new THREE.PointLight(OBSIDIAN_STAGE.interiorTint, 0.45, 1.15, 1.6);
+    const interiorLight = new THREE.PointLight(
+      OBSIDIAN_STAGE.interiorTint,
+      controlsStateRef.current.accentLighting ? 0.54 : 0.24,
+      1.2,
+      1.55,
+    );
     interiorLight.position.set(-0.02, 0.36, 0.02);
     scene.add(interiorLight);
+    interiorLightRef.current = interiorLight;
 
     const floorTex = createFloorTexture();
     const floorMat = new THREE.MeshBasicMaterial({
@@ -396,7 +403,8 @@ export const ForgeViewport3D: React.FC<ForgeViewport3DProps> = ({
         return;
       }
 
-      if (rawFrameMs > 0 && rawFrameMs <= 250) {
+      // Ignore tab-sleep pauses (>2s) while honestly recording slow low-end / software GPU frames
+      if (rawFrameMs > 0 && rawFrameMs <= 2000) {
         frameTimeWindow.push(rawFrameMs);
         if (frameTimeWindow.length > 60) frameTimeWindow.shift();
       }
@@ -503,7 +511,7 @@ export const ForgeViewport3D: React.FC<ForgeViewport3DProps> = ({
         const p95Ms = sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * 0.95))];
         const fps = avgMs > 0 ? Math.min(Math.round(1000 / avgMs), 240) : 60;
 
-        setTelemetry({
+        const telemetrySnapshot = {
           fps,
           frameTimeMs: Number(avgMs.toFixed(1)),
           p95FrameTimeMs: Number(p95Ms.toFixed(1)),
@@ -513,8 +521,11 @@ export const ForgeViewport3D: React.FC<ForgeViewport3DProps> = ({
           height: renderer.domElement.clientHeight,
           dpr: renderer.getPixelRatio(),
           gpuRenderer,
-          modeLabel: 'ULTRA',
-        });
+          modeLabel: 'ULTRA' as const,
+        };
+        setTelemetry(telemetrySnapshot);
+        (window as unknown as { __FORGE_PERF__?: typeof telemetrySnapshot }).__FORGE_PERF__ =
+          telemetrySnapshot;
       }
     };
 
@@ -550,16 +561,20 @@ export const ForgeViewport3D: React.FC<ForgeViewport3DProps> = ({
       rendererRef.current = null;
       composerRef.current = null;
       sceneRef.current = null;
+      interiorLightRef.current = null;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [compact]);
 
-  // 2a. Accent lighting toggle: zero-cost in-place emissive update
+  // 2a. Accent lighting toggle: zero-cost in-place emissive + interior point light update
   useEffect(() => {
     const palette = paletteRef.current;
     if (!palette) return;
     palette.accentEmissive.emissiveIntensity = sceneControls.accentLighting ? 1.45 : 0.12;
     palette.pumpDisplay.emissiveIntensity = sceneControls.accentLighting ? 1.15 : 0.32;
+    if (interiorLightRef.current) {
+      interiorLightRef.current.intensity = sceneControls.accentLighting ? 0.54 : 0.24;
+    }
     needsRenderRef.current = true;
   }, [sceneControls.accentLighting]);
 

@@ -8,11 +8,13 @@ import ua.forge.core.compatibility.ResolvedBuild;
 import ua.forge.core.domain.Component;
 import ua.forge.core.domain.ComponentCategory;
 import ua.forge.core.domain.Verification;
+import ua.forge.core.price.PriceCsv;
 import ua.forge.core.domain.PCBuild;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
+import java.util.stream.Collectors;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -41,6 +43,17 @@ class CuratedDataTest {
         var catalog = new InMemoryCatalog(components);
         assertCoolingFits(catalog, "fractal-north-charcoal-black", "arctic-acfre00121a");
         assertCoolingFits(catalog, "fractal-define-7-compact-black-solid", "arctic-acfre00134a");
+    }
+
+    @Test
+    void shippedPricesReferOnlyToCuratedCatalogIds() throws Exception {
+        var ids = new JsonCodec().readCatalog(Files.readAllBytes(CATALOG)).components().stream()
+                .map(Component::getId).collect(Collectors.toSet());
+        var prices = PriceCsv.parseStored(Files.readAllBytes(Path.of("..", "data", "prices", "prices.csv")), true);
+        assertFalse(prices.isEmpty());
+        for (var price : prices) {
+            assertTrue(ids.contains(price.componentId()), price.componentId());
+        }
     }
 
     private static void assertCoolingFits(InMemoryCatalog catalog, String caseId, String coolerId) {
