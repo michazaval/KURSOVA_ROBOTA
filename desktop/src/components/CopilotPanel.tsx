@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { MessageSquare, X } from 'lucide-react';
 import type { CopilotResult, HealthState, Proposal } from '../../electron/copilot';
 import { checkCopilotProposal } from '../data/apiClient';
+import { formatIsoDateShortUk } from '../data/localPrices';
 import { useForge } from '../store/useForgeStore';
 import type { BuildEntryDto, PCBuildDto } from '../types/domain';
 
@@ -50,8 +51,22 @@ function evidence(result: CopilotResult): string[] {
     return [facts.title, ...facts.steps.map(item => record(item).title)].filter((line): line is string => typeof line === 'string');
   }
   if (result.tool === 'budget') {
-    const total = typeof facts.knownTotalUah === 'number' ? `${facts.knownTotalUah.toLocaleString('uk-UA')} ₴` : 'ціна невідома';
-    return typeof facts.status === 'string' ? [`${facts.status} · ${total}`] : [total];
+    const provenance = record(facts.provenance);
+    const date = typeof provenance.oldestLocalObservedAt === 'string'
+      ? formatIsoDateShortUk(provenance.oldestLocalObservedAt.slice(0, 10)) : '';
+    const factsLines = [date
+      ? `Ціни сервера станом на ${date}. Локальні та ручні ціни збірки не враховано.`
+      : 'Розрахунок використовує ціни сервера. Локальні та ручні ціни збірки не враховано.'];
+    if (provenance.anyPossiblyOutdated === true) factsLines.push('Ціни сервера можуть бути неактуальними.');
+    if (typeof facts.budgetUah === 'number') factsLines.push(`Бюджет запиту: ${facts.budgetUah.toLocaleString('uk-UA')} ₴`);
+    if (typeof facts.knownTotalUah === 'number') {
+      factsLines.push(`Сума відомих цін: ${facts.knownTotalUah.toLocaleString('uk-UA')} ₴`);
+    }
+    if (typeof facts.unpricedLineCount === 'number' && facts.unpricedLineCount > 0) {
+      factsLines.push(`Позицій без ціни: ${facts.unpricedLineCount}`);
+    }
+    if (typeof facts.status === 'string') factsLines.push(facts.status);
+    return factsLines;
   }
   if (result.tool === 'checkCompatibility' && Array.isArray(facts.results)) {
     const summaries = facts.results.flatMap(item => {

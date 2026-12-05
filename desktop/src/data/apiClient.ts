@@ -21,6 +21,7 @@ import type {
 } from '../types/domain';
 import { CATEGORY_META, CATEGORY_ORDER } from '../types/domain';
 import type { CatalogFilters } from '../types/ui';
+import { CATEGORY_MAX_QTY } from './buildSchema';
 import { formatIsoDateShortUk } from './localPrices';
 
 /**
@@ -1546,6 +1547,15 @@ export async function requestJavaRecommendation(
 
 /** Revalidates remote Copilot proposals with the local Java authority without persisting them. */
 export async function checkCopilotProposal(entries: BuildEntryDto[]): Promise<boolean> {
+  const ids = new Set<string>();
+  const totals: Partial<Record<ComponentCategory, number>> = {};
+  for (const { componentId, category, quantity } of entries) {
+    const total = (totals[category] ?? 0) + quantity;
+    if (ids.has(componentId) || !VALID_CATEGORIES.has(category) || !Number.isInteger(quantity)
+      || quantity < 1 || total > CATEGORY_MAX_QTY[category]) return false;
+    ids.add(componentId);
+    totals[category] = total;
+  }
   const response = await invokeJavaBridge({
     method: 'POST', path: '/api/v1/compatibility/check',
     body: { entries: entries.map(({ componentId, quantity }) => ({ componentId, quantity })) },

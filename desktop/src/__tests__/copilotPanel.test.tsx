@@ -8,12 +8,13 @@ const mocks = vi.hoisted(() => ({
   apply: vi.fn(),
   name: 'Поточна збірка',
   cpu: { id: 'amd-ryzen-5-7600-box', category: 'CPU', name: 'Ryzen 5 7600' },
+  alternateCpu: { id: 'amd-ryzen-7-7700-tray', category: 'CPU', name: 'Ryzen 7 7700' },
 }));
 
 vi.mock('../store/useForgeStore', () => ({
   useForge: () => ({
     build: { id: 'draft', name: mocks.name, revision: 1, entries: [], manualPrices: {} },
-    catalog: [mocks.cpu],
+    catalog: [mocks.cpu, mocks.alternateCpu],
     javaApiState: 'ready',
     applyRecommendedEntries: mocks.apply,
   }),
@@ -80,13 +81,17 @@ it('waits for confirmation and a local Java PASS before applying a remote propos
     tool: 'recommend', javaResult: {},
     proposals: [{ kind: 'RECOMMEND', replaceComponentId: null, entries: [component] }],
   } };
+  const duplicateSlot: ChatReply = { ok: true, result: { ...reply.result, proposals: [{
+    ...reply.result.proposals[0],
+    entries: [...reply.result.proposals[0].entries, { ...component, componentId: mocks.alternateCpu.id }],
+  }] } };
   const remote = {
     setEnabled: vi.fn(async () => true),
     health: vi.fn<() => Promise<HealthState>>().mockResolvedValue(
       { state: 'ONLINE', services: { market: 'down', assistant: 'ok' }, clockSkew: false },
     ),
     onProgress: vi.fn(() => () => undefined),
-    chat: vi.fn().mockResolvedValue(reply),
+    chat: vi.fn().mockResolvedValueOnce(duplicateSlot).mockResolvedValue(reply),
     cancel: vi.fn(),
   };
   const apiRequest = vi.fn()
@@ -99,6 +104,13 @@ it('waits for confirmation and a local Java PASS before applying a remote propos
   await screen.findByText('ONLINE');
   fireEvent.change(screen.getByLabelText('Токен від власника'), { target: { value: 'header.payload.signature' } });
   fireEvent.change(screen.getByLabelText('Запит'), { target: { value: 'Підбери компоненти' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Надіслати' }));
+  const malformed = await screen.findByRole('button', { name: 'Підтвердити й перевірити в Java' });
+  fireEvent.click(malformed);
+  await screen.findByText(/Локальна перевірка не підтвердила/);
+  expect(apiRequest).not.toHaveBeenCalled();
+  expect(mocks.apply).not.toHaveBeenCalled();
+
   fireEvent.click(screen.getByRole('button', { name: 'Надіслати' }));
   const confirm = await screen.findByRole('button', { name: 'Підтвердити й перевірити в Java' });
   expect(apiRequest).not.toHaveBeenCalled();
@@ -114,4 +126,33 @@ it('waits for confirmation and a local Java PASS before applying a remote propos
   fireEvent.click(confirm);
   await screen.findByText(/Зміни застосовано після перевірки Java/);
   expect(mocks.apply).toHaveBeenCalledExactlyOnceWith(mocks.name, [component]);
+});
+
+it('labels budget evidence as server prices and identifies unpriced parts', async () => {
+  const reply: ChatReply = { ok: true, result: {
+    tool: 'budget', proposals: [], javaResult: {
+      status: 'UNKNOWN', knownTotalUah: 800, budgetUah: 2000, unpricedLineCount: 2,
+      provenance: { oldestLocalObservedAt: '2026-10-12T00:00:00Z', anyPossiblyOutdated: true },
+    },
+  } };
+  const remote = {
+    setEnabled: vi.fn(async () => true),
+    health: vi.fn<() => Promise<HealthState>>().mockResolvedValue(
+      { state: 'ONLINE', services: { market: 'down', assistant: 'ok' }, clockSkew: false },
+    ),
+    onProgress: vi.fn(() => () => undefined),
+    chat: vi.fn().mockResolvedValue(reply),
+    cancel: vi.fn(),
+  };
+  window.forgeBridge = { ...createMockJavaBridge().bridge, copilot: remote };
+  render(<CopilotPanel />);
+  fireEvent.click(screen.getByRole('button', { name: 'Онлайн-помічник' }));
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Онлайн-помічник' }));
+  await screen.findByText('ONLINE');
+  fireEvent.change(screen.getByLabelText('Токен від власника'), { target: { value: 'header.payload.signature' } });
+  fireEvent.change(screen.getByLabelText('Запит'), { target: { value: 'Перевір бюджет 2000 грн' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Надіслати' }));
+  expect(await screen.findByText(/Ціни сервера станом на 12.10.2026/)).toBeTruthy();
+  expect(screen.getByText('Позицій без ціни: 2')).toBeTruthy();
+  expect(screen.getByText('Ціни сервера можуть бути неактуальними.')).toBeTruthy();
 });
