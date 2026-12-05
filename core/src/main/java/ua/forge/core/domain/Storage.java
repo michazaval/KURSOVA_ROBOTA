@@ -5,6 +5,7 @@ import com.fasterxml.jackson.annotation.JsonCreator;
 import java.util.Map;
 import java.util.OptionalInt;
 
+/** Накопичувач: інтерфейс і місткість. Споживання оцінюється за типом інтерфейсу. */
 public final class Storage extends Component {
     static final int ESTIMATED_DRAW_SSD_W = 8;
     static final int ESTIMATED_DRAW_HDD_W = 10;
