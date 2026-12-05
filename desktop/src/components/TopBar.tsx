@@ -172,6 +172,7 @@ export const TopBar: React.FC = () => {
             setGuideOpen(next === 'beginner');
           }}
           aria-label="Перемкнути режим Новачок / Експерт"
+          aria-controls={guideOpen ? "forge-beginner-guide" : undefined}
           aria-pressed={experience === 'beginner'}
           className={`forge-btn hidden !px-2.5 lg:inline-flex ${
             experience === 'beginner' ? 'forge-btn-accent' : ''
@@ -195,6 +196,7 @@ export const TopBar: React.FC = () => {
           disabled={!isReady}
           onClick={() => setGuideOpen(!guideOpen)}
           aria-label="Відкрити офлайн-гід та глосарій"
+          aria-controls={guideOpen ? "forge-beginner-guide" : undefined}
           aria-pressed={guideOpen}
           className={`forge-btn !px-2.5 ${guideOpen ? 'forge-btn-accent' : ''}`}
           title="Офлайн-гід та глосарій"

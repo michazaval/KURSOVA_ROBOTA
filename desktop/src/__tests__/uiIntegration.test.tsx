@@ -25,6 +25,20 @@ afterEach(() => {
 });
 
 describe('FORGE Desktop UI Integration (PRD v1.2 Offline Release)', () => {
+  it('moves keyboard focus into the beginner guide and returns it on Escape', async () => {
+    window.forgeBridge = createMockJavaBridge({ available: true }).bridge;
+    render(<App />);
+    await screen.findByTestId('mock-viewport-3d');
+    const trigger = screen.getByRole('button', { name: /Відкрити офлайн-гід та глосарій/i });
+    trigger.focus();
+    fireEvent.click(trigger);
+    const close = screen.getByRole('button', { name: 'Закрити гід' });
+    expect(document.activeElement).toBe(close);
+    fireEvent.keyDown(close, { key: 'Escape' });
+    expect(screen.queryByRole('button', { name: 'Закрити гід' })).toBeNull();
+    expect(document.activeElement).toBe(trigger);
+  });
+
   it('shows honest Java Core unavailable error state (ZERO fake components or prices) and recovers on retry', async () => {
     const mock = createMockJavaBridge({ available: false });
     window.forgeBridge = mock.bridge;
