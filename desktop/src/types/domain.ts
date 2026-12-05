@@ -286,3 +286,47 @@ export interface GlossaryEntry {
   shortUk: string;
   detailUk: string;
 }
+
+/**
+ * FR14 Upgrade Suggestions DTOs aligned 1-to-1 with Claude's Issue #52 (`452eccd`:
+ * `UpgradeResult.java`, `UpgradeProposal.java`, `AttributeGain.java`, `POST /api/v1/builds/{id}/upgrades`)
+ * and Issue #54 (Upgrade Suggestions UI).
+ */
+export interface UpgradeAttributeGainDto {
+  attribute: string;
+  labelUk: string;
+  from: number;
+  to: number;
+  percent: number;
+}
+
+export interface UpgradeProposalDto {
+  rank: number;
+  category: ComponentCategory;
+  fromComponentId: string | null;
+  toComponentId: string;
+  quantity: number;
+  /** Full replacement cost (`unitPrice × quantity`) per Claude UpgradeProposal.java; resale of old part is never assumed. */
+  costUah: number | null;
+  /** Optional price delta, only if the response carries one. */
+  priceDeltaUah: number | null;
+  priceSource: EffectivePriceSource;
+  priceAsOf: string | null;
+  possiblyOutdated: boolean;
+  compatibilityStatus: RuleSeverity;
+  gains: UpgradeAttributeGainDto[];
+  gainPercent: number | null;
+  gainPerThousandUah: number | null;
+  valueRuleUk: string | null;
+  explanationUk: string;
+}
+
+export interface UpgradeSuggestionsResultDto {
+  authority: 'JAVA_API';
+  buildId: string;
+  buildRevision: number;
+  extraBudgetUah: number | null;
+  unpricedSkipped: number;
+  proposals: UpgradeProposalDto[];
+  notes: string[];
+}

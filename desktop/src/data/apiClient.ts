@@ -11,12 +11,16 @@ import type {
   EffectiveComponentPrice,
   EffectivePriceSource,
   LocalPriceRecord,
+  ManualPriceEntry,
   ModelArchetype3D,
   PCBuildDto,
   RecommendationPurpose,
   RecommendationResultDto,
   RuleSeverity,
   StorageInterface,
+  UpgradeAttributeGainDto,
+  UpgradeProposalDto,
+  UpgradeSuggestionsResultDto,
 } from '../types/domain';
 import { CATEGORY_META, CATEGORY_ORDER } from '../types/domain';
 import type { CatalogFilters } from '../types/ui';
@@ -1078,6 +1082,7 @@ export interface ParsedBuildView {
     revision: number;
     entries: Array<{ componentId: string; quantity: number }>;
     manualPrices: Record<string, number>;
+    manualPriceEntries: Record<string, ManualPriceEntry>;
   };
   compatibility: unknown;
 }
@@ -1102,6 +1107,7 @@ export function parseBuildView(raw: unknown): ParsedBuildView | null {
     }
   }
   const manualPrices: Record<string, number> = {};
+  const manualPriceEntries: Record<string, ManualPriceEntry> = {};
   if (b.manualPrices && typeof b.manualPrices === 'object' && !Array.isArray(b.manualPrices)) {
     for (const [k, v] of Object.entries(b.manualPrices as Record<string, unknown>)) {
       if (v && typeof v === 'object' && !Array.isArray(v)) {
@@ -1109,6 +1115,9 @@ export function parseBuildView(raw: unknown): ParsedBuildView | null {
         const price = typeof mp.priceUah === 'number' ? mp.priceUah : Number(mp.priceUah);
         if (Number.isFinite(price) && price > 0) {
           manualPrices[k] = Math.round(price * 100) / 100;
+          if (typeof mp.enteredAt === 'string' && Number.isFinite(Date.parse(mp.enteredAt))) {
+            manualPriceEntries[k] = { priceUah: manualPrices[k], enteredAt: mp.enteredAt };
+          }
         }
       }
     }
@@ -1120,14 +1129,59 @@ export function parseBuildView(raw: unknown): ParsedBuildView | null {
       revision: b.revision,
       entries,
       manualPrices,
+      manualPriceEntries,
     },
     compatibility: root.compatibility,
   };
 }
 
+export interface PersistedBuildView {
+  build: PCBuildDto;
+  validation: BuildValidationDto;
+}
+
 export type SyncCompatibilityResult =
-  | { ok: true; validation: BuildValidationDto; remoteBuildId: string }
-  | { ok: false; errorUk: string; bridgeUnavailable?: boolean };
+  | { ok: true; validation: BuildValidationDto; remoteBuildId: string; remoteRevision: number; replacedManualPrice?: ManualPriceEntry }
+  | { ok: false; errorUk: string; bridgeUnavailable?: boolean; newerBuild?: PersistedBuildView };
+
+function parsePersistedBuildView(raw: unknown, catalog: ComponentDto[], expectedId: string): PersistedBuildView | undefined {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return;
+  const view = raw as Record<string, unknown>;
+  const parsed = parseBuildJson(JSON.stringify({ schemaVersion: 1, build: view.build }), catalog,
+    { allowUnknownCatalogIds: true });
+  if (!parsed.ok || parsed.build.id !== expectedId) return;
+  const { build } = parsed;
+  const validation = parseClaudeCompatibilityReport(view.compatibility, build.slots, catalog, build.entries);
+  return validation ? { build, validation } : undefined;
+}
+
+export async function readPersistedBuildView(
+  id: string, catalog: ComponentDto[],
+): Promise<PersistedBuildView | undefined> {
+  const response = await savedBuildRequest('GET', `/api/v1/builds/${encodeURIComponent(id)}`);
+  if (!response?.ok) return;
+  try {
+    return parsePersistedBuildView(JSON.parse(response.bodyText), catalog, id);
+  } catch {
+    return;
+  }
+}
+
+function staleReplacement(raw: unknown, catalog: ComponentDto[], expectedId: string): SyncCompatibilityResult {
+  return {
+    ok: false,
+    errorUk: 'Збірка Java змінилася. Повторіть пошук апгрейдів.',
+    newerBuild: parsePersistedBuildView(raw, catalog, expectedId),
+  };
+}
+
+interface ExpectedBuildReplacement {
+  remoteBuildId: string;
+  remoteRevision: number;
+  fromId: string;
+  toId: string;
+  restoredManualPrice?: ManualPriceEntry;
+}
 
 function isBridgeUnavailableStatus(status: number): boolean {
   return status === 0 || status === 502 || status === 503;
@@ -1137,6 +1191,7 @@ async function runSerializedBuildSync(
   build: PCBuildDto,
   catalog: ComponentDto[],
   externalSignal?: AbortSignal,
+  expected?: ExpectedBuildReplacement,
 ): Promise<SyncCompatibilityResult> {
   if (typeof window === 'undefined' || !window.forgeBridge?.apiRequest || externalSignal?.aborted) {
     return { ok: false, errorUk: 'Локальний Java API недоступний.' };
@@ -1172,11 +1227,15 @@ async function runSerializedBuildSync(
     let serverEntries: Array<{ componentId: string; quantity: number }> = [];
     let serverManualPrices: Record<string, number> = {};
     let latestCompatibility: unknown = null;
+    let replacedManualPrice: ManualPriceEntry | undefined;
 
     const safeBuildName = build.name.trim().slice(0, 120) || 'Нова збірка FORGE';
 
     // Only a missing build confirms that the saved mapping is invalid. A stale
     // revision or missing item leaves the build in place for the next sync.
+    if (expected && existingRes.status === 404) {
+      return { ok: false, errorUk: 'Збірка Java змінилася. Повторіть пошук апгрейдів.' };
+    }
     if (existingRes.status === 404) {
       deleteRemoteBuildMapping(build.id);
       const created = await proxy({
@@ -1204,7 +1263,8 @@ async function runSerializedBuildSync(
       setRemoteBuildMapping(build.id, remoteId);
       if (externalSignal?.aborted) return { ok: false, errorUk: 'Синхронізацію скасовано.' };
     } else if (existingRes.ok) {
-      const existingView = parseBuildView(JSON.parse(existingRes.bodyText));
+      const rawView: unknown = JSON.parse(existingRes.bodyText);
+      const existingView = parseBuildView(rawView);
       if (!existingView) {
         return { ok: false, errorUk: 'Некоректна відповідь BuildView від Java API.' };
       }
@@ -1213,6 +1273,12 @@ async function runSerializedBuildSync(
       serverRevision = existingView.build.revision;
       serverEntries = existingView.build.entries;
       serverManualPrices = existingView.build.manualPrices;
+      if (expected) {
+        if (expected.remoteBuildId !== remoteId || expected.remoteRevision !== serverRevision) {
+          return staleReplacement(rawView, catalog, expected.remoteBuildId);
+        }
+        replacedManualPrice = existingView.build.manualPriceEntries[expected.fromId];
+      }
       latestCompatibility = existingView.compatibility;
     } else {
       return {
@@ -1220,6 +1286,34 @@ async function runSerializedBuildSync(
         errorUk: `Помилка читання збірки з Java API (HTTP ${existingRes.status}).`,
         bridgeUnavailable: isBridgeUnavailableStatus(existingRes.status),
       };
+    }
+
+    if (expected) {
+      const replacement = await proxy({
+        method: 'POST',
+        path: `/api/v1/builds/${encodeURIComponent(remoteId)}/items`,
+        body: {
+          componentId: expected.toId,
+          replaceComponentId: expected.fromId,
+          expectedRevision: serverRevision,
+          restoredManualPrice: expected.restoredManualPrice,
+        },
+      });
+      if (replacement.status === 409) {
+        const latest = await proxy({ method: 'GET', path: `/api/v1/builds/${encodeURIComponent(remoteId)}` });
+        return staleReplacement(latest.ok ? JSON.parse(latest.bodyText) : null, catalog, expected.remoteBuildId);
+      }
+      if (!replacement.ok) {
+        return {
+          ok: false,
+          errorUk: `Помилка заміни компонента (HTTP ${replacement.status}).`,
+          bridgeUnavailable: isBridgeUnavailableStatus(replacement.status),
+        };
+      }
+      const view = parseBuildView(JSON.parse(replacement.bodyText));
+      const validation = view && parseClaudeCompatibilityReport(view.compatibility, build.slots, catalog, build.entries);
+      if (!view || !validation) return { ok: false, errorUk: 'Некоректна відповідь BuildView після заміни.' };
+      return { ok: true, validation, remoteBuildId: remoteId, remoteRevision: view.build.revision, replacedManualPrice };
     }
 
     const desiredMap = new Map(build.entries.map((e) => [e.componentId, e.quantity]));
@@ -1248,9 +1342,9 @@ async function runSerializedBuildSync(
       mutated = true;
     }
 
-    // 1. Delete removed items first
-    for (const [compId] of serverMap) {
-      if (!desiredMap.has(compId)) {
+    const deleteRemoved = async (): Promise<SyncCompatibilityResult | null> => {
+      for (const compId of serverEntries.map((e) => e.componentId)) {
+        if (desiredMap.has(compId)) continue;
         if (externalSignal?.aborted) return { ok: false, errorUk: 'Синхронізацію скасовано.' };
         const del = await proxy({
           method: 'DELETE',
@@ -1266,11 +1360,17 @@ async function runSerializedBuildSync(
         const delView = parseBuildView(JSON.parse(del.bodyText));
         if (!delView) return { ok: false, errorUk: 'Некоректна відповідь BuildView після DELETE.' };
         serverRevision = delView.build.revision;
+        serverEntries = delView.build.entries;
         serverManualPrices = delView.build.manualPrices;
         latestCompatibility = delView.compatibility;
         mutated = true;
       }
-    }
+      return null;
+    };
+
+    // 1. Delete removed items first to free capacity.
+    const failed = await deleteRemoved();
+    if (failed) return failed;
 
     // 2. Apply quantity decreases before additions/increases
     for (const [compId, qty] of desiredMap) {
@@ -1318,6 +1418,7 @@ async function runSerializedBuildSync(
         const addView = parseBuildView(JSON.parse(add.bodyText));
         if (!addView) return { ok: false, errorUk: 'Некоректна відповідь BuildView після POST.' };
         serverRevision = addView.build.revision;
+        serverEntries = addView.build.entries;
         serverManualPrices = addView.build.manualPrices;
         latestCompatibility = addView.compatibility;
         mutated = true;
@@ -1400,7 +1501,7 @@ async function runSerializedBuildSync(
         catalog,
         build.entries,
       );
-      if (mapped) return { ok: true, validation: mapped, remoteBuildId: remoteId };
+      if (mapped) return { ok: true, validation: mapped, remoteBuildId: remoteId, remoteRevision: serverRevision };
     }
 
     const compatRes = await proxy({
@@ -1410,7 +1511,7 @@ async function runSerializedBuildSync(
     if (compatRes.ok && !externalSignal?.aborted) {
       const raw: unknown = JSON.parse(compatRes.bodyText);
       const mapped = parseClaudeCompatibilityReport(raw, build.slots, catalog, build.entries);
-      if (mapped) return { ok: true, validation: mapped, remoteBuildId: remoteId };
+      if (mapped) return { ok: true, validation: mapped, remoteBuildId: remoteId, remoteRevision: serverRevision };
     }
     return {
       ok: false,
@@ -1433,12 +1534,13 @@ export async function syncBuildAndFetchCompatibility(
   build: PCBuildDto,
   catalog: ComponentDto[],
   externalSignal?: AbortSignal,
+  expected?: ExpectedBuildReplacement,
 ): Promise<SyncCompatibilityResult> {
   const prev = javaSyncQueues.get(build.id) ?? Promise.resolve();
   let result: SyncCompatibilityResult = { ok: false, errorUk: 'Синхронізацію скасовано.' };
   const next = prev.then(async () => {
     if (externalSignal?.aborted) return;
-    result = await runSerializedBuildSync(build, catalog, externalSignal);
+    result = await runSerializedBuildSync(build, catalog, externalSignal, expected);
   });
   javaSyncQueues.set(build.id, next);
   try {
@@ -1615,5 +1717,241 @@ export async function requestJavaRecommendation(
     };
   } catch {
     return { ok: false, errorUk: 'Помилка розбору відповіді Java-рекомендацій.' };
+  }
+}
+
+export type FetchJavaUpgradesResult =
+  | { ok: true; data: UpgradeSuggestionsResultDto }
+  | { ok: false; errorUk: string; bridgeUnavailable?: boolean };
+
+function parseStrictOptionalNumber(val: unknown): number | null {
+  if (typeof val === 'number') {
+    return Number.isFinite(val) ? val : null;
+  }
+  if (typeof val === 'string' && val.trim().length > 0) {
+    const n = Number(val.trim());
+    return Number.isFinite(n) ? n : null;
+  }
+  return null;
+}
+
+/**
+ * Parses Java FR14 `POST /api/v1/builds/{id}/upgrades` response 1-to-1 with Claude #52 (`452eccd`:
+ * `UpgradeResult.java`, `UpgradeProposal.java`, `AttributeGain.java`).
+ * Never invents missing prices or totals (`null` remains `null` + `UNKNOWN`).
+ */
+export function parseJavaUpgradeSuggestions(
+  raw: unknown,
+  extraBudgetUah: number | null,
+): UpgradeSuggestionsResultDto | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const root = raw as Record<string, unknown>;
+  if (!Array.isArray(root.proposals)) return null;
+
+  const buildId = typeof root.buildId === 'string' ? root.buildId : '';
+  const buildRevision =
+    typeof root.buildRevision === 'number' && Number.isInteger(root.buildRevision)
+      ? root.buildRevision
+      : 0;
+  const unpricedSkipped =
+    typeof root.unpricedSkipped === 'number' &&
+    Number.isInteger(root.unpricedSkipped) &&
+    root.unpricedSkipped >= 0
+      ? root.unpricedSkipped
+      : 0;
+
+  const proposals: UpgradeProposalDto[] = [];
+  for (let i = 0; i < root.proposals.length && proposals.length < 3; i += 1) {
+    const entry = root.proposals[i];
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) continue;
+    const obj = entry as Record<string, unknown>;
+    const cat = typeof obj.category === 'string' ? obj.category : '';
+    const toId =
+      typeof obj.replacementComponentId === 'string'
+        ? obj.replacementComponentId
+        : typeof obj.toComponentId === 'string'
+          ? obj.toComponentId
+          : '';
+    if (!VALID_CATEGORIES.has(cat) || toId.trim().length === 0) continue;
+
+    const fromIdRaw =
+      typeof obj.currentComponentId === 'string'
+        ? obj.currentComponentId
+        : typeof obj.fromComponentId === 'string'
+          ? obj.fromComponentId
+          : null;
+
+    const quantityRaw = parseStrictOptionalNumber(obj.quantity);
+    const quantity =
+      quantityRaw !== null && Number.isInteger(quantityRaw) && quantityRaw >= 1 ? quantityRaw : 1;
+
+    const priceObj =
+      obj.price && typeof obj.price === 'object' && !Array.isArray(obj.price)
+        ? (obj.price as Record<string, unknown>)
+        : null;
+
+    const costRaw = parseStrictOptionalNumber(obj.costUah);
+    const unitPriceRaw = priceObj ? parseStrictOptionalNumber(priceObj.unitPriceUah) : null;
+    const costUah =
+      costRaw !== null && costRaw > 0
+        ? Math.round(costRaw * 100) / 100
+        : unitPriceRaw !== null && unitPriceRaw > 0
+          ? Math.round(unitPriceRaw * quantity * 100) / 100
+          : null;
+
+    const deltaRaw = parseStrictOptionalNumber(
+      obj.priceDeltaUah !== undefined ? obj.priceDeltaUah : obj.deltaUah,
+    );
+    const priceDeltaUah = deltaRaw !== null ? Math.round(deltaRaw * 100) / 100 : null;
+
+    const srcRaw =
+      typeof priceObj?.source === 'string'
+        ? priceObj.source
+        : typeof obj.priceSource === 'string'
+          ? obj.priceSource
+          : 'UNKNOWN';
+    const hasPrice = costUah !== null || priceDeltaUah !== null;
+    const priceSource: EffectivePriceSource = !hasPrice
+      ? 'UNKNOWN'
+      : srcRaw === 'LIVE' || srcRaw === 'MANUAL' || srcRaw === 'LOCAL' || srcRaw === 'STALE'
+        ? srcRaw
+        : 'UNKNOWN';
+
+    const priceAsOf =
+      typeof priceObj?.asOf === 'string'
+        ? priceObj.asOf
+        : typeof obj.priceAsOf === 'string'
+          ? obj.priceAsOf
+          : null;
+
+    const possiblyOutdated =
+      priceObj?.possiblyOutdated === true || obj.possiblyOutdated === true;
+
+    const compatObj =
+      obj.compatibility && typeof obj.compatibility === 'object' && !Array.isArray(obj.compatibility)
+        ? (obj.compatibility as Record<string, unknown>)
+        : null;
+    const compatRaw =
+      typeof compatObj?.overall === 'string'
+        ? compatObj.overall
+        : typeof obj.compatibilityStatus === 'string'
+          ? obj.compatibilityStatus
+          : 'UNKNOWN';
+    const compatibilityStatus: RuleSeverity = VALID_SEVERITIES.has(compatRaw)
+      ? (compatRaw as RuleSeverity)
+      : 'UNKNOWN';
+
+    const gains: UpgradeAttributeGainDto[] = [];
+    if (Array.isArray(obj.gains)) {
+      for (const g of obj.gains) {
+        if (!g || typeof g !== 'object' || Array.isArray(g)) continue;
+        const gr = g as Record<string, unknown>;
+        const attr = typeof gr.attribute === 'string' ? gr.attribute : '';
+        const labelUk = typeof gr.labelUk === 'string' ? gr.labelUk : attr;
+        const from = parseStrictOptionalNumber(gr.from);
+        const to = parseStrictOptionalNumber(gr.to);
+        const percent = parseStrictOptionalNumber(gr.percent);
+        if (attr && from !== null && to !== null && percent !== null) {
+          gains.push({ attribute: attr, labelUk, from, to, percent });
+        }
+      }
+    }
+
+    const gainPercent = parseStrictOptionalNumber(obj.gainPercent);
+    const gainPerThousandUah = parseStrictOptionalNumber(obj.gainPerThousandUah);
+
+    const explanationUk =
+      typeof obj.explanationUk === 'string' && obj.explanationUk.trim().length > 0
+        ? obj.explanationUk.trim()
+        : 'Сумісний апгрейд, перевірений рушієм сумісності Java Core.';
+
+    const valueRuleUk =
+      gainPercent !== null && gainPerThousandUah !== null
+        ? `+${gainPercent.toFixed(1)}% за атрибутами · ${gainPerThousandUah.toFixed(2)}% / 1 000 ₴`
+        : typeof obj.valueRuleUk === 'string' && obj.valueRuleUk.trim().length > 0
+          ? obj.valueRuleUk.trim()
+          : null;
+
+    proposals.push({
+      rank: proposals.length + 1,
+      category: cat as ComponentCategory,
+      fromComponentId: fromIdRaw && fromIdRaw.trim().length > 0 ? fromIdRaw : null,
+      toComponentId: toId,
+      quantity,
+      costUah,
+      priceDeltaUah,
+      priceSource,
+      priceAsOf,
+      possiblyOutdated,
+      compatibilityStatus,
+      gains,
+      gainPercent,
+      gainPerThousandUah,
+      valueRuleUk,
+      explanationUk,
+    });
+  }
+
+  const notes = Array.isArray(root.notes)
+    ? root.notes.filter((x): x is string => typeof x === 'string')
+    : [];
+
+  return {
+    authority: 'JAVA_API',
+    buildId,
+    buildRevision,
+    extraBudgetUah: parseStrictOptionalNumber(root.extraBudgetUah) ?? extraBudgetUah,
+    unpricedSkipped,
+    proposals,
+    notes,
+  };
+}
+
+/** Calls Java FR14 `POST /api/v1/builds/{id}/upgrades` (#52); Java is the only source of proposals. */
+export async function requestJavaUpgradeSuggestions(
+  remoteBuildId: string,
+  extraBudgetUah?: number | null,
+  externalSignal?: AbortSignal,
+): Promise<FetchJavaUpgradesResult> {
+  if (externalSignal?.aborted) {
+    return { ok: false, errorUk: 'Пошук апгрейдів скасовано.' };
+  }
+  const cleanExtra =
+    typeof extraBudgetUah === 'number' && Number.isFinite(extraBudgetUah) && extraBudgetUah > 0
+      ? Math.round(extraBudgetUah * 100) / 100
+      : null;
+  try {
+    const body: Record<string, unknown> = {};
+    if (cleanExtra !== null) body.extraBudgetUah = cleanExtra;
+    const res = await invokeJavaBridge({
+      method: 'POST',
+      path: `/api/v1/builds/${encodeURIComponent(remoteBuildId)}/upgrades`,
+      body,
+    });
+    if (externalSignal?.aborted) {
+      return { ok: false, errorUk: 'Пошук апгрейдів скасовано.' };
+    }
+    if (!res) {
+      return { ok: false, errorUk: 'Локальний Java API недоступний.', bridgeUnavailable: true };
+    }
+    if (!res.ok) {
+      return {
+        ok: false,
+        errorUk: `Помилка пошуку апгрейдів у Java API (HTTP ${res.status}).`,
+        bridgeUnavailable: isBridgeUnavailableStatus(res.status),
+      };
+    }
+    const raw: unknown = JSON.parse(res.bodyText);
+    const parsed = parseJavaUpgradeSuggestions(raw, cleanExtra);
+    if (!parsed) {
+      return { ok: false, errorUk: 'Некоректний формат відповіді POST /api/v1/builds/{id}/upgrades.' };
+    }
+    return { ok: true, data: parsed };
+  } catch {
+    return {
+      ok: false,
+      errorUk: 'Збій обміну з Java Core під час пошуку апгрейдів.',
+      bridgeUnavailable: true,
+    };
   }
 }

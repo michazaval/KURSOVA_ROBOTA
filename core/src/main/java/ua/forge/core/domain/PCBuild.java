@@ -120,6 +120,24 @@ public final class PCBuild {
         touch(now);
     }
 
+    /** Замінює компонент, зберігаючи категорію, кількість і місце запису. */
+    public void replaceItem(String currentId, Component replacement, ManualPrice restoredPrice, Instant now) {
+        BuildEntry current = findEntry(currentId)
+                .orElseThrow(() -> new ValidationException("component " + currentId + " is not in build " + id));
+        if (replacement.category() != current.category()) {
+            throw new ValidationException("replacement must be in the same category");
+        }
+        if (findEntry(replacement.getId()).isPresent()) {
+            throw new ValidationException("replacement must not already be in the build");
+        }
+        entries.set(entries.indexOf(current), new BuildEntry(replacement.getId(), current.category(), current.quantity()));
+        manualPrices.remove(currentId);
+        if (restoredPrice != null) {
+            manualPrices.put(replacement.getId(), restoredPrice);
+        }
+        touch(now);
+    }
+
     /** Задає кількість наявного запису; нуль видаляє його. */
     public void setQuantity(String componentId, int quantity, Instant now) {
         BuildEntry entry = findEntry(componentId)

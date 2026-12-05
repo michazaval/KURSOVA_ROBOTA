@@ -32,7 +32,7 @@ Sample data for the frontend: [data/samples](../../data/samples) (demo fixtures,
 | GET/POST | `/builds` | list summaries / create `{name}` |
 | GET/PATCH/DELETE | `/builds/{id}` | `BuildView` = `{build, compatibility}`; PATCH `{name, expectedRevision?}` |
 | POST | `/builds/{id}/duplicate` | `{name?}` |
-| POST | `/builds/{id}/items` | `{componentId, quantity?, expectedRevision?}`; single-slot categories are replaced |
+| POST | `/builds/{id}/items` | `{componentId, quantity?, expectedRevision?}`; single-slot categories are replaced. For an atomic same-category substitution use `replaceComponentId` and `expectedRevision` with no quantity. The existing quantity stays. Undo can supply `restoredManualPrice: {priceUah, enteredAt}` in the same write. |
 | PUT / DELETE | `/builds/{id}/items/{componentId}` | `{quantity, expectedRevision?}` (0 removes) / `?expectedRevision=` |
 | POST | `/builds/{id}/upgrades` | body optional `{extraBudgetUah?}` → `UpgradeResult` (FR14); read-only |
 | GET | `/builds/{id}/compatibility` | `CompatibilityReport` |

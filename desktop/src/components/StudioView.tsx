@@ -31,6 +31,7 @@ import { STUDIO_NO_PRICES_HINT_UK } from '../data/emptyStateMessages';
 import { openSafeExternalUrl } from '../data/apiClient';
 import { CategoryIcon } from './Icons';
 import { DiagnosticsPanel } from './DiagnosticsPanel';
+import { UpgradePanel } from './UpgradePanel';
 
 const ForgeViewport3D = lazy(() => import('../scene/ForgeViewport3D'));
 
@@ -475,6 +476,17 @@ export const StudioView: React.FC = () => {
                   }}
                 />
               </button>
+              <button
+                type="button"
+                onClick={() => setStudioInspectorTab('upgrades')}
+                className={`rounded-[8px] px-2.5 py-1 text-xs font-medium transition-colors ${
+                  studioInspectorTab === 'upgrades'
+                    ? 'bg-[var(--bg-surface-hover)] text-[var(--text-primary)]'
+                    : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                }`}
+              >
+                Апгрейд
+              </button>
             </div>
             <button
               type="button"
@@ -801,8 +813,10 @@ export const StudioView: React.FC = () => {
                   <DiagnosticsPanel compact />
                 </div>
               </div>
-            ) : (
+            ) : studioInspectorTab === 'diagnostics' ? (
               <DiagnosticsPanel />
+            ) : (
+              <UpgradePanel />
             )}
           </div>
 

@@ -1105,6 +1105,8 @@ export function createMockJavaBridge(options?: {
         componentId: string;
         quantity: number;
         expectedRevision?: number;
+        replaceComponentId?: string;
+        restoredManualPrice?: { priceUah: number; enteredAt: string };
       };
       if (body.expectedRevision !== undefined && body.expectedRevision !== rec.revision) {
         return { status: 409, body: '{}', contentType: 'application/json' };
@@ -1112,6 +1114,23 @@ export function createMockJavaBridge(options?: {
       const comp = byId.get(body.componentId);
       if (!comp) return { status: 400, body: '{}', contentType: 'application/json' };
       const cat = String(comp.category);
+      if (body.replaceComponentId !== undefined) {
+        const index = rec.entries.findIndex((entry) => entry.componentId === body.replaceComponentId);
+        if (index < 0 || rec.entries[index].category !== cat
+          || rec.entries.some((entry) => entry.componentId === body.componentId)) {
+          return { status: 400, body: '{}', contentType: 'application/json' };
+        }
+        rec.entries[index] = { ...rec.entries[index], componentId: body.componentId };
+        delete rec.manualPrices[body.replaceComponentId];
+        if (body.restoredManualPrice) rec.manualPrices[body.componentId] = body.restoredManualPrice;
+        rec.revision += 1;
+        return { status: 200, contentType: 'application/json', body: JSON.stringify(makeView(rec)) };
+      }
+      if (cat === 'STORAGE'
+        && rec.entries.filter((entry) => entry.category === cat).reduce((total, entry) => total + entry.quantity, 0)
+          + (body.quantity ?? 1) > 16) {
+        return { status: 400, body: '{}', contentType: 'application/json' };
+      }
       const isSingleSlot = ['CPU', 'MOTHERBOARD', 'PSU', 'CASE', 'COOLER'].includes(cat);
       if (isSingleSlot) {
         rec.entries = rec.entries.filter((e) => e.category !== cat);
