@@ -154,6 +154,82 @@
       "boxCoolerIncluded": false
     },
     {
+      "category": "CPU",
+      "id": "amd-ryzen-5-8500g-box",
+      "name": "AMD Ryzen 5 8500G Box",
+      "manufacturer": "AMD",
+      "verification": "VERIFIED",
+      "sourceUrl": "https://www.amd.com/en/products/processors/desktops/ryzen/8000-series/amd-ryzen-5-8500g.html",
+      "mpn": "100-100000931BOX",
+      "socket": "AM5",
+      "cores": 6,
+      "threads": 12,
+      "boostClockGhz": 5.0,
+      "tdpW": 65,
+      "memoryTypes": [
+        "DDR5"
+      ],
+      "integratedGraphics": true,
+      "boxCoolerIncluded": true
+    },
+    {
+      "category": "CPU",
+      "id": "amd-ryzen-5-8600g-box",
+      "name": "AMD Ryzen 5 8600G Box",
+      "manufacturer": "AMD",
+      "verification": "VERIFIED",
+      "sourceUrl": "https://www.amd.com/en/products/processors/desktops/ryzen/8000-series/amd-ryzen-5-8600g.html",
+      "mpn": "100-100001237BOX",
+      "socket": "AM5",
+      "cores": 6,
+      "threads": 12,
+      "boostClockGhz": 5.0,
+      "tdpW": 65,
+      "memoryTypes": [
+        "DDR5"
+      ],
+      "integratedGraphics": true,
+      "boxCoolerIncluded": true
+    },
+    {
+      "category": "CPU",
+      "id": "amd-ryzen-7-9800x3d-box",
+      "name": "AMD Ryzen 7 9800X3D Box",
+      "manufacturer": "AMD",
+      "verification": "VERIFIED",
+      "sourceUrl": "https://www.amd.com/en/products/processors/desktops/ryzen/9000-series/amd-ryzen-7-9800x3d.html",
+      "mpn": "100-100001084WOF",
+      "socket": "AM5",
+      "cores": 8,
+      "threads": 16,
+      "boostClockGhz": 5.2,
+      "tdpW": 120,
+      "memoryTypes": [
+        "DDR5"
+      ],
+      "integratedGraphics": true,
+      "boxCoolerIncluded": false
+    },
+    {
+      "category": "CPU",
+      "id": "amd-ryzen-9-9950x-box",
+      "name": "AMD Ryzen 9 9950X Box",
+      "manufacturer": "AMD",
+      "verification": "VERIFIED",
+      "sourceUrl": "https://www.amd.com/en/products/processors/desktops/ryzen/9000-series/amd-ryzen-9-9950x.html",
+      "mpn": "100-100001277WOF",
+      "socket": "AM5",
+      "cores": 16,
+      "threads": 32,
+      "boostClockGhz": 5.7,
+      "tdpW": 170,
+      "memoryTypes": [
+        "DDR5"
+      ],
+      "integratedGraphics": true,
+      "boxCoolerIncluded": false
+    },
+    {
       "category": "STORAGE",
       "id": "samsung-mz-v9p1t0bw",
       "name": "Samsung 990 PRO 1 TB",
@@ -251,6 +327,50 @@
       "mpn": "MZ-77E2T0BW",
       "capacityGb": 2000,
       "storageInterface": "SATA_25"
+    },
+    {
+      "category": "STORAGE",
+      "id": "samsung-mz-v9s1t0bw",
+      "name": "Samsung 990 EVO Plus 1 TB",
+      "manufacturer": "Samsung",
+      "verification": "VERIFIED",
+      "sourceUrl": "https://download.semiconductor.samsung.com/resources/data-sheet/samsung_nvme_ssd_990_evo_plus_datasheet_rev.1.0_10139908982624.pdf#page=4",
+      "mpn": "MZ-V9S1T0BW",
+      "capacityGb": 1000,
+      "storageInterface": "NVME_M2"
+    },
+    {
+      "category": "STORAGE",
+      "id": "samsung-mz-v9s2t0bw",
+      "name": "Samsung 990 EVO Plus 2 TB",
+      "manufacturer": "Samsung",
+      "verification": "VERIFIED",
+      "sourceUrl": "https://download.semiconductor.samsung.com/resources/data-sheet/samsung_nvme_ssd_990_evo_plus_datasheet_rev.1.0_10139908982624.pdf#page=4",
+      "mpn": "MZ-V9S2T0BW",
+      "capacityGb": 2000,
+      "storageInterface": "NVME_M2"
+    },
+    {
+      "category": "STORAGE",
+      "id": "samsung-mz-v9s4t0bw",
+      "name": "Samsung 990 EVO Plus 4 TB",
+      "manufacturer": "Samsung",
+      "verification": "VERIFIED",
+      "sourceUrl": "https://download.semiconductor.samsung.com/resources/data-sheet/samsung_nvme_ssd_990_evo_plus_datasheet_rev.1.0_10139908982624.pdf#page=4",
+      "mpn": "MZ-V9S4T0BW",
+      "capacityGb": 4000,
+      "storageInterface": "NVME_M2"
+    },
+    {
+      "category": "STORAGE",
+      "id": "samsung-mz-vap1t0bw",
+      "name": "Samsung 9100 PRO 1 TB",
+      "manufacturer": "Samsung",
+      "verification": "VERIFIED",
+      "sourceUrl": "https://www.samsung.com/uk/memory-storage/nvme-ssd/9100-pro-1tb-nvme-pcie-gen-5-mz-vap1t0bw/",
+      "mpn": "MZ-VAP1T0BW",
+      "capacityGb": 1000,
+      "storageInterface": "NVME_M2"
     },
     {
       "category": "MEMORY",
