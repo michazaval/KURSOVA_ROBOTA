@@ -4,7 +4,9 @@ B2.2 provides service units and a deployment procedure. Apply the public route o
 
 ## Install on the existing Linux RTX host
 
-Use the host's supported NVIDIA driver, Java 21 and an official Ollama installation in `/usr/local/bin` or `/usr/bin`. Check that ports 8080 and 11434 are free before installing. If another Ollama service is already listening on 11434, use one instance and apply the same loopback and local-only settings to it. Do not start a second listener.
+Build from a checkout containing B2.1 ([#89](https://github.com/michazaval/KURSOVA_ROBOTA/pull/89)) and these deployment files. The B2.1 change registers the `b2` Maven profile and the server module. You can also install the JAR already built from that reviewed code.
+
+Use the host's supported NVIDIA driver, Java 21 and an official Ollama installation in `/usr/local/bin` or `/usr/bin`. Verify that port 8080 is free and inspect any existing listener on 11434 before installing.
 
 ```bash
 nvidia-smi --query-gpu=name,driver_version,memory.total --format=csv
@@ -15,7 +17,16 @@ sudo install -m 0644 server/target/forge-server-0.1.0-SNAPSHOT.jar /opt/forge/fo
 sudo install -m 0644 deploy/systemd/forge-{server,ollama}.service /etc/systemd/system/
 sudo systemd-analyze verify /etc/systemd/system/forge-{server,ollama}.service
 sudo systemctl daemon-reload
-sudo systemctl enable --now forge-ollama.service
+```
+
+Choose one Ollama startup path.
+
+- **Port 11434 is free.** Run `sudo systemctl enable --now forge-ollama.service`.
+- **The host already runs an Ollama service.** Keep that service and configure IPv4 loopback, local-only mode and the model settings from the unit. Verify the listener is available before proceeding. Leave `forge-ollama.service` disabled. Starting the Java service never starts a second Ollama instance.
+
+Pull and confirm the model using the chosen listener.
+
+```bash
 OLLAMA_HOST=127.0.0.1:11434 ollama pull qwen3:4b-q4_K_M
 OLLAMA_HOST=127.0.0.1:11434 ollama show qwen3:4b-q4_K_M
 ```
@@ -32,7 +43,9 @@ FORGE_TOKEN_ISSUER=forge-owner
 ```bash
 sudo systemctl enable --now forge-server.service
 ss -ltn 'sport = :8080 or sport = :11434'
-systemctl is-active forge-server.service forge-ollama.service
+systemctl is-active forge-server.service
+# Use the actual unit name if reusing the host's existing Ollama service.
+systemctl is-active forge-ollama.service
 curl -sS -i --max-time 3 'http://127.0.0.1:8080/api/v1/health?probe=owner'
 ```
 

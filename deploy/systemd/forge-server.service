@@ -1,7 +1,6 @@
 [Unit]
 Description=FORGE Copilot Spring Boot origin
 After=network.target forge-ollama.service
-Wants=forge-ollama.service
 
 [Service]
 Type=exec
