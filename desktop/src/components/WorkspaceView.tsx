@@ -729,10 +729,10 @@ export const WorkspaceView: React.FC = () => {
               </button>
             </div>
           ) : (
-            <div className="overflow-x-auto rounded-[var(--radius-panel)] border border-[var(--border-subtle)] bg-[var(--bg-elevated)]">
+            <div className="overflow-x-auto rounded-[var(--radius-panel)] border border-[var(--border-subtle)] bg-[var(--bg-elevated)] shadow-[var(--surface-shadow)]">
               <table className="w-full min-w-[600px] border-collapse text-left text-xs">
-                <thead>
-                  <tr className="border-b border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[10px] font-medium tracking-[0.1em] uppercase text-[var(--text-muted)]">
+                <thead className="sticky top-0 z-10 backdrop-blur-md">
+                  <tr className="border-b border-[var(--border-subtle)] bg-[color-mix(in_srgb,var(--bg-canvas)_92%,transparent)] text-[10px] font-medium tracking-[0.11em] uppercase text-[var(--text-muted)]">
                     <th className="px-4 py-3">Модель</th>
                     <th className="px-3.5 py-3">Специфікації</th>
                     <th className="px-3.5 py-3">Сумісність</th>

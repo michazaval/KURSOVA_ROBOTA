@@ -112,6 +112,13 @@ export const StudioView: React.FC = () => {
   }, [validation]);
 
   const currentComponent = getComponentById(catalog, build.slots[selectedSlot]);
+  const currentComponentPrices = useMemo(
+    () =>
+      currentComponent
+        ? selectedComponentPrices.filter((row) => row.componentId === currentComponent.id)
+        : [],
+    [currentComponent, selectedComponentPrices],
+  );
   const currentPrice = currentComponent
     ? resolveEffectiveComponentPrice(currentComponent, build.manualPrices, localPrices)
     : null;
@@ -631,14 +638,14 @@ export const StudioView: React.FC = () => {
                     </div>
 
                     {/* Per-component seller breakdown from Java GET /api/v1/prices/{componentId} (#26 / FR10) */}
-                    {selectedComponentPrices.length > 0 && (
+                    {currentComponentPrices.length > 0 && (
                       <div className="mt-3 border-t border-[var(--border-subtle)] pt-2.5">
                         <div className="flex items-center justify-between text-[9.5px] font-medium tracking-[0.08em] uppercase text-[var(--text-muted)]">
                           <span>Продавці (локальний файл)</span>
-                          <span className="font-mono">{selectedComponentPrices.length}</span>
+                          <span className="font-mono">{currentComponentPrices.length}</span>
                         </div>
                         <div className="mt-1.5 flex flex-col gap-1.5">
-                          {selectedComponentPrices.map((row) => {
+                          {currentComponentPrices.map((row) => {
                             const aged = isPriceOlderThan30Days(row.observedAt);
                             return (
                               <div
