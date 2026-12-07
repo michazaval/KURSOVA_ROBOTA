@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { isAllowedLocalApiPath } from '../../electron/security';
 import { isAllowedApiPath, parseStartupLine, resolveLaunch, startJavaApi } from '../../electron/javaApi';
 
@@ -70,6 +70,63 @@ describe('javaApi bridge', () => {
     expect(dev.args.at(-1)).toBe('/dev/custom.jar');
     expect(resolveLaunch({ ...launch, env: {}, packaged: false, exists: () => false }).command)
       .toBe('java');
+  });
+
+  it('gives a packaged Java process only the allowed inherited variables', async () => {
+    const windows = process.platform === 'win32';
+    const hostile = ['JAVA_TOOL_OPTIONS', '_JAVA_OPTIONS', 'JDK_JAVA_OPTIONS', 'CLASSPATH',
+      'SPRING_APPLICATION_JSON', 'SERVER_ADDRESS', 'LOGGING_CONFIG', 'LD_PRELOAD_PROBE', 'FORGE_JAVA',
+      'SOME_RANDOM_VARIABLE'];
+    if (!windows) hostile.push('java_tool_options');
+    const script = `
+      const http = require('node:http');
+      const server = http.createServer((req, res) => res.end(JSON.stringify(process.env)))
+        .listen(0, '127.0.0.1', () => console.log('FORGE_API_READY port=' + server.address().port));
+    `;
+    const seenByChild = async (packaged: boolean) => {
+      const spec = resolveLaunch({ ...launch, env: process.env, platform: process.platform, packaged, exists: () => true });
+      const api = await startJavaApi({ ...spec, command: process.execPath, args: ['-e', script] }, 10_000);
+      try {
+        return JSON.parse((await api.request({ method: 'GET', path: '/api/v1/health' })).body) as NodeJS.ProcessEnv;
+      } finally {
+        api.stop();
+      }
+    };
+    // harmless for the Node stand-in, only presence is checked
+    for (const name of hostile) vi.stubEnv(name, '-Dforge.test=1');
+    vi.stubEnv('LANG', 'C.UTF-8');
+    vi.stubEnv('FORGE_API_TOKEN', 'inherited-token');
+    try {
+      const packaged = await seenByChild(true);
+      const unpackedNames = (env: NodeJS.ProcessEnv) => new Set(Object.keys(env).map(
+        (name) => windows ? name.toUpperCase() : name,
+      ));
+      expect(hostile.filter((name) => unpackedNames(packaged).has(name))).toEqual([]);
+      const allowed = ['PATH', 'HOME', 'TMPDIR', 'LANG', 'LC_ALL', 'LC_CTYPE', 'SYSTEMROOT', 'WINDIR', 'SYSTEMDRIVE',
+        'TEMP', 'TMP', 'USERPROFILE', 'FORGE_DATA_DIR', 'FORGE_API_PORT', 'FORGE_API_TOKEN',
+        'FORGE_EXIT_ON_STDIN_CLOSE', 'FORGE_NETWORK_ENABLED'];
+      // libuv on Windows adds a few system variables of its own
+      if (windows) {
+        expect(unpackedNames(packaged).has('LANG')).toBe(false);
+      } else {
+        expect(packaged.LANG).toBe('C.UTF-8');
+        expect(Object.keys(packaged).filter((name) => !allowed.includes(name))).toEqual([]);
+      }
+      expect(packaged).toMatchObject({ FORGE_DATA_DIR: '/data', FORGE_API_PORT: '0' });
+      expect(packaged.FORGE_API_TOKEN).toMatch(/^[0-9a-f]{64}$/);
+      const development = await seenByChild(false);
+      expect(hostile.filter((name) => unpackedNames(development).has(name))).toEqual(hostile);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it('matches the allowed names without regard to case on Windows only', () => {
+    const env = { Path: 'p', SystemRoot: 'r', Temp: 't', tmp: 't2', Java_Tool_Options: 'x', ClassPath: 'c', HOME: 'h' };
+    const names = (platform: NodeJS.Platform) =>
+      Object.keys(resolveLaunch({ ...launch, env, platform, packaged: true, exists: () => true }).inherit ?? {});
+    expect(names('win32')).toEqual(['Path', 'SystemRoot', 'Temp', 'tmp']);
+    expect(names('linux')).toEqual(['HOME']);
   });
 
   it('starts a process, adds the token and proxies requests', async () => {
