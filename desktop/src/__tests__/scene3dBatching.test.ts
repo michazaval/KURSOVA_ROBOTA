@@ -37,20 +37,27 @@ describe('FR13 / NFR01 Ultra 3D Static Draw-Call Batching & Scene Integrity (#32
     try {
       const bounds = new THREE.Box3();
       const vertex = new THREE.Vector3();
+      const tubesNearFans = new THREE.Box3();
       const group = assembly.slotGroups.COOLER!;
       group.traverse(object => {
-        if (!(object instanceof THREE.Mesh) || object.material !== palette.heatsinkDark) return;
+        if (!(object instanceof THREE.Mesh)) return;
+        const isHeatsink = object.material === palette.heatsinkDark;
+        const isTube = object.material === palette.braidedCable;
+        if (!isHeatsink && !isTube) return;
         const positions = object.geometry.getAttribute('position');
         for (let i = 0; i < positions.count; i += 1) {
-          // The radiator is the heatsink mesh above the pump in cooler-local space.
           vertex.fromBufferAttribute(positions, i).add(object.position);
-          if (vertex.y > 0.1) bounds.expandByPoint(vertex);
+          if (isHeatsink && vertex.y > 0.1) bounds.expandByPoint(vertex);
+          if (isTube && vertex.y > 0.095) tubesNearFans.expandByPoint(vertex);
         }
       });
       expect(bounds.isEmpty()).toBe(false);
       expect((bounds.max.x - bounds.min.x) * 1000).toBeCloseTo(width * count, 3);
       expect((bounds.max.z - bounds.min.z) * 1000).toBeCloseTo(width + 2, 3);
       expect(assembly.spinningFans.filter(fan => fan.userData.slot === 'COOLER')).toHaveLength(count);
+      expect(tubesNearFans.isEmpty()).toBe(false);
+      // In the fan plane the tube surface must be past the fan housings.
+      expect(tubesNearFans.min.x).toBeGreaterThan(bounds.max.x - 0.005);
     } finally {
       assembly.dispose();
       palette.dispose();

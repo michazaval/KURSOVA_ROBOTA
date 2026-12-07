@@ -884,12 +884,22 @@ function buildCooler(
       fitting.position.set(0.034, offset, 0.036);
       group.add(fitting);
 
-      const curve = new THREE.CatmullRomCurve3([
+      const end = new THREE.Vector3(radX + radiatorLength / 2 - 0.002, radY - 0.012, radZ + offset);
+      const approach = new THREE.Vector3(end.x + 0.014, radY - 0.07, end.z);
+      // Move outside the fan sweep before bending up toward the radiator end tank.
+      const curve = new THREE.CurvePath<THREE.Vector3>();
+      curve.add(new THREE.CubicBezierCurve3(
         new THREE.Vector3(0.036, offset, 0.036),
-        new THREE.Vector3(0.108, offset + 0.016, 0.09 + offset * 0.4),
-        new THREE.Vector3(radX + radiatorLength * 0.36, 0.072 + offset * 0.5, 0.084),
-        new THREE.Vector3(radX + radiatorLength / 2 - 0.025, radY - 0.012, radZ + offset),
-      ]);
+        new THREE.Vector3(0.09, offset + 0.01, 0.065),
+        new THREE.Vector3(approach.x, approach.y - 0.03, approach.z + 0.024),
+        approach,
+      ));
+      curve.add(new THREE.CubicBezierCurve3(
+        approach,
+        new THREE.Vector3(approach.x, end.y - 0.019, end.z),
+        new THREE.Vector3(approach.x, end.y, end.z),
+        end,
+      ));
       const tube = new THREE.Mesh(
         new THREE.TubeGeometry(curve, 36, 0.0056, 12, false),
         pal.braidedCable,
