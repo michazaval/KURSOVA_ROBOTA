@@ -39,49 +39,42 @@
 | NFR05 | | Пройти основной сценарий клавиатурой, проверить фокус, контраст, reduced motion, пропуск интро и украинские строки. |
 | NFR06 | | Аудит происхождения ассетов и лицензий, сборка из чистого checkout по инструкции, фактические логи и скриншоты. |
 
-## Состояние на `develop` `7453b29` (03.12.2026, около 20:00 по Киеву)
+## Состояние на `develop` `697f1d1aabd5a05b6a66c797da0e7974848a5eae`
 
-Все прогоны ниже — Linux x86_64, JDK 21, Maven 3.9.12, Node 22.14.0. **Ни один критерий не проверен на Windows**, поэтому «PASS (авто)» означает только пройденные автоматические и API-проверки, а не финальную приёмку.
+Офлайн-превью. Все указанные прогоны выполнены на Linux x86-64 с JDK 21, Node 22 и Electron 45.5.0. **FR01 и общий P0-гейт остаются PENDING** до проверки этого же ZIP на чистой Windows. Windows-условие FR07 проверяется тем же прогоном.
 
-| Прогон | Результат |
+| Команда или проверка | Фактический результат |
 |---|---|
-| `mvn -B clean install` | BUILD SUCCESS; core 197 (3 пропущены: все `CuratedBudgetFlowTest`, нет файла цен), desktop-api 25 |
-| `cd desktop && npm ci && npm run typecheck && npm test && npm run build` | успешно; Vitest 47/47 в 6 файлах |
-| `electron . --forge-smoke-test --forge-smoke-java` с собранным jar | `FORGE_ELECTRON_SMOKE_OK`, `apiStatus 200` |
-| E2E Electron + Java из PR #51 (`a878f6b`, **не влит**) поверх `develop` | 2/2 (journey 1 и 2) |
-| `python3 packaging/installer/test_uninstall_manifest.py` | 3 теста OK |
+| `mvn -B -o test` | 200 core и 27 API, без ошибок и пропусков. `LoopbackBindingTest` подтвердил bind на 127.0.0.1. |
+| `npm run typecheck`, `npx vitest run`, `npm run build` из `desktop/` в portable-сборке | 88 тестов, типы и production build прошли. |
+| `./node_modules/.bin/vitest run --config vitest.e2e.config.ts` из `desktop/` | 2/2 сценария Electron + Java. |
+| `bash packaging/build-portable.sh 0.1-preview`, `unzip -tq`, `sha256sum -c` | ZIP Windows x64, Java 21, `ui=wired`. SHA-256 `2ad95c0363d3843d798ef1ddc074b9f90511eaf1471ef773a2fd1c8dd66efe07`. Каталог и цены внутри JAR совпали с Git. |
 
-| ID | Состояние | Доказательства в `develop` | Чего не хватает |
-|---|---|---|---|
-| FR01 | PENDING | `packaging/build-portable.sh`, `build-installer.sh`, `docs/PACKAGING.md`; `javaApi.test.ts` «prefers the bundled JRE and jar next to the executable». Черновой (не опубликованный) pre-release v0.1-preview из `54cc09b`, ZIP SHA-256 `d5e95e988a34838b11eff053da6b5527080fea4a712c4013a940f7a1de552582` | Запуск на чистой Windows (#24) не выполнялся; архив старше текущего `develop` и без цен |
-| FR02 | PASS (авто) | `CuratedDataTest`, `CuratedMotherboardTest`: 61 модель, 7–9 в каждой из 8 категорий, у всех URL и `VERIFIED`; `DesktopApiIntegrationTest.catalogCrudValidatesAndNeverDamagesExistingData`; `JsonPersistenceTest.failedImportLeavesMemoryAndFileUnchanged`; `catalogCrud.test.tsx` | URL производителей повторно по сети не открывались |
-| FR03 | PASS (авто) | `SearchServiceTest`, `CompatibleOnlyRegressionTest`, `DesktopApiIntegrationTest.searchCombinesCategoryRangeEqualsAndSort`. Живой запрос: CPU, текст `ryzen`, ядра 8–16, boost 5,2–6, сортировка по boost по убыванию, совместимые с B650E-E → `7900x-box` (5,6), `7700x-box` (5,4), `7700-tray` (5,3); несуществующий текст → пусто | — |
-| FR04 | **ЧАСТИЧНО** | `DesktopApiIntegrationTest.buildsSurviveRestartAndExportImportRoundTrips`, `buildLifecycleWithCompatibilityAndStaleRevision`; `JsonPersistenceTest.corruptedBuildFileIsReportedAndOthersStillLoad`; живой прогон API: дублирование, удаление, состав и ручная цена после рестарта | В интерфейсе одна сборка: **нет действий «дублировать», «удалить», «новая сборка»** (поиск по `desktop/src`; в ветках #47, #44, #59, #71 тоже не найдено) |
-| FR05 | PASS (авто) | `CompatibilityRulesTest` (в т. ч. `am5CpuOnLga1700BoardIsConflictWithExplanation`, `ddr4KitOnDdr5BoardIsConflict`, `tooLongGpuIsConflictAndExactFitPasses`, `missingEightPinIsConflict`, `tooManyNvmeDrivesIsConflict`, `missingBiosDataIsUnknown`), `CompatibilityEngineTest`, `ReviewRegressionTest`, `UmlConsistencyTest` | — |
-| FR06 | **ЧАСТИЧНО** | `uiIntegration.test.tsx` (переход в Studio с тем же вердиктом бюджета); journey 2 в E2E #51 | Проверка сохранения фильтров и выбора при многократном переключении живёт в невлитом #51; на Windows не проверено |
-| FR07 | PENDING | Smoke Electron; в E2E #51 проверяется наличие canvas. В Vitest 3D заменён заглушкой | Ручная проверка orbit/zoom/выбор/exploded на Windows; полировка и тест батчинга — PR #44 (не влит) |
-| FR08 | **ЧАСТИЧНО** | `GuideServiceTest`, `DesktopApiIntegrationTest.guidesAndGlossaryAreServedOffline`; `uiIntegration.test.tsx` «wires FR09 Java POST /api/v1/recommendations inside BeginnerGuide…»; `NoOutboundNetworkTest` | Пошаговые гайды и поиск по глоссарию в интерфейсе — PR #47 (не влит) |
-| FR09 | **ЧАСТИЧНО** | (a)–(g): `LocalPriceTest` (`a_…`, `b_…`, `c_…`, `d_and_f_…`, `e_…`, `g_…`), `BudgetEvaluatorTest` (`a_…`–`f_…`), `DesktopApiIntegrationTest.csvPriceImportDrivesBudgetWithLocalSourceAndRejectsBadFiles`, `manualPricesDriveBudgetAndSurviveExport`, `storeAndFixtures.test.ts` case (a)–(d/e/f); `BudgetAwareRecommendationTest`. Живой пример из таблицы: бюджет 10 000, одна строка без цены → при известных 8 000 `UNKNOWN`, при 11 000 `OVER` | (b) на поставляемом файле цен: `CuratedBudgetFlowTest` пропущен в `develop`; со стеком цен `55f5cb2` (не влит) 3/3 проходили |
-| FR10 | **НЕ ВЫПОЛНЕНО** | Импорт: `LocalPriceTest.importAcceptsCommaDecimalsBomCrlfAndOptionalUrl`, `shippedFileRequiresUrl`, `latestObservedAtWinsPerSellerAndLowestSellerPriceIsUsed`, `g_invalidCsvIsRejectedAndLeavesPriorPricesIntact`, `thirtyDayBoundaryIsInclusiveOfDay30`. Живой прогон: неизвестный ID, запятая-разделитель, отрицательная цена, неверная дата → 400, прежняя цена на месте | **В `develop` нет поставляемого файла цен.** В стеке #40–#50 (`55f5cb2`) 36 цен на 36 из 61 модели: после его влития остаётся частичное покрытие (25 без цены) |
-| FR13 | ЧАСТИЧНО (P1) | Базовые скрытие стекла, пресеты камеры и exploded view в `develop` (автотеста 3D нет) | PR #44; визуальная проверка на Windows |
-| FR14 | ЧАСТИЧНО (P1) | `UpgradeAdvisorTest`, `DesktopApiIntegrationTest.upgradeSuggestionsUseKnownPricesAndLeaveTheBuildUntouched` | Панель апгрейдов — PR #59 поверх #44 (не влиты) |
-| NFR01 | PENDING | — | Замеры на эталонной Windows; Linux-замеры есть только в PR #44 |
-| NFR02 | PENDING | — | Холодный старт и p95 по 30 операциям не измерялись |
-| NFR04 | ЧАСТИЧНО | `ApiGuardFilterTest`, `NoOutboundNetworkTest`, `apiClientAndElectron.test.ts` (sandbox, allowlist IPC, безопасные ссылки) | Наблюдение сети на Windows; ограничения пакетной Java и проверка отправителя IPC — PR #63 (не влит) |
-| NFR05 | ЧАСТИЧНО | Украинский интерфейс и reduced motion в коде | Прохождение сценария клавиатурой, фокус и контраст на Windows |
-| NFR06 | ЧАСТИЧНО | `docs/BUILD.md`; сборка из клона репозитория по командам выше; `data/catalog/README.md` | Аудит лицензий ассетов, скриншоты |
-
-### Отложенные бонусы — не являются условиями релиза
-
-| Бонус | Требования | Состояние |
+| ID | Состояние | Доказательства |
 |---|---|---|
-| B1 — живые цены | история и сравнение продавцов из FR14, journey 3 | **Отложен.** В коде только точки расширения; `/api/v1/offers/**` отвечает 501 (`DesktopApiIntegrationTest.localHealthReportsServiceAndNoNetworkRoutesExist`) |
-| B2 — Qwen, сервер, туннель | FR11, FR12a, FR12b, FR12c, NFR03, journey 4 | **Отложен.** В `core` есть только классификатор ответа health (`HealthClassifierTest`), сетевого клиента нет; `/api/v1/assistant/**` отвечает 501 |
+| FR01 | PENDING Windows | В архиве проверены launcher, JRE, JAR и Electron entry. Запуск и завершение на чистой Windows ожидаются. |
+| FR02 | PASS Linux | 61 уникальная проверенная модель в восьми категориях. `CuratedDataTest`, Java и UI CRUD, атомарное отклонение плохого импорта. |
+| FR03 | PASS Linux | Java проверяет объединение диапазонов, сортировку и совместимые кандидаты. В живом UI проверены поиск Ryzen 7 по AM5 с пределом TDP, сравнение и пустая выдача. |
+| FR04 | PASS Linux | E2E подтверждает save → restart → reopen и повторный импорт. Регрессии библиотеки проверяют дублирование, удаление, импорт в новый ID и сохранение бюджета. |
+| FR05 | PASS Linux | Автотесты правил включая UNKNOWN при недостатке данных. E2E AM5/LGA1700 на тестовой фикстуре. На поставляемом каталоге Java сообщает конфликт ATX с Pop Mini Air RGB. |
+| FR06 | PASS Linux | E2E Studio ↔ Workspace сохраняет выбранную конфигурацию при переключении. |
+| FR07 | PASS Linux, Windows PENDING | Реальная 3D-сцена. Проверены облет, зум колесом, выбор узла и «Розбір». Проверка на Windows выполняется по #24. |
+| FR08 | PASS Linux | E2E рекомендация для новичка, живые шаги и поиск по локальному глоссарию, автоматический сценарий FR08/FR09. |
+| FR09 | PASS Linux | Реальный Java из чистого профиля: BALANCED 79 074 / 85 000, GAMING 107 877 / 110 000, WORKSTATION 184 860 / 190 000 ₴, все complete/PASS/FITS. При отключённом seed результат совместим, бюджет UNKNOWN, суммы нет. Тесты покрывают смешанные цены и ручное переопределение. |
+| FR10 | PASS превью Linux, 59/61 | 59 подтверждённых цен без осиротевших ID. RM850e и Arctic 420 Black честно показываются с неизвестной ценой. Импорт, даты и атомарный отказ проверены. Полное покрытие требует двух оставшихся цен. |
+| FR13 / FR14 | Вне P0 | В этом срезе доступны управление 3D и панель апгрейдов. |
+| NFR01 / NFR02 / NFR05 | Windows PENDING | Нужен замер производительности и проверка клавиатуры и контраста на целевой машине. |
+| NFR04 | Linux подтверждён частично | Локальный bind, IPC allowlist и ограничение окружения пакетной Java. Рендерер в живом Linux-прогоне не отправлял внешних HTTP(S)-запросов после загрузки. Контроль сети portable на Windows ожидается. |
+| NFR06 | Linux ZIP собран | Проверены структура, SHA-256 и источники входных ZIP. Полный аудит лицензий не повторялся. |
+
+[Отчёт #31 с командами и результатами по P0](https://github.com/michazaval/KURSOVA_ROBOTA/issues/31#issuecomment-7493467708).
+
+### Бонусы вне офлайн-превью
+
+B1 (живые цены) и B2 (онлайн-помощник) отложены. FR12b требует живых переходов ONLINE → OFFLINE → ONLINE через публичный туннель. Отчёт B2.5 зафиксировал получение HTTP 502.
 
 ## Smoke v0.1-preview на Windows
 
-Для превью выполнить [чек-лист из десяти шагов в #24](https://github.com/michazaval/KURSOVA_ROBOTA/issues/24#issuecomment-7347786279).
-Записать SHA-256 артефакта, Windows build, результат по каждому шагу и итоговый вердикт PASS/NO PASS. До прогона состояние PENDING. Черновой архив из `54cc09b` не содержит цен и более поздних изменений `develop`: после влития цен его нужно пересобрать и проверять новый.
-В релизных заметках h36 явно пометить сборку как `preview, not final`. Перечислить вошедшие в конкретный ZIP функции и данные, а также отсутствующие возможности. Полный P0 критерий проверяется на h48.
+Выполнить [десять шагов Windows smoke](../docs/defense/windows-check.md). В #24 записать SHA исходников, SHA-256 ZIP, версию Windows и GPU с драйвером, исход каждого шага и итоговый вердикт.
 
-Health-фикстуры [B2](fixtures/bonus-b2/health/README.md) относятся к #4 и не выполняются как условие офлайн-превью или P0 h48.
+[Health-фикстуры B2](fixtures/bonus-b2/health/README.md) относятся к бонусу и не входят в условия офлайн-превью.
