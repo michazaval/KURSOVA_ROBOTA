@@ -802,6 +802,16 @@ function buildGpu(
   return group;
 }
 
+// Nominal radiator lengths describe the fan mounting span, not the end-tank envelope.
+const AIO_FAN_LAYOUTS = new Map<number, { count: number; sizeMm: number }>([
+  [120, { count: 1, sizeMm: 120 }],
+  [140, { count: 1, sizeMm: 140 }],
+  [240, { count: 2, sizeMm: 120 }],
+  [280, { count: 2, sizeMm: 140 }],
+  [360, { count: 3, sizeMm: 120 }],
+  [420, { count: 3, sizeMm: 140 }],
+]);
+
 function buildCooler(
   component: ComponentDto,
   pal: ForgeMaterialPalette,
@@ -841,21 +851,26 @@ function buildCooler(
     pumpRing.position.set(0, 0, 0.049);
     group.add(pumpRing);
 
-    // Top-mounted 360mm radiator + 3x 120mm fans
+    // Keep a representative 360 mm layout for older or unsupported catalog values.
+    const nominalMm = component.specs.radiatorSizeMm ?? 360;
+    const fanLayout = AIO_FAN_LAYOUTS.get(nominalMm) ?? { count: 3, sizeMm: 120 };
+    const fanSize = fanLayout.sizeMm / 1000;
+    const radiatorLength = fanLayout.count * fanSize;
     const radY = 0.145;
     const radZ = 0.056;
     const radX = 0.058;
     const radiator = new THREE.Mesh(
-      createBeveledBoxGeometry(0.36, 0.028, 0.122, 0.002, 0.003),
+      createBeveledBoxGeometry(radiatorLength, 0.028, fanSize + 0.002, 0.002, 0.003),
       pal.heatsinkDark,
     );
     radiator.position.set(radX, radY, radZ);
     group.add(radiator);
 
-    for (let i = 0; i < 3; i += 1) {
-      const fan = createFanAssembly(0.048, 0.02, pal, spinningFans, true);
+    for (let i = 0; i < fanLayout.count; i += 1) {
+      const fan = createFanAssembly(fanSize * 0.4, 0.02, pal, spinningFans, true);
       fan.rotation.x = Math.PI / 2;
-      fan.position.set(radX - 0.114 + i * 0.114, radY - 0.024, radZ);
+      const offsetX = (i - (fanLayout.count - 1) / 2) * fanSize * 0.95;
+      fan.position.set(radX + offsetX, radY - 0.024, radZ);
       group.add(fan);
     }
 
@@ -872,8 +887,8 @@ function buildCooler(
       const curve = new THREE.CatmullRomCurve3([
         new THREE.Vector3(0.036, offset, 0.036),
         new THREE.Vector3(0.108, offset + 0.016, 0.09 + offset * 0.4),
-        new THREE.Vector3(0.188, 0.072 + offset * 0.5, 0.084),
-        new THREE.Vector3(radX + 0.155, radY - 0.012, radZ + offset),
+        new THREE.Vector3(radX + radiatorLength * 0.36, 0.072 + offset * 0.5, 0.084),
+        new THREE.Vector3(radX + radiatorLength / 2 - 0.025, radY - 0.012, radZ + offset),
       ]);
       const tube = new THREE.Mesh(
         new THREE.TubeGeometry(curve, 36, 0.0056, 12, false),

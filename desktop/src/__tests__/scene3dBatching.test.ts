@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { batchStaticMeshes, buildAssembledPC } from '../scene/components3d';
 import { createForgeMaterialPalette } from '../scene/materials';
+import { parseJavaComponentToDto } from '../data/apiClient';
 import { pickStarterSlotsFromCatalog } from '../data/buildSchema';
 import { formatIsoDateShortUk } from '../data/localPrices';
 import { CATEGORY_ORDER } from '../types/domain';
@@ -9,6 +10,53 @@ import type { ComponentCategory, ComponentDto } from '../types/domain';
 import { TEST_CATALOG } from './testFixtures';
 
 describe('FR13 / NFR01 Ultra 3D Static Draw-Call Batching & Scene Integrity (#32)', () => {
+  it.each([
+    [120, 120, 1],
+    [140, 140, 1],
+    [240, 120, 2],
+    [280, 140, 2],
+    [360, 120, 3],
+    [420, 140, 3],
+    [undefined, 120, 3],
+    [265, 120, 3],
+  ])('renders AIO size %s with %s mm fan mounts and %s spinning fans', (size, width, count) => {
+    const cooler = parseJavaComponentToDto({
+      id: 'scale-test-cooler',
+      name: 'Scale test cooler',
+      manufacturer: 'FORGE',
+      category: 'COOLER',
+      coolerType: 'AIO',
+      radiatorSizeMm: size,
+    });
+    expect(cooler).not.toBeNull();
+    const components = Object.fromEntries(
+      CATEGORY_ORDER.map(category => [category, category === 'COOLER' ? cooler : null]),
+    ) as Record<ComponentCategory, ComponentDto | null>;
+    const palette = createForgeMaterialPalette(true);
+    const assembly = buildAssembledPC(components, palette);
+    try {
+      const bounds = new THREE.Box3();
+      const vertex = new THREE.Vector3();
+      const group = assembly.slotGroups.COOLER!;
+      group.traverse(object => {
+        if (!(object instanceof THREE.Mesh) || object.material !== palette.heatsinkDark) return;
+        const positions = object.geometry.getAttribute('position');
+        for (let i = 0; i < positions.count; i += 1) {
+          // The radiator is the heatsink mesh above the pump in cooler-local space.
+          vertex.fromBufferAttribute(positions, i).add(object.position);
+          if (vertex.y > 0.1) bounds.expandByPoint(vertex);
+        }
+      });
+      expect(bounds.isEmpty()).toBe(false);
+      expect((bounds.max.x - bounds.min.x) * 1000).toBeCloseTo(width * count, 3);
+      expect((bounds.max.z - bounds.min.z) * 1000).toBeCloseTo(width + 2, 3);
+      expect(assembly.spinningFans.filter(fan => fan.userData.slot === 'COOLER')).toHaveLength(count);
+    } finally {
+      assembly.dispose();
+      palette.dispose();
+    }
+  });
+
   it('merges static submeshes sharing material and shadow flags while preserving dynamic rotors', () => {
     const group = new THREE.Group();
     const matA = new THREE.MeshStandardMaterial({ color: 0x222222 });
