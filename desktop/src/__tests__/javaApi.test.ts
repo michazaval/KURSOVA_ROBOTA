@@ -60,9 +60,11 @@ describe('javaApi bridge', () => {
   });
 
   it('gives a packaged Java process only the allowed inherited variables', async () => {
-    const hostile = ['JAVA_TOOL_OPTIONS', '_JAVA_OPTIONS', 'JDK_JAVA_OPTIONS', 'java_tool_options', 'CLASSPATH',
+    const windows = process.platform === 'win32';
+    const hostile = ['JAVA_TOOL_OPTIONS', '_JAVA_OPTIONS', 'JDK_JAVA_OPTIONS', 'CLASSPATH',
       'SPRING_APPLICATION_JSON', 'SERVER_ADDRESS', 'LOGGING_CONFIG', 'LD_PRELOAD_PROBE', 'FORGE_JAVA',
       'SOME_RANDOM_VARIABLE'];
+    if (!windows) hostile.push('java_tool_options');
     const script = `
       const http = require('node:http');
       const server = http.createServer((req, res) => res.end(JSON.stringify(process.env)))
@@ -83,18 +85,24 @@ describe('javaApi bridge', () => {
     vi.stubEnv('FORGE_API_TOKEN', 'inherited-token');
     try {
       const packaged = await seenByChild(true);
-      expect(hostile.filter((name) => name in packaged)).toEqual([]);
+      const unpackedNames = (env: NodeJS.ProcessEnv) => new Set(Object.keys(env).map(
+        (name) => windows ? name.toUpperCase() : name,
+      ));
+      expect(hostile.filter((name) => unpackedNames(packaged).has(name))).toEqual([]);
       const allowed = ['PATH', 'HOME', 'TMPDIR', 'LANG', 'LC_ALL', 'LC_CTYPE', 'SYSTEMROOT', 'WINDIR', 'SYSTEMDRIVE',
         'TEMP', 'TMP', 'USERPROFILE', 'FORGE_DATA_DIR', 'FORGE_API_PORT', 'FORGE_API_TOKEN',
         'FORGE_EXIT_ON_STDIN_CLOSE', 'FORGE_NETWORK_ENABLED'];
       // libuv on Windows adds a few system variables of its own
-      if (process.platform !== 'win32') {
+      if (windows) {
+        expect(unpackedNames(packaged).has('LANG')).toBe(false);
+      } else {
+        expect(packaged.LANG).toBe('C.UTF-8');
         expect(Object.keys(packaged).filter((name) => !allowed.includes(name))).toEqual([]);
       }
-      expect(packaged).toMatchObject({ LANG: 'C.UTF-8', FORGE_DATA_DIR: '/data', FORGE_API_PORT: '0' });
+      expect(packaged).toMatchObject({ FORGE_DATA_DIR: '/data', FORGE_API_PORT: '0' });
       expect(packaged.FORGE_API_TOKEN).toMatch(/^[0-9a-f]{64}$/);
       const development = await seenByChild(false);
-      expect(hostile.filter((name) => name in development)).toEqual(hostile);
+      expect(hostile.filter((name) => unpackedNames(development).has(name))).toEqual(hostile);
     } finally {
       vi.unstubAllEnvs();
     }
