@@ -1,19 +1,28 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useForge } from '../store/useForgeStore';
 
+/** Total intro length before the curtain starts to fade (ms). */
+const HOLD_MS = 1900;
+/** Curtain fade-out that reveals the studio underneath (ms). */
+const FADE_MS = 600;
+
 /**
- * Skippable / cancelable cinematic micro-intro (<= 1150ms, NFR05).
- * Automatically bypassed when Reduced Motion is active; dismissed instantly on click, Esc, or Space.
+ * Cinematic launch sequence (Design 1.0, #105): a spotlight blooms, an amber line draws,
+ * the FORGE wordmark resolves from blur, then the curtain fades to reveal the studio (~2.5 s).
+ * Skippable at any moment by click, Esc or Space; bypassed entirely with Reduced Motion (NFR05).
  */
 export const IntroCurtain: React.FC = () => {
   const { introVisible, dismissIntro, reducedMotion } = useForge();
+  const [leaving, setLeaving] = useState(false);
 
   useEffect(() => {
     if (!introVisible || reducedMotion) return;
-    const timer = setTimeout(() => {
-      dismissIntro();
-    }, 1050);
-    return () => clearTimeout(timer);
+    const fade = setTimeout(() => setLeaving(true), HOLD_MS);
+    const done = setTimeout(() => dismissIntro(), HOLD_MS + FADE_MS);
+    return () => {
+      clearTimeout(fade);
+      clearTimeout(done);
+    };
   }, [introVisible, reducedMotion, dismissIntro]);
 
   if (!introVisible || reducedMotion) return null;
@@ -24,20 +33,21 @@ export const IntroCurtain: React.FC = () => {
       aria-modal="true"
       aria-label="Вступна заставка FORGE"
       onClick={dismissIntro}
-      className="fixed inset-0 z-50 flex cursor-pointer flex-col items-center justify-center bg-[var(--bg-canvas)] transition-opacity duration-300"
+      className="fixed inset-0 z-50 flex cursor-pointer flex-col items-center justify-center overflow-hidden bg-[var(--bg-canvas)]"
+      style={{ opacity: leaving ? 0 : 1, transition: `opacity ${FADE_MS}ms var(--ease-editorial)` }}
     >
-      <div className="flex flex-col items-center gap-4">
-        <div className="h-px w-16 bg-[var(--accent)] opacity-75" />
-        <div className="text-[28px] font-semibold tracking-[0.38em] text-[var(--text-primary)]">
-          FORGE
-        </div>
-        <div className="text-[15px] tracking-[0.14em] text-[var(--text-muted)]">
+      <div aria-hidden="true" className="forge-intro-glow pointer-events-none absolute h-[70vmin] w-[70vmin] rounded-full" />
+      <div className="relative flex flex-col items-center gap-5">
+        <div className="forge-intro-line h-px w-24 bg-[var(--accent)]" />
+        <div className="forge-intro-wordmark forge-display text-[44px] font-extrabold text-[var(--text-primary)]">FORGE</div>
+        <div className="forge-intro-rise text-[17px] tracking-[0.12em] text-[var(--text-secondary)]">
           Конфігуратор персонального комп’ютера
         </div>
         <button
           type="button"
           onClick={dismissIntro}
-          className="mt-6 text-[14px] tracking-[0.04em] text-[var(--text-secondary)] transition-colors hover:text-[var(--text-primary)]"
+          className="forge-intro-rise mt-8 text-[14px] tracking-[0.04em] text-[var(--text-muted)] transition-colors hover:text-[var(--text-primary)]"
+          style={{ animationDelay: '900ms' }}
         >
           Натисніть, Space або Esc, щоб пропустити
         </button>

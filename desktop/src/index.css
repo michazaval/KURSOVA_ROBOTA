@@ -206,3 +206,35 @@ select:focus-visible {
 .forge-enter {
   animation: forgeFadeIn 220ms var(--ease-editorial) both;
 }
+
+/* Launch sequence (#105) — skipped entirely with Reduced Motion */
+@keyframes forgeIntroGlow {
+  from { opacity: 0; transform: scale(0.55); }
+  to { opacity: 1; transform: scale(1); }
+}
+@keyframes forgeIntroLine {
+  from { transform: scaleX(0); opacity: 0; }
+  to { transform: scaleX(1); opacity: 0.9; }
+}
+@keyframes forgeIntroWordmark {
+  from { opacity: 0; letter-spacing: 0.9em; filter: blur(10px); }
+  to { opacity: 1; letter-spacing: 0.34em; filter: blur(0); }
+}
+@keyframes forgeIntroRise {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.forge-intro-glow {
+  background: radial-gradient(circle, rgba(245, 165, 36, 0.16) 0%, rgba(44, 49, 60, 0.55) 38%, transparent 70%);
+  animation: forgeIntroGlow 1400ms var(--ease-editorial) both;
+}
+.forge-intro-line {
+  transform-origin: center;
+  animation: forgeIntroLine 700ms var(--ease-editorial) 150ms both;
+}
+.forge-intro-wordmark {
+  animation: forgeIntroWordmark 1100ms var(--ease-editorial) 250ms both;
+}
+.forge-intro-rise {
+  animation: forgeIntroRise 700ms var(--ease-editorial) 700ms both;
+}
