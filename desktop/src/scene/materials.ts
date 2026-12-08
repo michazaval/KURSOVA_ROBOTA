@@ -356,17 +356,17 @@ export function createForgeMaterialPalette(accentLighting: boolean): ForgeMateri
   const textures = [brushedTex, pcbTex, gpuBackTex, pumpTex];
 
   const caseChassis = new THREE.MeshStandardMaterial({
-    color: 0x161920,
-    metalness: 0.72,
-    roughness: 0.38,
+    color: 0x1b1e25,
+    metalness: 0.35,
+    roughness: 0.55,
     roughnessMap: brushedTex,
     envMapIntensity: 0.95,
   });
 
   const caseTrim = new THREE.MeshStandardMaterial({
-    color: 0x323744,
-    metalness: 0.88,
-    roughness: 0.24,
+    color: 0x3a3f4b,
+    metalness: 0.6,
+    roughness: 0.34,
     roughnessMap: brushedTex,
     envMapIntensity: 1.35,
   });

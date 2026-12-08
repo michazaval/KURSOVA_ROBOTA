@@ -242,6 +242,16 @@ function createFanAssembly(
   return group;
 }
 
+/** Case outer dimensions in metres (front is +X); shared by the case and parts that mount to it. */
+export function caseDims(archetype: string | undefined) {
+  const isCompact = archetype === 'case-compact-atx';
+  const isPanoramic = archetype === 'case-panoramic';
+  const L = isCompact ? 0.415 : isPanoramic ? 0.475 : 0.455;
+  const H = isCompact ? 0.45 : 0.475;
+  const W = isPanoramic ? 0.26 : 0.225;
+  return { L, H, W, baseY: 0.022, t: 0.011, isCompact, isPanoramic };
+}
+
 function buildCase(
   component: ComponentDto | null,
   pal: ForgeMaterialPalette,
@@ -249,13 +259,7 @@ function buildCase(
 ): { group: THREE.Group; glassPanel: THREE.Group } {
   const group = new THREE.Group();
   const archetype = component?.model3d ?? 'case-mesh-atx';
-  const isCompact = archetype === 'case-compact-atx';
-  const isPanoramic = archetype === 'case-panoramic';
-
-  const L = isCompact ? 0.415 : isPanoramic ? 0.475 : 0.455;
-  const H = isCompact ? 0.45 : 0.475;
-  const W = isPanoramic ? 0.26 : 0.225;
-  const t = 0.011;
+  const { L, H, W, t, isCompact, isPanoramic } = caseDims(archetype);
 
   // Machined aluminum vibration-damped feet with chrome ring collar
   const footGeo = new THREE.CylinderGeometry(0.02, 0.022, 0.022, 24);
@@ -349,7 +353,7 @@ function buildCase(
   const shroudL = isPanoramic ? L * 0.65 : L - 0.055;
   const shroudTop = new THREE.Mesh(
     createBeveledBoxGeometry(shroudL, 0.008, W - 0.024, 0.0015, 0.002),
-    pal.caseTrim,
+    pal.caseChassis,
   );
   shroudTop.position.set(-L / 2 + shroudL / 2 + 0.014, baseY + shroudH, 0.006);
   const shroudSide = new THREE.Mesh(new THREE.BoxGeometry(shroudL, shroudH, 0.007), pal.caseChassis);
@@ -806,6 +810,7 @@ function buildCooler(
   component: ComponentDto,
   pal: ForgeMaterialPalette,
   spinningFans: THREE.Object3D[],
+  mount: { radiatorTopY: number; radiatorFrontX: number; maxRadiatorLen: number },
 ): THREE.Group {
   const group = new THREE.Group();
   const geom = coolerGeometry(component.specs);
@@ -843,16 +848,17 @@ function buildCooler(
     group.add(pumpRing);
 
     // Top-mounted radiator sized from the catalog spec (120/240/280/360/420 mm), front edge fixed
-    const radLen = geom.radiatorMm / 1000 + 0.03;
+    // Radiator hangs just under the case top panel (mount values are in this group's local space)
+    const radLen = Math.min(geom.radiatorMm / 1000 + 0.03, mount.maxRadiatorLen);
     const fanPitch = geom.fanMm / 1000;
     const radWidth = fanPitch + 0.002;
-    const radY = 0.145;
+    const radY = mount.radiatorTopY - 0.014;
     const radZ = 0.056;
-    const radFront = -0.122;
+    const radFront = mount.radiatorFrontX;
     const radX = radFront + radLen / 2;
     const radiator = new THREE.Mesh(
       createBeveledBoxGeometry(radLen, 0.028, radWidth, 0.002, 0.003),
-      pal.heatsinkDark,
+      pal.caseChassis,
     );
     radiator.position.set(radX, radY, radZ);
     group.add(radiator);
@@ -1045,8 +1051,17 @@ export function buildAssembledPC(
   }
 
   if (components.COOLER) {
-    const cooler = buildCooler(components.COOLER, pal, spinningFans);
-    cooler.position.set(moboOrigin.x - 0.018, moboOrigin.y + 0.068, moboOrigin.z + 0.015);
+    const coolerPos = new THREE.Vector3(moboOrigin.x - 0.018, moboOrigin.y + 0.068, moboOrigin.z + 0.015);
+    const dims = caseDims(components.CASE?.model3d);
+    const innerTop = dims.baseY + dims.H - dims.t - 0.004;
+    const innerRear = -dims.L / 2 + dims.t + 0.012;
+    const innerFront = dims.L / 2 - dims.t - 0.06;
+    const cooler = buildCooler(components.COOLER, pal, spinningFans, {
+      radiatorTopY: innerTop - coolerPos.y,
+      radiatorFrontX: innerRear - coolerPos.x,
+      maxRadiatorLen: innerFront - innerRear,
+    });
+    cooler.position.copy(coolerPos);
     slotGroups.COOLER = cooler;
     basePositions.set('COOLER', cooler.position.clone());
     root.add(cooler);
