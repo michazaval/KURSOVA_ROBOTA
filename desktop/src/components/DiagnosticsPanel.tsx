@@ -65,15 +65,15 @@ export const DiagnosticsPanel: React.FC<{ compact?: boolean }> = ({ compact = fa
     return (
       <section aria-label="Діагностика сумісності" className="flex flex-col gap-2.5">
         <div className="flex items-center justify-between gap-2">
-          <span className="text-[10px] font-medium tracking-[0.12em] uppercase text-[var(--text-muted)]">
+          <span className="text-[13px] font-medium tracking-[0.12em] uppercase text-[var(--text-muted)]">
             Діагностика
           </span>
-          <span className="rounded-[var(--radius-pill)] border border-zinc-500/20 bg-zinc-500/10 px-2 py-0.5 font-mono text-[10px] font-semibold text-[var(--status-na)]">
+          <span className="rounded-[var(--radius-pill)] border border-zinc-500/20 bg-zinc-500/10 px-2 py-0.5 font-mono text-[13px] font-semibold text-[var(--status-na)]">
             {isIdleEmpty ? 'ПОРОЖНЯ' : 'ОЧІКУВАННЯ'}
           </span>
         </div>
         {isIdleEmpty ? (
-          <div className="flex flex-col gap-2 rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2.5 text-[11px] leading-relaxed text-[var(--text-secondary)]">
+          <div className="flex flex-col gap-2 rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2.5 text-[14px] leading-relaxed text-[var(--text-secondary)]">
             <span>
               Збірка поки що порожня — додайте перший компонент у каталозі або відкрийте офлайн-гід,
               щоб підібрати сумісну конфігурацію.
@@ -82,14 +82,14 @@ export const DiagnosticsPanel: React.FC<{ compact?: boolean }> = ({ compact = fa
               <button
                 type="button"
                 onClick={() => setGuideOpen(true)}
-                className="forge-btn forge-btn-accent !px-2.5 !py-1 text-[10.5px]"
+                className="forge-btn forge-btn-accent !px-2.5 !py-1 text-[13.5px]"
               >
                 Відкрити «Гід»
               </button>
               <button
                 type="button"
                 onClick={() => setLayout('workspace')}
-                className="forge-btn !px-2.5 !py-1 text-[10.5px]"
+                className="forge-btn !px-2.5 !py-1 text-[13.5px]"
               >
                 До каталогу
               </button>
@@ -98,7 +98,7 @@ export const DiagnosticsPanel: React.FC<{ compact?: boolean }> = ({ compact = fa
         ) : (
           <div
             role={validationErrorUk ? 'alert' : undefined}
-            className={`flex flex-col gap-2 rounded-[var(--radius-control)] border px-3 py-2.5 text-[11px] leading-relaxed ${
+            className={`flex flex-col gap-2 rounded-[var(--radius-control)] border px-3 py-2.5 text-[14px] leading-relaxed ${
               validationErrorUk
                 ? 'border-red-500/35 bg-red-500/10 text-[var(--status-conflict)]'
                 : 'border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-muted)]'
@@ -107,14 +107,14 @@ export const DiagnosticsPanel: React.FC<{ compact?: boolean }> = ({ compact = fa
             <span>{validationErrorUk ?? 'Синхронізація збірки з локальним Java Core…'}</span>
             {validationErrorUk && (
               <>
-                <span className="text-[10.5px] text-[var(--text-secondary)]">
+                <span className="text-[13.5px] text-[var(--text-secondary)]">
                   Локальні зміни збірки збережено — натисніть кнопку нижче, щоб відновити перевірку
                   сумісності.
                 </span>
                 <button
                   type="button"
                   onClick={retryJavaConnection}
-                  className="forge-btn self-start !px-2.5 !py-1 text-[10.5px]"
+                  className="forge-btn self-start !px-2.5 !py-1 text-[13.5px]"
                 >
                   Повторити підключення
                 </button>
@@ -140,17 +140,17 @@ export const DiagnosticsPanel: React.FC<{ compact?: boolean }> = ({ compact = fa
     <section aria-label="Діагностика сумісності" className="flex flex-col gap-3">
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <span className="text-[10px] font-medium tracking-[0.12em] uppercase text-[var(--text-muted)]">
+          <span className="text-[13px] font-medium tracking-[0.12em] uppercase text-[var(--text-muted)]">
             Діагностика
           </span>
           <span
-            className={`rounded-[var(--radius-pill)] border px-2 py-0.5 font-mono text-[10px] font-semibold ${overall.bgClass}`}
+            className={`rounded-[var(--radius-pill)] border px-2 py-0.5 font-mono text-[13px] font-semibold ${overall.bgClass}`}
             style={{ color: overall.colorVar }}
           >
             {overall.label}
           </span>
         </div>
-        <span className="font-mono text-[10px] text-[var(--text-muted)]">
+        <span className="font-mono text-[13px] text-[var(--text-muted)]">
           {validation.estimatedPowerW !== null && validation.recommendedPsuW !== null
             ? `${validation.estimatedPowerW} Вт · БЖ ≥${validation.recommendedPsuW} Вт`
             : 'Потужність: невідомо'}
@@ -159,14 +159,14 @@ export const DiagnosticsPanel: React.FC<{ compact?: boolean }> = ({ compact = fa
 
       {/* Claude PR #6 CompatibilityReport rule: distinguish verifiedCompatible vs incomplete/unverified */}
       {!validation.complete && (
-        <div className="rounded-[var(--radius-control)] border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-[11px] leading-relaxed text-[var(--status-warning)]">
+        <div className="rounded-[var(--radius-control)] border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-[14px] leading-relaxed text-[var(--status-warning)]">
           Збірка неповна (бракує:{' '}
           {validation.missingCategories.map((c) => CATEGORY_META[c].shortUk).join(', ')}) — вердикт
           сумісності попередній.
         </div>
       )}
       {validation.unverifiedComponentIds.length > 0 && (
-        <div className="rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2 text-[11px] leading-relaxed text-[var(--text-secondary)]">
+        <div className="rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2 text-[14px] leading-relaxed text-[var(--text-secondary)]">
           Примітка (FR05): перевірено на основі неперевірених специфікацій (
           {validation.unverifiedComponentIds.length} UNVERIFIED).
         </div>
@@ -174,7 +174,7 @@ export const DiagnosticsPanel: React.FC<{ compact?: boolean }> = ({ compact = fa
 
       <div className="flex flex-col gap-2">
         {build.entries.length === 0 ? (
-          <div className="flex flex-col gap-2 rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2.5 text-[11px] leading-relaxed text-[var(--text-secondary)]">
+          <div className="flex flex-col gap-2 rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2.5 text-[14px] leading-relaxed text-[var(--text-secondary)]">
             <span>
               Збірка поки що порожня — додайте перший компонент у каталозі або відкрийте офлайн-гід,
               щоб підібрати сумісну конфігурацію.
@@ -183,14 +183,14 @@ export const DiagnosticsPanel: React.FC<{ compact?: boolean }> = ({ compact = fa
               <button
                 type="button"
                 onClick={() => setGuideOpen(true)}
-                className="forge-btn forge-btn-accent !px-2.5 !py-1 text-[10.5px]"
+                className="forge-btn forge-btn-accent !px-2.5 !py-1 text-[13.5px]"
               >
                 Відкрити «Гід»
               </button>
               <button
                 type="button"
                 onClick={() => setLayout('workspace')}
-                className="forge-btn !px-2.5 !py-1 text-[10.5px]"
+                className="forge-btn !px-2.5 !py-1 text-[13.5px]"
               >
                 До каталогу
               </button>
@@ -211,16 +211,16 @@ export const DiagnosticsPanel: React.FC<{ compact?: boolean }> = ({ compact = fa
                       <SeverityIcon severity={issue.severity} />
                     </div>
                     <div className="min-w-0">
-                      <div className="text-[12px] font-medium leading-snug text-[var(--text-primary)]">
+                      <div className="text-[15px] font-medium leading-snug text-[var(--text-primary)]">
                         {issue.titleUk}
                       </div>
                       {!compact && (
-                        <p className="mt-1 text-[11px] leading-relaxed text-[var(--text-secondary)]">
+                        <p className="mt-1 text-[14px] leading-relaxed text-[var(--text-secondary)]">
                           {issue.explanationUk}
                         </p>
                       )}
                       {issue.recommendationUk && (
-                        <p className="mt-1.5 text-[11px] leading-snug text-[var(--text-primary)] opacity-90">
+                        <p className="mt-1.5 text-[14px] leading-snug text-[var(--text-primary)] opacity-90">
                           Рішення: {issue.recommendationUk}
                         </p>
                       )}
@@ -228,7 +228,7 @@ export const DiagnosticsPanel: React.FC<{ compact?: boolean }> = ({ compact = fa
                         {issue.affectedSlots.map((slot) => (
                           <span
                             key={slot}
-                            className="rounded-[6px] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-1.5 py-0.5 font-mono text-[9.5px] uppercase text-[var(--text-secondary)]"
+                            className="rounded-[6px] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-1.5 py-0.5 font-mono text-[12.5px] uppercase text-[var(--text-secondary)]"
                           >
                             {CATEGORY_META[slot].shortUk}
                           </span>

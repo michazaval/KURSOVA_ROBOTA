@@ -46,7 +46,7 @@ export const ForgeWordmark: React.FC = () => (
       />
       <rect x="15.5" y="15.5" width="2.5" height="2.5" fill="var(--accent)" />
     </svg>
-    <span className="text-[14px] font-semibold tracking-[0.24em] text-[var(--text-primary)]">
+    <span className="text-[17px] font-semibold tracking-[0.24em] text-[var(--text-primary)]">
       FORGE
     </span>
   </div>

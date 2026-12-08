@@ -31,13 +31,13 @@ export const IntroCurtain: React.FC = () => {
         <div className="text-[28px] font-semibold tracking-[0.38em] text-[var(--text-primary)]">
           FORGE
         </div>
-        <div className="text-xs tracking-[0.14em] text-[var(--text-muted)]">
+        <div className="text-[15px] tracking-[0.14em] text-[var(--text-muted)]">
           Конфігуратор персонального комп’ютера
         </div>
         <button
           type="button"
           onClick={dismissIntro}
-          className="mt-6 text-[11px] tracking-[0.04em] text-[var(--text-secondary)] transition-colors hover:text-[var(--text-primary)]"
+          className="mt-6 text-[14px] tracking-[0.04em] text-[var(--text-secondary)] transition-colors hover:text-[var(--text-primary)]"
         >
           Натисніть, Space або Esc, щоб пропустити
         </button>

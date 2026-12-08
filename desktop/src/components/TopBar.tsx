@@ -136,7 +136,7 @@ export const TopBar: React.FC = () => {
           onClick={() => setLayout('studio')}
           aria-pressed={layout === 'studio'}
           title="Студія (Alt+1)"
-          className={`flex items-center gap-1.5 rounded-[var(--radius-pill)] px-3.5 py-1 text-[12px] font-medium tracking-[-0.005em] transition-all ${
+          className={`flex items-center gap-1.5 rounded-[var(--radius-pill)] px-3.5 py-1 text-[15px] font-medium tracking-[-0.005em] transition-all ${
             layout === 'studio'
               ? 'bg-[var(--bg-surface-hover)] text-[var(--text-primary)] shadow-[inset_0_0_0_1px_var(--border-strong),0_2px_8px_rgba(0,0,0,0.35)]'
               : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
@@ -150,7 +150,7 @@ export const TopBar: React.FC = () => {
           onClick={() => setLayout('workspace')}
           aria-pressed={layout === 'workspace'}
           title="Робоча область (Alt+2)"
-          className={`flex items-center gap-1.5 rounded-[var(--radius-pill)] px-3.5 py-1 text-[12px] font-medium tracking-[-0.005em] transition-all ${
+          className={`flex items-center gap-1.5 rounded-[var(--radius-pill)] px-3.5 py-1 text-[15px] font-medium tracking-[-0.005em] transition-all ${
             layout === 'workspace'
               ? 'bg-[var(--bg-surface-hover)] text-[var(--text-primary)] shadow-[inset_0_0_0_1px_var(--border-strong),0_2px_8px_rgba(0,0,0,0.35)]'
               : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
@@ -287,7 +287,7 @@ export const TopBar: React.FC = () => {
     {showBuildImportBanner && buildImportErrorUk && (
       <div
         role="alert"
-        className="relative z-30 flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-red-500/35 bg-red-950/85 px-5 py-2.5 text-xs text-[var(--text-primary)] backdrop-blur-md"
+        className="relative z-30 flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-red-500/35 bg-red-950/85 px-5 py-2.5 text-[15px] text-[var(--text-primary)] backdrop-blur-md"
       >
         <div className="flex min-w-0 items-start gap-2.5">
           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-[var(--status-conflict)]" />
@@ -295,10 +295,10 @@ export const TopBar: React.FC = () => {
             <div className="font-semibold text-[var(--status-conflict)]">
               Не вдалося імпортувати збірку JSON
             </div>
-            <div className="mt-0.5 break-words font-mono text-[11px] text-[var(--text-primary)]">
+            <div className="mt-0.5 break-words font-mono text-[14px] text-[var(--text-primary)]">
               {buildImportErrorUk}
             </div>
-            <div className="mt-0.5 text-[11px] text-[var(--text-secondary)]">
+            <div className="mt-0.5 text-[14px] text-[var(--text-secondary)]">
               {BUILD_IMPORT_NEXT_ACTION_UK}
             </div>
           </div>
@@ -307,7 +307,7 @@ export const TopBar: React.FC = () => {
           <button
             type="button"
             onClick={() => jsonInputRef.current?.click()}
-            className="forge-btn !px-2.5 !py-1 text-[11px]"
+            className="forge-btn !px-2.5 !py-1 text-[14px]"
           >
             Обрати інший JSON
           </button>
@@ -326,7 +326,7 @@ export const TopBar: React.FC = () => {
     {showStudioCsvBanner && csvImportErrorUk && (
       <div
         role="alert"
-        className="relative z-30 flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-red-500/35 bg-red-950/85 px-5 py-2.5 text-xs text-[var(--text-primary)] backdrop-blur-md"
+        className="relative z-30 flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-red-500/35 bg-red-950/85 px-5 py-2.5 text-[15px] text-[var(--text-primary)] backdrop-blur-md"
       >
         <div className="flex min-w-0 items-start gap-2.5">
           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-[var(--status-conflict)]" />
@@ -334,10 +334,10 @@ export const TopBar: React.FC = () => {
             <div className="font-semibold text-[var(--status-conflict)]">
               Помилка імпорту CSV-файлу цін
             </div>
-            <div className="mt-0.5 break-words font-mono text-[11px] text-[var(--text-primary)]">
+            <div className="mt-0.5 break-words font-mono text-[14px] text-[var(--text-primary)]">
               {csvImportErrorUk}
             </div>
-            <div className="mt-0.5 text-[11px] text-[var(--text-secondary)]">
+            <div className="mt-0.5 text-[14px] text-[var(--text-secondary)]">
               {CSV_IMPORT_NEXT_ACTION_UK}
             </div>
           </div>
@@ -346,7 +346,7 @@ export const TopBar: React.FC = () => {
           <button
             type="button"
             onClick={() => csvInputRef.current?.click()}
-            className="forge-btn !px-2.5 !py-1 text-[11px]"
+            className="forge-btn !px-2.5 !py-1 text-[14px]"
           >
             Спробувати інший CSV
           </button>

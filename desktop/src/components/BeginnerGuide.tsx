@@ -432,10 +432,10 @@ export const BeginnerGuide: React.FC = () => {
         <div className="flex items-center gap-2">
           <Compass className="h-4 w-4 text-[var(--accent)]" strokeWidth={1.8} />
           <div>
-            <h2 className="text-xs font-semibold tracking-wide text-[var(--text-primary)]">
+            <h2 className="text-[15px] font-semibold tracking-wide text-[var(--text-primary)]">
               Офлайн-гід та рекомендації Java Core
             </h2>
-            <p className="font-mono text-[10px] text-[var(--text-muted)]">
+            <p className="font-mono text-[13px] text-[var(--text-muted)]">
               FR08 / FR09 · Працює повністю офлайн
             </p>
           </div>
@@ -462,7 +462,7 @@ export const BeginnerGuide: React.FC = () => {
           role="tab"
           aria-selected={tab === 'presets'}
           onClick={() => setTab('presets')}
-          className={`flex items-center gap-1.5 border-b-2 px-3 pb-2 text-xs font-medium transition-colors ${
+          className={`flex items-center gap-1.5 border-b-2 px-3 pb-2 text-[15px] font-medium transition-colors ${
             tab === 'presets'
               ? 'border-[var(--accent)] text-[var(--text-primary)]'
               : 'border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
@@ -476,7 +476,7 @@ export const BeginnerGuide: React.FC = () => {
           role="tab"
           aria-selected={tab === 'steps'}
           onClick={() => setTab('steps')}
-          className={`flex items-center gap-1.5 border-b-2 px-3 pb-2 text-xs font-medium transition-colors ${
+          className={`flex items-center gap-1.5 border-b-2 px-3 pb-2 text-[15px] font-medium transition-colors ${
             tab === 'steps'
               ? 'border-[var(--accent)] text-[var(--text-primary)]'
               : 'border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
@@ -485,7 +485,7 @@ export const BeginnerGuide: React.FC = () => {
           <ListChecks className="h-3.5 w-3.5" />
           <span>Крок за кроком</span>
           {stepStats.total > 0 && (
-            <span className="rounded-full bg-[var(--bg-surface)] px-1.5 py-0.2 font-mono text-[9.5px] text-[var(--accent)]">
+            <span className="rounded-full bg-[var(--bg-surface)] px-1.5 py-0.2 font-mono text-[12.5px] text-[var(--accent)]">
               {stepStats.done}/{stepStats.total}
             </span>
           )}
@@ -495,7 +495,7 @@ export const BeginnerGuide: React.FC = () => {
           role="tab"
           aria-selected={tab === 'glossary'}
           onClick={() => setTab('glossary')}
-          className={`flex items-center gap-1.5 border-b-2 px-3 pb-2 text-xs font-medium transition-colors ${
+          className={`flex items-center gap-1.5 border-b-2 px-3 pb-2 text-[15px] font-medium transition-colors ${
             tab === 'glossary'
               ? 'border-[var(--accent)] text-[var(--text-primary)]'
               : 'border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
@@ -514,7 +514,7 @@ export const BeginnerGuide: React.FC = () => {
             <div className="forge-surface flex flex-col gap-1.5 p-3">
               <label
                 htmlFor="forge-guide-budget"
-                className="text-[10px] font-medium tracking-[0.08em] uppercase text-[var(--text-muted)]"
+                className="text-[13px] font-medium tracking-[0.08em] uppercase text-[var(--text-muted)]"
               >
                 Цільовий бюджет для підбору (₴, опціонально)
               </label>
@@ -534,7 +534,7 @@ export const BeginnerGuide: React.FC = () => {
                   const num = Number(val);
                   setBudgetUah(Number.isFinite(num) && num > 0 ? num : null);
                 }}
-                className="w-full rounded-[8px] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 py-1.5 font-mono text-xs text-[var(--text-primary)]"
+                className="w-full rounded-[8px] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 py-1.5 font-mono text-[15px] text-[var(--text-primary)]"
               />
             </div>
 
@@ -557,13 +557,13 @@ export const BeginnerGuide: React.FC = () => {
                     ? 'text-[var(--status-pass)]'
                     : 'text-[var(--status-unknown)]';
               return (
-                <div className="rounded-[var(--radius-control)] border border-[var(--accent-border)] bg-[var(--accent-muted)] p-3 text-[11px] leading-relaxed">
+                <div className="rounded-[var(--radius-control)] border border-[var(--accent-border)] bg-[var(--accent-muted)] p-3 text-[14px] leading-relaxed">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="font-mono text-[10px] font-semibold uppercase text-[var(--accent)]">
+                    <span className="font-mono text-[13px] font-semibold uppercase text-[var(--accent)]">
                       Звіт Java Recommendation ({lastResult.purpose}) ·{' '}
                       {PURPOSE_LABELS_UK[lastResult.purpose]}
                     </span>
-                    <span className={`font-mono text-[10px] ${reportOutdated ? 'text-[var(--text-muted)]' : recBudgetColorClass}`}>
+                    <span className={`font-mono text-[13px] ${reportOutdated ? 'text-[var(--text-muted)]' : recBudgetColorClass}`}>
                       {reportOutdated ? 'звіт застарів' : recBudgetLabel}
                     </span>
                   </div>
@@ -574,7 +574,7 @@ export const BeginnerGuide: React.FC = () => {
                   ) : (
                   <>
                   {(recStatus === 'FITS' || recStatus === 'OVER') && lastResult.budget?.qualifierUk && (
-                    <p className={`mt-1 font-mono text-[10px] ${recBudgetColorClass}`}>
+                    <p className={`mt-1 font-mono text-[13px] ${recBudgetColorClass}`}>
                       {lastResult.budget.qualifierUk}
                     </p>
                   )}
@@ -596,7 +596,7 @@ export const BeginnerGuide: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => setTab('steps')}
-                      className="forge-btn forge-btn-accent !px-2.5 !py-1 text-[11px]"
+                      className="forge-btn forge-btn-accent !px-2.5 !py-1 text-[14px]"
                     >
                       <ListChecks className="h-3.5 w-3.5" />
                       <span>Пройти кроки з поясненнями →</span>
@@ -608,7 +608,7 @@ export const BeginnerGuide: React.FC = () => {
                           setLayout('workspace');
                           setGuideOpen(false);
                         }}
-                        className="forge-btn !px-2.5 !py-1 text-[11px]"
+                        className="forge-btn !px-2.5 !py-1 text-[14px]"
                       >
                         Ввести ручні ціни / CSV
                       </button>
@@ -627,14 +627,14 @@ export const BeginnerGuide: React.FC = () => {
                   className="forge-surface flex flex-col gap-2 p-3 transition-colors hover:border-[var(--border-strong)]"
                 >
                   <div>
-                    <div className="text-xs font-semibold text-[var(--text-primary)]">
+                    <div className="text-[15px] font-semibold text-[var(--text-primary)]">
                       {card.titleUk}
                     </div>
-                    <div className="text-[11px] text-[var(--text-secondary)]">
+                    <div className="text-[14px] text-[var(--text-secondary)]">
                       {card.subtitleUk}
                     </div>
                   </div>
-                  <p className="text-[11px] leading-relaxed text-[var(--text-muted)]">
+                  <p className="text-[14px] leading-relaxed text-[var(--text-muted)]">
                     {card.explanationUk}
                   </p>
                   <div className="flex items-center justify-between pt-1">
@@ -655,7 +655,7 @@ export const BeginnerGuide: React.FC = () => {
                       type="button"
                       disabled={loadingPurpose !== null}
                       onClick={() => void handleRunRecommendation(card.purpose, card.titleUk, true)}
-                      className="text-[11px] text-[var(--text-secondary)] underline-offset-4 hover:text-[var(--text-primary)] hover:underline"
+                      className="text-[14px] text-[var(--text-secondary)] underline-offset-4 hover:text-[var(--text-primary)] hover:underline"
                     >
                       У таблицю →
                     </button>
@@ -672,13 +672,13 @@ export const BeginnerGuide: React.FC = () => {
             {guidesErrorUk ? (
               <div
                 role="alert"
-                className="forge-surface flex flex-col gap-2.5 border-red-500/35 bg-red-500/10 p-3.5 text-xs"
+                className="forge-surface flex flex-col gap-2.5 border-red-500/35 bg-red-500/10 p-3.5 text-[15px]"
               >
                 <div className="flex items-center gap-2 font-semibold text-[var(--status-conflict)]">
                   <AlertCircle className="h-4 w-4 shrink-0" />
                   <span>Покроковий гід недоступний</span>
                 </div>
-                <p className="text-[11.5px] text-[var(--text-secondary)]">{guidesErrorUk}</p>
+                <p className="text-[14.5px] text-[var(--text-secondary)]">{guidesErrorUk}</p>
                 <div>
                   <button
                     type="button"
@@ -691,7 +691,7 @@ export const BeginnerGuide: React.FC = () => {
                 </div>
               </div>
             ) : guidesLoading && !activeGuide ? (
-              <div className="flex items-center justify-center gap-2 py-10 text-xs text-[var(--text-secondary)]">
+              <div className="flex items-center justify-center gap-2 py-10 text-[15px] text-[var(--text-secondary)]">
                 <Loader2 className="h-4 w-4 animate-spin text-[var(--accent)]" />
                 <span>Завантаження гідів із Java Core…</span>
               </div>
@@ -706,7 +706,7 @@ export const BeginnerGuide: React.FC = () => {
                         type="button"
                         aria-pressed={selectedGuideId === g.id}
                         onClick={() => setSelectedGuideId(g.id)}
-                        className={`rounded-[8px] border px-2.5 py-1 text-[11px] font-medium transition-colors ${
+                        className={`rounded-[8px] border px-2.5 py-1 text-[14px] font-medium transition-colors ${
                           selectedGuideId === g.id
                             ? 'border-[var(--accent-border)] bg-[var(--accent-muted)] text-[var(--text-primary)]'
                             : 'border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
@@ -721,24 +721,24 @@ export const BeginnerGuide: React.FC = () => {
                 {/* Guide summary + progress */}
                 <div className="forge-surface flex flex-col gap-2 p-3">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-semibold text-[var(--text-primary)]">
+                    <span className="text-[15px] font-semibold text-[var(--text-primary)]">
                       {activeGuide.title}
                     </span>
-                    <span className="font-mono text-[10px] text-[var(--accent)]">
+                    <span className="font-mono text-[13px] text-[var(--accent)]">
                       {activeGuide.audience === 'BEGINNER' ? 'Новачок' : 'Експерт'}
                     </span>
                   </div>
-                  <p className="text-[11px] leading-relaxed text-[var(--text-muted)]">
+                  <p className="text-[14px] leading-relaxed text-[var(--text-muted)]">
                     {activeGuide.summary}
                   </p>
                   {syncedProgress?.ok === false && (
-                    <p role="status" className="text-[11px] text-[var(--text-secondary)]">
+                    <p role="status" className="text-[14px] text-[var(--text-secondary)]">
                       Java Core не оновила прогрес. Показано компоненти поточної збірки.
                     </p>
                   )}
                   {stepStats.total > 0 && (
                     <div className="flex flex-col gap-1">
-                      <div className="flex items-center justify-between font-mono text-[10px] text-[var(--text-secondary)]">
+                      <div className="flex items-center justify-between font-mono text-[13px] text-[var(--text-secondary)]">
                         <span>Прогрес збірки</span>
                         <span>
                           {stepStats.done} / {stepStats.total} категорій
@@ -777,7 +777,7 @@ export const BeginnerGuide: React.FC = () => {
                         role="tab"
                         aria-selected={isActive}
                         onClick={() => setStepIndex(idx)}
-                        className={`inline-flex items-center gap-1 rounded-[8px] border px-2 py-1 font-mono text-[10.5px] transition-colors ${
+                        className={`inline-flex items-center gap-1 rounded-[8px] border px-2 py-1 font-mono text-[13.5px] transition-colors ${
                           isActive
                             ? 'border-[var(--accent-border)] bg-[var(--accent-muted)] text-[var(--text-primary)]'
                             : isDone
@@ -802,13 +802,13 @@ export const BeginnerGuide: React.FC = () => {
                 <div className="forge-surface flex flex-col gap-3 p-3.5">
                   <div className="flex items-start justify-between gap-2">
                     <div>
-                      <div className="font-mono text-[10px] uppercase tracking-[0.08em] text-[var(--accent)]">
+                      <div className="font-mono text-[13px] uppercase tracking-[0.08em] text-[var(--accent)]">
                         Крок {stepIndex + 1} з {activeGuide.steps.length}
                         {currentStep.category
                           ? ` · ${CATEGORY_META[currentStep.category].labelUk}`
                           : ' · Загальний крок'}
                       </div>
-                      <h3 className="mt-0.5 text-[13.5px] font-semibold text-[var(--text-primary)]">
+                      <h3 className="mt-0.5 text-[16.5px] font-semibold text-[var(--text-primary)]">
                         {currentStep.title}
                       </h3>
                     </div>
@@ -816,7 +816,7 @@ export const BeginnerGuide: React.FC = () => {
                       (progressMap.get(currentStep.id) === undefined &&
                         currentStep.category !== null &&
                         Boolean(build.slots[currentStep.category]))) && (
-                      <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/35 bg-emerald-500/10 px-2 py-0.5 font-mono text-[10px] text-[var(--status-pass)]">
+                      <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/35 bg-emerald-500/10 px-2 py-0.5 font-mono text-[13px] text-[var(--status-pass)]">
                         <CheckCircle2 className="h-3 w-3" />
                         Обрано
                       </span>
@@ -825,10 +825,10 @@ export const BeginnerGuide: React.FC = () => {
 
                   {/* Why it matters */}
                   <div>
-                    <div className="text-[10px] font-medium uppercase tracking-[0.08em] text-[var(--text-muted)]">
+                    <div className="text-[13px] font-medium uppercase tracking-[0.08em] text-[var(--text-muted)]">
                       Чому це важливо
                     </div>
-                    <p className="mt-1 text-xs leading-relaxed text-[var(--text-primary)]">
+                    <p className="mt-1 text-[15px] leading-relaxed text-[var(--text-primary)]">
                       {currentStep.why}
                     </p>
                   </div>
@@ -836,10 +836,10 @@ export const BeginnerGuide: React.FC = () => {
                   {/* What to check */}
                   {currentStep.whatToCheck.length > 0 && (
                     <div>
-                      <div className="text-[10px] font-medium uppercase tracking-[0.08em] text-[var(--text-muted)]">
+                      <div className="text-[13px] font-medium uppercase tracking-[0.08em] text-[var(--text-muted)]">
                         Що перевірити
                       </div>
-                      <ul className="mt-1 list-disc space-y-1 pl-4 text-[11.5px] leading-relaxed text-[var(--text-secondary)]">
+                      <ul className="mt-1 list-disc space-y-1 pl-4 text-[14.5px] leading-relaxed text-[var(--text-secondary)]">
                         {currentStep.whatToCheck.map((item, idx) => (
                           <li key={idx}>{item}</li>
                         ))}
@@ -850,7 +850,7 @@ export const BeginnerGuide: React.FC = () => {
                   {/* Guarding compatibility rules (live Java validation status) */}
                   {currentStep.ruleIds.length > 0 && (
                     <div className="flex flex-col gap-1.5">
-                      <div className="text-[10px] font-medium uppercase tracking-[0.08em] text-[var(--text-muted)]">
+                      <div className="text-[13px] font-medium uppercase tracking-[0.08em] text-[var(--text-muted)]">
                         Правила сумісності Java Core
                       </div>
                       <div className="flex flex-col gap-1">
@@ -862,20 +862,20 @@ export const BeginnerGuide: React.FC = () => {
                           return (
                             <div
                               key={ruleId}
-                              className="flex items-start justify-between gap-2 rounded-[8px] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 py-1.5 text-[11px]"
+                              className="flex items-start justify-between gap-2 rounded-[8px] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 py-1.5 text-[14px]"
                             >
                               <div className="min-w-0">
-                                <span className="font-mono text-[10px] text-[var(--text-muted)]">
+                                <span className="font-mono text-[13px] text-[var(--text-muted)]">
                                   {ruleId}
                                 </span>
                                 {matched && (
-                                  <p className="mt-0.5 text-[11px] leading-snug text-[var(--text-secondary)]">
+                                  <p className="mt-0.5 text-[14px] leading-snug text-[var(--text-secondary)]">
                                     {matched.titleUk}
                                   </p>
                                 )}
                               </div>
                               <span
-                                className={`shrink-0 rounded-full border px-2 py-0.5 font-mono text-[9.5px] ${sevStyle.bgClass}`}
+                                className={`shrink-0 rounded-full border px-2 py-0.5 font-mono text-[12.5px] ${sevStyle.bgClass}`}
                                 style={{ color: sevStyle.colorVar }}
                               >
                                 {matched ? sevStyle.label : 'Очікує'}
@@ -891,7 +891,7 @@ export const BeginnerGuide: React.FC = () => {
                   {currentStep.category && (
                     <div className="flex flex-col gap-2 border-t border-[var(--border-subtle)] pt-2.5">
                       <div className="flex items-center justify-between gap-2">
-                        <span className="text-[10px] font-medium uppercase tracking-[0.08em] text-[var(--text-muted)]">
+                        <span className="text-[13px] font-medium uppercase tracking-[0.08em] text-[var(--text-muted)]">
                           Кандидати · {CATEGORY_META[currentStep.category].labelUk}
                         </span>
                         <button
@@ -902,25 +902,25 @@ export const BeginnerGuide: React.FC = () => {
                               setLayout('workspace');
                             }
                           }}
-                          className="text-[10.5px] text-[var(--accent)] underline-offset-2 hover:underline"
+                          className="text-[13.5px] text-[var(--accent)] underline-offset-2 hover:underline"
                         >
                           Відкрити в таблиці →
                         </button>
                       </div>
 
                       {stepCandidates.length > 0 && !compatIds && (
-                        <p role="status" className="text-[11px] text-[var(--status-unknown)]">
+                        <p role="status" className="text-[14px] text-[var(--status-unknown)]">
                           Сумісність кандидатів ще не перевірена Java Core.
                         </p>
                       )}
                       {hiddenCandidates > 0 && (
-                        <p className="text-[11px] text-[var(--text-muted)]">
+                        <p className="text-[14px] text-[var(--text-muted)]">
                           Приховано з конфліктом: {hiddenCandidates}. Усі варіанти — у таблиці.
                         </p>
                       )}
 
                       {offeredCandidates.length === 0 ? (
-                        <p className="text-[11px] text-[var(--text-muted)]">
+                        <p className="text-[14px] text-[var(--text-muted)]">
                           {stepCandidates.length === 0
                             ? 'У каталозі немає компонентів цієї категорії.'
                             : 'Java Core не знайшла кандидатів без конфлікту з поточною збіркою.'}
@@ -945,17 +945,17 @@ export const BeginnerGuide: React.FC = () => {
                                 }`}
                               >
                                 <div className="min-w-0">
-                                  <div className="truncate text-[11.5px] font-semibold text-[var(--text-primary)]">
+                                  <div className="truncate text-[14.5px] font-semibold text-[var(--text-primary)]">
                                     {item.name}
                                   </div>
-                                  <div className="mt-0.5 flex items-center gap-1.5 font-mono text-[10px] text-[var(--text-muted)]">
+                                  <div className="mt-0.5 flex items-center gap-1.5 font-mono text-[13px] text-[var(--text-muted)]">
                                     <span>{item.manufacturer ?? item.brand}</span>
                                     {ranked && (
                                       <span className="text-[var(--accent)]">· рекомендовано</span>
                                     )}
                                   </div>
                                 </div>
-                                <span className="shrink-0 font-mono text-[10.5px] text-[var(--text-secondary)]">
+                                <span className="shrink-0 font-mono text-[13.5px] text-[var(--text-secondary)]">
                                   {selected ? (conflicting ? 'Обрано · конфлікт' : '✓ Обрано') : 'Обрати'}
                                 </span>
                               </button>
@@ -970,17 +970,17 @@ export const BeginnerGuide: React.FC = () => {
                   {currentStep.category === null &&
                     (currentStep.id === 'review' || stepIndex === activeGuide.steps.length - 1) && (
                       <div className="flex flex-col gap-2.5 border-t border-[var(--border-subtle)] pt-3">
-                        <div className="rounded-[8px] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-3 text-[11.5px]">
+                        <div className="rounded-[8px] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-3 text-[14.5px]">
                           <div className="flex items-center justify-between gap-2">
                             <span className="font-medium text-[var(--text-primary)]">
                               Готовність збірки
                             </span>
-                            <span className="font-mono text-[11px] text-[var(--accent)]">
+                            <span className="font-mono text-[14px] text-[var(--accent)]">
                               {CATEGORY_ORDER.filter((c) => Boolean(build.slots[c])).length}/8 слотів
                             </span>
                           </div>
                           {validation && (
-                            <div className="mt-1.5 text-[11px] text-[var(--text-secondary)]">
+                            <div className="mt-1.5 text-[14px] text-[var(--text-secondary)]">
                               Статус Java Core:{' '}
                               <strong
                                 style={{
@@ -1030,7 +1030,7 @@ export const BeginnerGuide: React.FC = () => {
                   {/* Glossary chips linked from this step */}
                   {currentStep.glossaryIds.length > 0 && (
                     <div className="flex flex-col gap-1.5 border-t border-[var(--border-subtle)] pt-2.5">
-                      <span className="text-[10px] font-medium uppercase tracking-[0.08em] text-[var(--text-muted)]">
+                      <span className="text-[13px] font-medium uppercase tracking-[0.08em] text-[var(--text-muted)]">
                         Терміни цього кроку
                       </span>
                       <div className="flex flex-wrap gap-1.5">
@@ -1041,7 +1041,7 @@ export const BeginnerGuide: React.FC = () => {
                               key={gid}
                               type="button"
                               onClick={() => void handleOpenGlossaryTerm(gid)}
-                              className="inline-flex items-center gap-1 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 py-0.5 text-[10.5px] text-[var(--accent)] transition-colors hover:border-[var(--accent-border)]"
+                              className="inline-flex items-center gap-1 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 py-0.5 text-[13.5px] text-[var(--accent)] transition-colors hover:border-[var(--accent-border)]"
                               title={entry?.shortText ?? `Відкрити термін «${gid}» у глосарії`}
                             >
                               <BookOpen className="h-2.5 w-2.5" />
@@ -1079,7 +1079,7 @@ export const BeginnerGuide: React.FC = () => {
                 </div>
               </>
             ) : (
-              <p className="py-6 text-center text-xs text-[var(--text-muted)]">
+              <p className="py-6 text-center text-[15px] text-[var(--text-muted)]">
                 Офлайн-гіди відсутні.
               </p>
             )}
@@ -1104,7 +1104,7 @@ export const BeginnerGuide: React.FC = () => {
                   setHighlightedTermId(null);
                 }}
                 placeholder="Пошук терміна (напр. сокет, BIOS, DDR5, TDP)…"
-                className="w-full rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] py-2 pr-8 pl-9 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent-border)]"
+                className="w-full rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] py-2 pr-8 pl-9 text-[15px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent-border)]"
               />
               {glossaryQuery && (
                 <button
@@ -1127,13 +1127,13 @@ export const BeginnerGuide: React.FC = () => {
             {pinnedTermErrorUk && (
               <div
                 role="alert"
-                className="flex items-center justify-between gap-2 rounded-[var(--radius-control)] border border-red-500/35 bg-red-500/10 p-2.5 text-[11px] text-red-200"
+                className="flex items-center justify-between gap-2 rounded-[var(--radius-control)] border border-red-500/35 bg-red-500/10 p-2.5 text-[14px] text-red-200"
               >
                 <span>{pinnedTermErrorUk}</span>
                 <button
                   type="button"
                   onClick={() => setPinnedTermErrorUk(null)}
-                  className="text-[10.5px] underline"
+                  className="text-[13.5px] underline"
                 >
                   Закрити
                 </button>
@@ -1143,7 +1143,7 @@ export const BeginnerGuide: React.FC = () => {
             {pinnedTerm && (
               <div className="rounded-[var(--radius-control)] border border-[var(--accent-border)] bg-[var(--accent-muted)] p-3">
                 <div className="flex items-start justify-between gap-2">
-                  <div className="font-mono text-xs font-semibold text-[var(--accent)]">
+                  <div className="font-mono text-[15px] font-semibold text-[var(--accent)]">
                     {pinnedTerm.term}
                   </div>
                   <button
@@ -1154,15 +1154,15 @@ export const BeginnerGuide: React.FC = () => {
                       setPinnedTermErrorUk(null);
                       setHighlightedTermId(null);
                     }}
-                    className="text-[10.5px] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                    className="text-[13.5px] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
                   >
                     Сховати
                   </button>
                 </div>
-                <div className="mt-1 text-xs font-medium text-[var(--text-primary)]">
+                <div className="mt-1 text-[15px] font-medium text-[var(--text-primary)]">
                   {pinnedTerm.shortText}
                 </div>
-                <p className="mt-1 text-[11px] leading-relaxed text-[var(--text-secondary)]">
+                <p className="mt-1 text-[14px] leading-relaxed text-[var(--text-secondary)]">
                   {pinnedTerm.detail}
                 </p>
                 {pinnedTerm.related.length > 0 && (
@@ -1172,7 +1172,7 @@ export const BeginnerGuide: React.FC = () => {
                         key={relId}
                         type="button"
                         onClick={() => void handleOpenGlossaryTerm(relId)}
-                        className="rounded-full border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2 py-0.5 font-mono text-[10px] text-[var(--accent)] hover:border-[var(--accent-border)]"
+                        className="rounded-full border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2 py-0.5 font-mono text-[13px] text-[var(--accent)] hover:border-[var(--accent-border)]"
                       >
                         {allGlossaryById.get(relId)?.term ?? relId}
                       </button>
@@ -1185,13 +1185,13 @@ export const BeginnerGuide: React.FC = () => {
             {glossaryErrorUk ? (
               <div
                 role="alert"
-                className="forge-surface flex flex-col gap-2.5 border-red-500/35 bg-red-500/10 p-3.5 text-xs"
+                className="forge-surface flex flex-col gap-2.5 border-red-500/35 bg-red-500/10 p-3.5 text-[15px]"
               >
                 <div className="flex items-center gap-2 font-semibold text-[var(--status-conflict)]">
                   <AlertCircle className="h-4 w-4 shrink-0" />
                   <span>Глосарій недоступний</span>
                 </div>
-                <p className="text-[11.5px] text-[var(--text-secondary)]">{glossaryErrorUk}</p>
+                <p className="text-[14.5px] text-[var(--text-secondary)]">{glossaryErrorUk}</p>
                 <div>
                   <button
                     type="button"
@@ -1204,12 +1204,12 @@ export const BeginnerGuide: React.FC = () => {
                 </div>
               </div>
             ) : glossaryLoading && glossaryItems.length === 0 ? (
-              <div className="flex items-center justify-center gap-2 py-10 text-xs text-[var(--text-secondary)]">
+              <div className="flex items-center justify-center gap-2 py-10 text-[15px] text-[var(--text-secondary)]">
                 <Loader2 className="h-4 w-4 animate-spin text-[var(--accent)]" />
                 <span>Завантаження глосарію із Java Core…</span>
               </div>
             ) : glossaryItems.length === 0 ? (
-              <div className="forge-surface py-8 text-center text-xs text-[var(--text-muted)]">
+              <div className="forge-surface py-8 text-center text-[15px] text-[var(--text-muted)]">
                 За запитом «{glossaryQuery}» термінів не знайдено.
               </div>
             ) : (
@@ -1224,30 +1224,30 @@ export const BeginnerGuide: React.FC = () => {
                       }`}
                     >
                       <div className="flex flex-wrap items-baseline justify-between gap-2">
-                        <div className="font-mono text-xs font-semibold text-[var(--accent)]">
+                        <div className="font-mono text-[15px] font-semibold text-[var(--accent)]">
                           {item.term}
                         </div>
                         {item.aliases.length > 0 && (
-                          <div className="font-mono text-[9.5px] text-[var(--text-muted)]">
+                          <div className="font-mono text-[12.5px] text-[var(--text-muted)]">
                             {item.aliases.join(' · ')}
                           </div>
                         )}
                       </div>
-                      <div className="mt-1 text-xs font-medium text-[var(--text-primary)]">
+                      <div className="mt-1 text-[15px] font-medium text-[var(--text-primary)]">
                         {item.shortText}
                       </div>
-                      <p className="mt-1 text-[11px] leading-relaxed text-[var(--text-secondary)]">
+                      <p className="mt-1 text-[14px] leading-relaxed text-[var(--text-secondary)]">
                         {item.detail}
                       </p>
                       {item.related.length > 0 && (
                         <div className="mt-2 flex flex-wrap items-center gap-1">
-                          <span className="text-[10px] text-[var(--text-muted)]">Пов’язані:</span>
+                          <span className="text-[13px] text-[var(--text-muted)]">Пов’язані:</span>
                           {item.related.map((relId) => (
                             <button
                               key={relId}
                               type="button"
                               onClick={() => void handleOpenGlossaryTerm(relId)}
-                              className="rounded-full border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2 py-0.5 font-mono text-[10px] text-[var(--accent)] hover:border-[var(--accent-border)]"
+                              className="rounded-full border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2 py-0.5 font-mono text-[13px] text-[var(--accent)] hover:border-[var(--accent-border)]"
                             >
                               {allGlossaryById.get(relId)?.term ?? relId}
                             </button>

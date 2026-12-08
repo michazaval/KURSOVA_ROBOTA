@@ -86,10 +86,10 @@ const PSU_FF_LABELS: Record<PsuFormFactorEnum, string> = {
 };
 
 const INPUT_CLASS =
-  'w-full rounded-[8px] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 py-1.5 font-mono text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent-border)]';
+  'w-full rounded-[8px] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 py-1.5 font-mono text-[15px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent-border)]';
 
 const LABEL_CLASS =
-  'text-[10px] font-medium tracking-[0.07em] uppercase text-[var(--text-muted)]';
+  'text-[13px] font-medium tracking-[0.07em] uppercase text-[var(--text-muted)]';
 
 function toggleInArray<T>(list: T[], val: T): T[] {
   return list.includes(val) ? list.filter((x) => x !== val) : [...list, val];
@@ -100,21 +100,21 @@ const InlineProblemBanner: React.FC<{ error: { code: string; detail: string; mes
 }) => (
   <div
     role="alert"
-    className="flex flex-col gap-1 rounded-[var(--radius-control)] border border-red-500/35 bg-red-500/10 p-3 text-xs text-[var(--text-primary)]"
+    className="flex flex-col gap-1 rounded-[var(--radius-control)] border border-red-500/35 bg-red-500/10 p-3 text-[15px] text-[var(--text-primary)]"
   >
     <div className="flex items-center gap-2">
       <AlertCircle className="h-4 w-4 shrink-0 text-[var(--status-conflict)]" />
       <span className="font-semibold text-[var(--status-conflict)]">Помилка Java API</span>
       <span
         data-testid="rfc9457-error-code"
-        className="rounded-[6px] border border-red-400/40 bg-red-500/15 px-1.5 py-0.5 font-mono text-[10px] text-red-200"
+        className="rounded-[6px] border border-red-400/40 bg-red-500/15 px-1.5 py-0.5 font-mono text-[13px] text-red-200"
       >
         {error.code}
       </span>
     </div>
-    <p className="text-[11.5px] leading-relaxed text-[var(--text-primary)]">{error.messageUk}</p>
+    <p className="text-[14.5px] leading-relaxed text-[var(--text-primary)]">{error.messageUk}</p>
     {error.detail && !error.messageUk.includes(error.detail) && (
-      <p className="font-mono text-[10.5px] text-[var(--text-secondary)]">{error.detail}</p>
+      <p className="font-mono text-[13.5px] text-[var(--text-secondary)]">{error.detail}</p>
     )}
   </div>
 );
@@ -373,7 +373,7 @@ export const CatalogCrudModal: React.FC<CatalogCrudModalProps> = ({
         {/* Header */}
         <div className="flex items-center justify-between border-b border-[var(--border-subtle)] px-5 py-3.5">
           <div>
-            <h2 className="text-sm font-semibold text-[var(--text-primary)]">
+            <h2 className="text-[16px] font-semibold text-[var(--text-primary)]">
               {modal.type === 'create'
                 ? 'Новий компонент каталогу (FR02)'
                 : modal.type === 'edit'
@@ -382,7 +382,7 @@ export const CatalogCrudModal: React.FC<CatalogCrudModalProps> = ({
                     ? 'Видалення компонента з каталогу'
                     : 'Імпорт та експорт каталогу JSON (FR02)'}
             </h2>
-            <p className="mt-0.5 font-mono text-[10.5px] text-[var(--text-muted)]">
+            <p className="mt-0.5 font-mono text-[13.5px] text-[var(--text-muted)]">
               {modal.type === 'create'
                 ? 'POST /api/v1/catalog/components · Порожні поля залишаються «невідомими»'
                 : modal.type === 'edit'
@@ -420,7 +420,7 @@ export const CatalogCrudModal: React.FC<CatalogCrudModalProps> = ({
 
           {!pendingRefresh && modal.type === 'delete' && (
             <div className="flex flex-col gap-3">
-              <div className="forge-surface p-4 text-xs leading-relaxed text-[var(--text-secondary)]">
+              <div className="forge-surface p-4 text-[15px] leading-relaxed text-[var(--text-secondary)]">
                 <p>
                   Ви дійсно бажаєте видалити компонент{' '}
                   <strong className="text-[var(--text-primary)]">{modal.component.name}</strong> (
@@ -428,7 +428,7 @@ export const CatalogCrudModal: React.FC<CatalogCrudModalProps> = ({
                   {CATEGORY_META[modal.component.category].labelUk}) з локального каталогу?
                 </p>
                 {modal.usedInBuild && (
-                  <p className="mt-2.5 rounded-[8px] border border-amber-400/35 bg-amber-400/10 p-2.5 text-[11.5px] text-amber-200">
+                  <p className="mt-2.5 rounded-[8px] border border-amber-400/35 bg-amber-400/10 p-2.5 text-[14.5px] text-amber-200">
                     Увага: цей компонент зараз обраний у поточній збірці. Після видалення його
                     потрібно прибрати зі слота або замінити на іншу модель.
                   </p>
@@ -460,7 +460,7 @@ export const CatalogCrudModal: React.FC<CatalogCrudModalProps> = ({
               {importSuccessUk && (
                 <div
                   role="status"
-                  className="flex items-center gap-2 rounded-[var(--radius-control)] border border-emerald-500/35 bg-emerald-500/10 p-3 text-xs text-emerald-200"
+                  className="flex items-center gap-2 rounded-[var(--radius-control)] border border-emerald-500/35 bg-emerald-500/10 p-3 text-[15px] text-emerald-200"
                 >
                   <CheckCircle2 className="h-4 w-4 shrink-0 text-[var(--status-pass)]" />
                   <span>{importSuccessUk}</span>
@@ -469,10 +469,10 @@ export const CatalogCrudModal: React.FC<CatalogCrudModalProps> = ({
 
               <div className="forge-surface flex items-center justify-between gap-3 p-3.5">
                 <div>
-                  <div className="text-xs font-semibold text-[var(--text-primary)]">
+                  <div className="text-[15px] font-semibold text-[var(--text-primary)]">
                     Експорт поточного каталогу
                   </div>
-                  <p className="mt-0.5 text-[11px] text-[var(--text-muted)]">
+                  <p className="mt-0.5 text-[14px] text-[var(--text-muted)]">
                     Завантажити файл <code className="font-mono">forge-catalog.json</code> (
                     <code className="font-mono">schemaVersion: 1</code>) із локального Java Core.
                   </p>
@@ -495,10 +495,10 @@ export const CatalogCrudModal: React.FC<CatalogCrudModalProps> = ({
               <div className="forge-surface flex flex-col gap-3 p-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
-                    <div className="text-xs font-semibold text-[var(--text-primary)]">
+                    <div className="text-[15px] font-semibold text-[var(--text-primary)]">
                       Атомарний імпорт каталогу JSON
                     </div>
-                    <p className="mt-0.5 text-[11px] text-[var(--text-muted)]">
+                    <p className="mt-0.5 text-[14px] text-[var(--text-muted)]">
                       Імпорт виконується за принципом «усе або нічого»: у разі помилки валідації
                       попередні дані каталогу залишаються без змін.
                     </p>
@@ -528,14 +528,14 @@ export const CatalogCrudModal: React.FC<CatalogCrudModalProps> = ({
                       type="button"
                       aria-pressed={importMode === 'ADD_ONLY'}
                       onClick={() => setImportMode('ADD_ONLY')}
-                      className={`rounded-[8px] border px-3 py-2 text-left text-xs transition-colors ${
+                      className={`rounded-[8px] border px-3 py-2 text-left text-[15px] transition-colors ${
                         importMode === 'ADD_ONLY'
                           ? 'border-[var(--accent-border)] bg-[var(--accent-muted)] text-[var(--text-primary)]'
                           : 'border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-secondary)]'
                       }`}
                     >
                       <div className="font-mono font-semibold">ADD_ONLY</div>
-                      <div className="mt-0.5 text-[10.5px] text-[var(--text-muted)]">
+                      <div className="mt-0.5 text-[13.5px] text-[var(--text-muted)]">
                         Лише нові ID; дублікат відхилить увесь імпорт
                       </div>
                     </button>
@@ -543,14 +543,14 @@ export const CatalogCrudModal: React.FC<CatalogCrudModalProps> = ({
                       type="button"
                       aria-pressed={importMode === 'UPSERT'}
                       onClick={() => setImportMode('UPSERT')}
-                      className={`rounded-[8px] border px-3 py-2 text-left text-xs transition-colors ${
+                      className={`rounded-[8px] border px-3 py-2 text-left text-[15px] transition-colors ${
                         importMode === 'UPSERT'
                           ? 'border-[var(--accent-border)] bg-[var(--accent-muted)] text-[var(--text-primary)]'
                           : 'border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-secondary)]'
                       }`}
                     >
                       <div className="font-mono font-semibold">UPSERT</div>
-                      <div className="mt-0.5 text-[10.5px] text-[var(--text-muted)]">
+                      <div className="mt-0.5 text-[13.5px] text-[var(--text-muted)]">
                         Додати нові й оновити наявні (тієї ж категорії)
                       </div>
                     </button>
@@ -595,7 +595,7 @@ export const CatalogCrudModal: React.FC<CatalogCrudModalProps> = ({
 
           {!pendingRefresh && (modal.type === 'create' || modal.type === 'edit') &&
             (loadingRaw ? (
-              <div className="flex items-center justify-center gap-2 py-12 text-xs text-[var(--text-secondary)]">
+              <div className="flex items-center justify-center gap-2 py-12 text-[15px] text-[var(--text-secondary)]">
                 <Loader2 className="h-4 w-4 animate-spin text-[var(--accent)]" />
                 <span>Завантаження повних специфікацій із Java Core…</span>
               </div>
@@ -734,7 +734,7 @@ export const CatalogCrudModal: React.FC<CatalogCrudModalProps> = ({
 
                 {/* Category-specific typed fields with units */}
                 <div className="forge-surface flex flex-col gap-3 p-3.5">
-                  <div className="text-[10.5px] font-semibold tracking-[0.09em] uppercase text-[var(--accent)]">
+                  <div className="text-[13.5px] font-semibold tracking-[0.09em] uppercase text-[var(--accent)]">
                     Технічні характеристики · {CATEGORY_META[form.category].labelUk}
                   </div>
 
@@ -863,7 +863,7 @@ export const CatalogCrudModal: React.FC<CatalogCrudModalProps> = ({
                           {MEMORY_TYPES.map((mt) => (
                             <label
                               key={mt}
-                              className="inline-flex cursor-pointer items-center gap-1 rounded-[6px] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2 py-1 font-mono text-[10.5px]"
+                              className="inline-flex cursor-pointer items-center gap-1 rounded-[6px] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2 py-1 font-mono text-[13.5px]"
                             >
                               <input
                                 type="checkbox"
@@ -1031,7 +1031,7 @@ export const CatalogCrudModal: React.FC<CatalogCrudModalProps> = ({
                           <label htmlFor="cc-mb-cpus" className={LABEL_CLASS}>
                             Підтримувані CPU ID (BIOS, через кому)
                           </label>
-                          <label className="inline-flex cursor-pointer items-center gap-1.5 text-[10.5px] text-[var(--text-secondary)]">
+                          <label className="inline-flex cursor-pointer items-center gap-1.5 text-[13.5px] text-[var(--text-secondary)]">
                             <input
                               type="checkbox"
                               checked={form.mbSupportedCpuKnown}
@@ -1188,7 +1188,7 @@ export const CatalogCrudModal: React.FC<CatalogCrudModalProps> = ({
                       <div className="flex flex-col gap-2 sm:col-span-2">
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <span className={LABEL_CLASS}>Конектори живлення GPU</span>
-                          <label className="inline-flex cursor-pointer items-center gap-1.5 text-[10.5px] text-[var(--text-secondary)]">
+                          <label className="inline-flex cursor-pointer items-center gap-1.5 text-[13.5px] text-[var(--text-secondary)]">
                             <input
                               type="checkbox"
                               checked={form.gpuConnectorsKnown}
@@ -1328,7 +1328,7 @@ export const CatalogCrudModal: React.FC<CatalogCrudModalProps> = ({
                       <div className="flex flex-col gap-2 sm:col-span-3">
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <span className={LABEL_CLASS}>Конектори живлення БЖ</span>
-                          <label className="inline-flex cursor-pointer items-center gap-1.5 text-[10.5px] text-[var(--text-secondary)]">
+                          <label className="inline-flex cursor-pointer items-center gap-1.5 text-[13.5px] text-[var(--text-secondary)]">
                             <input
                               type="checkbox"
                               checked={form.psuConnectorsKnown}
@@ -1408,7 +1408,7 @@ export const CatalogCrudModal: React.FC<CatalogCrudModalProps> = ({
                           <label htmlFor="cc-case-rads" className={LABEL_CLASS}>
                             Підтримувані радіатори СВО (мм, через кому)
                           </label>
-                          <label className="inline-flex cursor-pointer items-center gap-1.5 text-[10.5px] text-[var(--text-secondary)]">
+                          <label className="inline-flex cursor-pointer items-center gap-1.5 text-[13.5px] text-[var(--text-secondary)]">
                             <input
                               type="checkbox"
                               checked={form.caseRadiatorsKnown}
@@ -1441,7 +1441,7 @@ export const CatalogCrudModal: React.FC<CatalogCrudModalProps> = ({
                           {FORM_FACTORS.map((ff) => (
                             <label
                               key={ff}
-                              className="inline-flex cursor-pointer items-center gap-1 rounded-[6px] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2 py-1 font-mono text-[10.5px]"
+                              className="inline-flex cursor-pointer items-center gap-1 rounded-[6px] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2 py-1 font-mono text-[13.5px]"
                             >
                               <input
                                 type="checkbox"
@@ -1467,7 +1467,7 @@ export const CatalogCrudModal: React.FC<CatalogCrudModalProps> = ({
                           {PSU_FORM_FACTORS.map((ff) => (
                             <label
                               key={ff}
-                              className="inline-flex cursor-pointer items-center gap-1 rounded-[6px] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2 py-1 font-mono text-[10.5px]"
+                              className="inline-flex cursor-pointer items-center gap-1 rounded-[6px] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2 py-1 font-mono text-[13.5px]"
                             >
                               <input
                                 type="checkbox"

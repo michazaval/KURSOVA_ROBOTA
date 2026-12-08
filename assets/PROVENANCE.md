@@ -35,7 +35,7 @@
 |---|---|---|---|
 | `lucide-react` | https://lucide.dev | ISC License | Збирається локально у bundle |
 | Custom FORGE Geometric SVG Icons | Оригінальні SVG у `desktop/src/components/Icons.tsx` | MIT | Вбудовані у код |
-| Inter, JetBrains Mono (`@fontsource/*`) | Локальні npm-пакети Fontsource (WOFF2 у bundle) | SIL Open Font License 1.1 | 100% локальне завантаження OFFLINE без зовнішніх мережевих запитів |
+| Inter, Manrope, JetBrains Mono (`@fontsource/*`) | Локальні npm-пакети Fontsource (WOFF2 у bundle) | SIL Open Font License 1.1 | 100% локальне завантаження OFFLINE без зовнішніх мережевих запитів |
 
 ## 3. План розширення (P1 / M5)
 За потреби підключення зовнішніх `.glb` моделей (наприклад, деталізовані корпуси або кастомні радіатори) допускаються лише ресурси з ліцензією **CC0** або **CC-BY 4.0** (із записом атрибуції у цьому файлі), стиснені через Draco/Meshopt, без платних бібліотек і без торговельних марок третіх сторін без дозволу.

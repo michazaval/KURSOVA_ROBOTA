@@ -26,10 +26,10 @@ export interface ForgeMaterialPalette {
 }
 
 export const OBSIDIAN_STAGE = {
-  bg: 0x07070a,
-  cycloramaPeak: '#161b28',
-  accent: 0x7699ff,
-  rimColor: 0x8aabff,
+  bg: 0x14161b,
+  cycloramaPeak: '#4a5160',
+  accent: 0xf5a524,
+  rimColor: 0xffc46b,
   interiorTint: 0xdbe7ff,
 } as const;
 
@@ -239,8 +239,8 @@ export function createBackdropTexture(): THREE.CanvasTexture {
   if (ctx) {
     const grad = ctx.createRadialGradient(512, 460, 40, 512, 500, 620);
     grad.addColorStop(0, OBSIDIAN_STAGE.cycloramaPeak);
-    grad.addColorStop(0.5, '#0b0d13');
-    grad.addColorStop(1, '#050608');
+    grad.addColorStop(0.5, '#2a2f3a');
+    grad.addColorStop(1, '#181b21');
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, 1024, 1024);
   }

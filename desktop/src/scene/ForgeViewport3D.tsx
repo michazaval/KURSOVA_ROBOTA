@@ -636,7 +636,7 @@ export const ForgeViewport3D: React.FC<ForgeViewport3DProps> = ({
 
   if (webglError) {
     return (
-      <div className="flex h-full w-full items-center justify-center p-6 text-center text-sm text-[var(--text-secondary)]">
+      <div className="flex h-full w-full items-center justify-center p-6 text-center text-[16px] text-[var(--text-secondary)]">
         <div className="forge-panel max-w-md p-5">
           <p className="text-[var(--text-primary)]">{webglError}</p>
         </div>
@@ -659,15 +659,15 @@ export const ForgeViewport3D: React.FC<ForgeViewport3DProps> = ({
       {/* Hover Tooltip Tag — appears strictly on direct component hover */}
       {hoveredSlot && (
         <div className="pointer-events-none absolute bottom-16 left-1/2 -translate-x-1/2 rounded-[var(--radius-control)] border border-[var(--accent-border)] bg-[color-mix(in_srgb,var(--bg-elevated)_94%,transparent)] px-3.5 py-1.5 shadow-xl backdrop-blur-md">
-          <div className="flex items-center gap-2 text-xs">
-            <span className="font-mono text-[10px] uppercase tracking-wider text-[var(--accent)]">
+          <div className="flex items-center gap-2 text-[15px]">
+            <span className="font-mono text-[13px] uppercase tracking-wider text-[var(--accent)]">
               {CATEGORY_META[hoveredSlot].shortUk}
             </span>
             <span className="font-medium text-[var(--text-primary)]">
               {resolvedComponents[hoveredSlot]?.name ?? `${CATEGORY_META[hoveredSlot].labelUk} не обрано`}
             </span>
             {conflictSlots.has(hoveredSlot) && (
-              <span className="rounded bg-red-500/20 px-1.5 py-0.5 font-mono text-[10px] text-[var(--status-conflict)]">
+              <span className="rounded bg-red-500/20 px-1.5 py-0.5 font-mono text-[13px] text-[var(--status-conflict)]">
                 CONFLICT
               </span>
             )}

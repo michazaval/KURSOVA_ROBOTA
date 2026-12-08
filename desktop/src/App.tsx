@@ -22,23 +22,23 @@ const JavaCoreUnavailableView: React.FC = () => {
             <ServerOff className="h-5 w-5" strokeWidth={1.7} />
           </div>
           <div className="min-w-0">
-            <h1 className="text-[15px] font-semibold tracking-[-0.01em] text-[var(--text-primary)]">
+            <h1 className="text-[17px] font-semibold tracking-[-0.01em] text-[var(--text-primary)]">
               Локальний сервіс Java Core недоступний
             </h1>
-            <p className="mt-1 text-xs leading-relaxed text-[var(--text-secondary)]">
+            <p className="mt-1 text-[15px] leading-relaxed text-[var(--text-secondary)]">
               Не вдалося запустити або підключитися до вбудованого локального сервісу (
               <code className="font-mono">desktop-api</code> на{' '}
               <code className="font-mono">127.0.0.1</code>).
             </p>
             {javaApiErrorUk && (
-              <p className="mt-1.5 break-words rounded-[6px] border border-red-500/20 bg-red-500/5 px-2.5 py-1.5 font-mono text-[10.5px] leading-relaxed text-[var(--status-conflict)]">
+              <p className="mt-1.5 break-words rounded-[6px] border border-red-500/20 bg-red-500/5 px-2.5 py-1.5 font-mono text-[13.5px] leading-relaxed text-[var(--status-conflict)]">
                 Деталі: {javaApiErrorUk}
               </p>
             )}
           </div>
         </div>
 
-        <div className="rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-[11.5px] leading-relaxed text-[var(--text-muted)]">
+        <div className="rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-[14.5px] leading-relaxed text-[var(--text-muted)]">
           <div className="flex items-center gap-1.5 font-medium text-[var(--text-secondary)]">
             <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-[var(--status-warning)]" />
             <span>Релізний клієнт не показує демонстраційні дані чи вигадані ціни</span>
@@ -48,7 +48,7 @@ const JavaCoreUnavailableView: React.FC = () => {
             виключно від локального Java Core.
           </p>
           <div className="mt-2 font-medium text-[var(--text-secondary)]">Що перевірити:</div>
-          <ol className="mt-1 list-decimal space-y-1 pl-4 text-[11px] text-[var(--text-muted)]">
+          <ol className="mt-1 list-decimal space-y-1 pl-4 text-[14px] text-[var(--text-muted)]">
             {JAVA_START_CHECKLIST_UK.map((step) => (
               <li key={step}>{step}</li>
             ))}
@@ -72,7 +72,7 @@ const JavaCoreUnavailableView: React.FC = () => {
 
 const JavaCoreConnectingView: React.FC = () => (
   <main className="flex flex-1 items-center justify-center bg-[var(--bg-canvas)] p-6">
-    <div className="forge-panel flex items-center gap-3 px-5 py-4 text-xs text-[var(--text-secondary)]">
+    <div className="forge-panel flex items-center gap-3 px-5 py-4 text-[15px] text-[var(--text-secondary)]">
       <RefreshCw className="h-4 w-4 animate-spin text-[var(--accent)]" />
       <span>Підключення до локального Java Core (127.0.0.1)…</span>
     </div>
@@ -101,7 +101,7 @@ const ForgeShell: React.FC = () => {
         <div
           role="status"
           aria-live="polite"
-          className="forge-panel forge-enter fixed bottom-5 left-1/2 z-50 -translate-x-1/2 border-[var(--accent-border)] px-4 py-2 text-xs font-medium text-[var(--text-primary)]"
+          className="forge-panel forge-enter fixed bottom-5 left-1/2 z-50 -translate-x-1/2 border-[var(--accent-border)] px-4 py-2 text-[15px] font-medium text-[var(--text-primary)]"
         >
           {toast}
         </div>
