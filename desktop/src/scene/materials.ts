@@ -103,7 +103,7 @@ function createPcbTexture(): THREE.CanvasTexture {
     ctx.fillStyle = '#0d1016';
     ctx.fillRect(0, 0, 1024, 1024);
 
-    ctx.strokeStyle = 'rgba(148, 168, 200, 0.11)';
+    ctx.strokeStyle = 'rgba(148, 168, 200, 0.2)';
     ctx.lineWidth = 1.5;
     for (let i = 24; i < 1000; i += 18) {
       ctx.beginPath();
@@ -114,7 +114,7 @@ function createPcbTexture(): THREE.CanvasTexture {
       ctx.stroke();
     }
 
-    ctx.strokeStyle = 'rgba(180, 195, 220, 0.08)';
+    ctx.strokeStyle = 'rgba(180, 195, 220, 0.15)';
     for (let y = 520; y < 840; y += 12) {
       ctx.beginPath();
       ctx.moveTo(40, y);

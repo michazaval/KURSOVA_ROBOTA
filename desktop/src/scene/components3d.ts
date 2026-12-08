@@ -505,156 +505,176 @@ function buildCase(
   return { group, glassPanel };
 }
 
+/** Finned heatsink block: dark base with brushed fins running along its length (one InstancedMesh). */
+function finnedHeatsink(
+  len: number,
+  width: number,
+  height: number,
+  alongX: boolean,
+  pal: ForgeMaterialPalette,
+): THREE.Group {
+  const g = new THREE.Group();
+  const baseH = height * 0.35;
+  const base = new THREE.Mesh(
+    createBeveledBoxGeometry(alongX ? len : width, alongX ? width : len, baseH, 0.0015, 0.003),
+    pal.heatsinkDark,
+  );
+  base.position.z = baseH / 2;
+  g.add(base);
+  const count = Math.max(3, Math.floor(width / 0.0042));
+  const finGeo = new THREE.BoxGeometry(alongX ? len - 0.004 : 0.0016, alongX ? 0.0016 : len - 0.004, height - baseH);
+  const fins = new THREE.InstancedMesh(finGeo, pal.heatsinkBrushed, count);
+  const d = new THREE.Object3D();
+  for (let k = 0; k < count; k += 1) {
+    const off = -width / 2 + 0.002 + (k / Math.max(1, count - 1)) * (width - 0.004);
+    d.position.set(alongX ? 0 : off, alongX ? off : 0, baseH + (height - baseH) / 2);
+    d.updateMatrix();
+    fins.setMatrixAt(k, d.matrix);
+  }
+  fins.instanceMatrix.needsUpdate = true;
+  g.add(fins);
+  return g;
+}
+
 function buildMotherboard(
   component: ComponentDto,
   pal: ForgeMaterialPalette,
 ): THREE.Group {
+  // ATX 244 x 305 mm, board-local: +X toward the case front, +Y up, +Z out of the board
   const group = new THREE.Group();
-  const isProArt = component.model3d === 'mobo-atx-proart';
   const isLga = component.specs.socket === 'LGA1700';
+  const series = component.name.replace(component.brand ?? '', '').trim().split(/\s+/).slice(0, 2).join(' ').toUpperCase();
 
-  const pcb = new THREE.Mesh(new THREE.BoxGeometry(0.244, 0.305, 0.004), pal.pcbMatte);
+  const pcb = new THREE.Mesh(createBeveledBoxGeometry(0.244, 0.305, 0.0016, 0.0006, 0.002), pal.pcbMatte);
   group.add(pcb);
 
-  // Sculpted Rear I/O Armor + VRM Left Heatsink
-  const ioArmor = new THREE.Mesh(
-    createBeveledBoxGeometry(0.044, 0.128, 0.028, 0.0025, 0.004),
-    isProArt ? pal.heatsinkDark : pal.caseTrim,
-  );
-  ioArmor.position.set(-0.098, 0.072, 0.016);
-  group.add(ioArmor);
+  // Rear I/O shroud: sculpted cover over the I/O ports and left VRM, with an accent light line
+  const ioShroud = new THREE.Mesh(createBeveledBoxGeometry(0.04, 0.13, 0.03, 0.004, 0.006), pal.caseChassis);
+  ioShroud.position.set(-0.1, 0.082, 0.016);
+  const ioFacet = new THREE.Mesh(createBeveledBoxGeometry(0.03, 0.1, 0.004, 0.002, 0.004), pal.heatsinkBrushed);
+  ioFacet.position.set(-0.098, 0.082, 0.032);
+  const ioLine = new THREE.Mesh(new THREE.BoxGeometry(0.0025, 0.09, 0.002), pal.accentEmissive);
+  ioLine.position.set(-0.081, 0.082, 0.0315);
+  group.add(ioShroud, ioFacet, ioLine);
 
-  const stripe = new THREE.Mesh(
-    new THREE.BoxGeometry(0.0035, 0.096, 0.003),
-    isProArt ? pal.copperPipe : pal.accentEmissive,
-  );
-  stripe.position.set(-0.078, 0.072, 0.031);
-  group.add(stripe);
-
-  // Top VRM heatsink with brushed aluminum fins + SMD power chokes & solid capacitors
-  const topVrmBase = new THREE.Mesh(
-    createBeveledBoxGeometry(0.096, 0.028, 0.022, 0.002, 0.003),
-    pal.heatsinkDark,
-  );
-  topVrmBase.position.set(-0.018, 0.132, 0.013);
-  group.add(topVrmBase);
-
-  const finGeo = new THREE.BoxGeometry(0.0028, 0.026, 0.025);
-  const chokeGeo = new THREE.BoxGeometry(0.007, 0.007, 0.007);
-  const capGeo = new THREE.CylinderGeometry(0.0032, 0.0032, 0.008, 12);
-  const finInst = new THREE.InstancedMesh(finGeo, pal.heatsinkBrushed, 8);
-  const chokeInst = new THREE.InstancedMesh(chokeGeo, pal.caseTrim, 8);
-  const capInst = new THREE.InstancedMesh(capGeo, pal.caseChrome, 8);
-  const vrmDummy = new THREE.Object3D();
-  for (let i = 0; i < 8; i += 1) {
-    const x = -0.058 + i * 0.0115;
-    vrmDummy.rotation.set(0, 0, 0);
-    vrmDummy.position.set(x, 0.132, 0.014);
-    vrmDummy.updateMatrix();
-    finInst.setMatrixAt(i, vrmDummy.matrix);
-
-    vrmDummy.position.set(x, 0.109, 0.006);
-    vrmDummy.updateMatrix();
-    chokeInst.setMatrixAt(i, vrmDummy.matrix);
-
-    vrmDummy.position.set(x, 0.099, 0.006);
-    vrmDummy.rotation.set(Math.PI / 2, 0, 0);
-    vrmDummy.updateMatrix();
-    capInst.setMatrixAt(i, vrmDummy.matrix);
+  // L-shaped VRM heatsinks (top and left of the socket) over chokes
+  const vrmTop = finnedHeatsink(0.098, 0.026, 0.026, true, pal);
+  vrmTop.position.set(-0.016, 0.128, 0.001);
+  const vrmLeft = finnedHeatsink(0.098, 0.022, 0.024, false, pal);
+  vrmLeft.position.set(-0.07, 0.07, 0.001);
+  group.add(vrmTop, vrmLeft);
+  const chokeGeo = new THREE.BoxGeometry(0.0065, 0.0065, 0.006);
+  const chokes = new THREE.InstancedMesh(chokeGeo, pal.caseTrim, 10);
+  const cd = new THREE.Object3D();
+  for (let k = 0; k < 10; k += 1) {
+    if (k < 6) cd.position.set(-0.052 + k * 0.012, 0.106, 0.004);
+    else cd.position.set(-0.054, 0.1 - (k - 6) * 0.012, 0.004);
+    cd.updateMatrix();
+    chokes.setMatrixAt(k, cd.matrix);
   }
-  finInst.instanceMatrix.needsUpdate = true;
-  chokeInst.instanceMatrix.needsUpdate = true;
-  capInst.instanceMatrix.needsUpdate = true;
-  group.add(finInst, chokeInst, capInst);
+  chokes.instanceMatrix.needsUpdate = true;
+  group.add(chokes);
 
-  // CPU Socket retention bracket
+  // CPU socket: brushed load plate + retention screws (AM5) or lever (LGA1700)
   const sockW = isLga ? 0.042 : 0.046;
   const sockH = isLga ? 0.052 : 0.046;
-  const socketFrame = new THREE.Mesh(
-    createBeveledBoxGeometry(sockW, sockH, 0.007, 0.001, 0.002),
-    pal.heatsinkBrushed,
-  );
-  socketFrame.position.set(-0.018, 0.068, 0.005);
+  const socketFrame = new THREE.Mesh(createBeveledBoxGeometry(sockW, sockH, 0.005, 0.001, 0.002), pal.heatsinkBrushed);
+  socketFrame.position.set(-0.018, 0.068, 0.0035);
   group.add(socketFrame);
-
-  // 4x DIMM slots with top/bottom latches
-  for (let i = 0; i < 4; i += 1) {
-    const x = 0.044 + i * 0.0115;
-    const dimm = new THREE.Mesh(new THREE.BoxGeometry(0.006, 0.132, 0.009), pal.caseChassis);
-    dimm.position.set(x, 0.066, 0.006);
-    const latch = new THREE.Mesh(new THREE.BoxGeometry(0.0065, 0.008, 0.011), pal.caseChrome);
-    latch.position.set(x, 0.135, 0.007);
-    group.add(dimm, latch);
+  if (isLga) {
+    const lever = new THREE.Mesh(new THREE.BoxGeometry(0.002, sockH + 0.008, 0.002), pal.caseChrome);
+    lever.position.set(-0.018 + sockW / 2 + 0.004, 0.068, 0.004);
+    group.add(lever);
+  } else {
+    for (const [sx, sy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+      const screw = new THREE.Mesh(new THREE.CylinderGeometry(0.0022, 0.0022, 0.003, 12), pal.caseChrome);
+      screw.rotation.x = Math.PI / 2;
+      screw.position.set(-0.018 + sx * (sockW / 2 + 0.003), 0.068 + sy * (sockH / 2 + 0.003), 0.003);
+      group.add(screw);
+    }
   }
 
-  // Chrome-armored Primary PCIe x16 Slot + retention latch + secondary PCIe slot (FR13)
-  const pcie1 = new THREE.Mesh(new THREE.BoxGeometry(0.094, 0.01, 0.01), pal.caseChrome);
-  pcie1.position.set(-0.044, -0.028, 0.007);
-  const pcieLatch = new THREE.Mesh(new THREE.BoxGeometry(0.008, 0.014, 0.011), pal.caseChrome);
-  pcieLatch.position.set(0.008, -0.028, 0.0075);
-  group.add(pcie1, pcieLatch);
+  // 4 DIMM slots with latches at both ends
+  for (let k = 0; k < 4; k += 1) {
+    const x = 0.044 + k * 0.0115;
+    const slot = new THREE.Mesh(new THREE.BoxGeometry(0.006, 0.132, 0.008), pal.caseChassis);
+    slot.position.set(x, 0.066, 0.005);
+    group.add(slot);
+    for (const ly of [0.136, -0.004]) {
+      const latch = new THREE.Mesh(new THREE.BoxGeometry(0.0066, 0.007, 0.01), pal.heatsinkBrushed);
+      latch.position.set(x, ly, 0.006);
+      group.add(latch);
+    }
+  }
 
-  const pcie2 = new THREE.Mesh(new THREE.BoxGeometry(0.094, 0.009, 0.009), pal.caseTrim);
-  pcie2.position.set(-0.044, -0.095, 0.006);
-  group.add(pcie2);
+  // Fan headers along the top edge
+  for (const fx of [0.03, 0.06, 0.09]) {
+    const hdr = new THREE.Mesh(new THREE.BoxGeometry(0.009, 0.005, 0.006), pal.caseChrome);
+    hdr.position.set(fx, 0.146, 0.004);
+    group.add(hdr);
+  }
 
-  // Secondary M.2 thermal armor shield with CNC mounting standoffs (FR13)
-  const m2Shield = new THREE.Mesh(
-    createBeveledBoxGeometry(0.094, 0.022, 0.007, 0.001, 0.002),
-    pal.heatsinkDark,
-  );
-  m2Shield.position.set(-0.044, -0.125, 0.0065);
-  const m2Label = new THREE.Mesh(new THREE.PlaneGeometry(0.05, 0.012), labelMaterial('M.2', 'PCIe 4.0', 96));
-  m2Label.position.set(-0.044, -0.125, 0.0102);
-  group.add(m2Label);
-  // Audio section: gold-capped capacitors along the lower-left edge
+  // PCIe: steel-armoured x16, a second x16 (x4 electrical) and an x1
+  const pcie1 = new THREE.Mesh(createBeveledBoxGeometry(0.09, 0.008, 0.011, 0.0008, 0.002), pal.heatsinkBrushed);
+  pcie1.position.set(-0.046, -0.028, 0.006);
+  const pcieLatch = new THREE.Mesh(new THREE.BoxGeometry(0.007, 0.012, 0.011), pal.caseChassis);
+  pcieLatch.position.set(0.004, -0.028, 0.006);
+  const pcie2 = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.007, 0.009), pal.caseChassis);
+  pcie2.position.set(-0.046, -0.095, 0.005);
+  const pcie3 = new THREE.Mesh(new THREE.BoxGeometry(0.025, 0.007, 0.009), pal.caseChassis);
+  pcie3.position.set(-0.078, -0.06, 0.005);
+  group.add(pcie1, pcieLatch, pcie2, pcie3);
+
+  // Two M.2 heatsinks below the main slot
+  for (const [mx, my] of [[-0.03, -0.06], [-0.046, -0.125]]) {
+    const hs = finnedHeatsink(0.082, 0.022, 0.008, true, pal);
+    hs.position.set(mx, my, 0.001);
+    group.add(hs);
+  }
+
+  // Chipset heatsink with the board series printed on it
+  const chipset = new THREE.Mesh(createBeveledBoxGeometry(0.07, 0.07, 0.012, 0.003, 0.005), pal.caseChassis);
+  chipset.position.set(0.064, -0.09, 0.007);
+  const chipTop = new THREE.Mesh(createBeveledBoxGeometry(0.058, 0.058, 0.002, 0.001, 0.003), pal.heatsinkBrushed);
+  chipTop.position.set(0.064, -0.09, 0.0135);
+  const chipLabel = new THREE.Mesh(new THREE.PlaneGeometry(0.05, 0.025), labelMaterial(series || 'ATX', component.specs.formFactor ?? 'ATX', 80));
+  chipLabel.position.set(0.064, -0.09, 0.0148);
+  group.add(chipset, chipTop, chipLabel);
+
+  // Audio section: shielded codec + gold capacitors (lower-left)
+  const codec = new THREE.Mesh(new THREE.BoxGeometry(0.018, 0.018, 0.003), pal.heatsinkBrushed);
+  codec.position.set(-0.1, -0.128, 0.0025);
+  group.add(codec);
   for (let k = 0; k < 6; k += 1) {
     const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.0032, 0.0032, 0.008, 16), pal.copperPipe);
     cap.rotation.x = Math.PI / 2;
-    cap.position.set(-0.108 + (k % 3) * 0.009, -0.11 - Math.floor(k / 3) * 0.009, 0.006);
+    cap.position.set(-0.112 + (k % 3) * 0.009, -0.1 - Math.floor(k / 3) * 0.009, 0.005);
     group.add(cap);
   }
-  const m2ScrewL = new THREE.Mesh(new THREE.CylinderGeometry(0.0026, 0.0026, 0.003, 12), pal.caseChrome);
-  m2ScrewL.rotation.x = Math.PI / 2;
-  m2ScrewL.position.set(-0.084, -0.125, 0.0105);
-  const m2ScrewR = new THREE.Mesh(new THREE.CylinderGeometry(0.0026, 0.0026, 0.003, 12), pal.caseChrome);
-  m2ScrewR.rotation.x = Math.PI / 2;
-  m2ScrewR.position.set(-0.004, -0.125, 0.0105);
-  group.add(m2Shield, m2ScrewL, m2ScrewR);
 
-  // Chrome CR2032 CMOS coin cell battery
-  const cmos = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.01, 0.01, 0.004, 24),
-    pal.caseChrome,
-  );
+  // CMOS battery
+  const cmos = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 0.01, 0.0035, 24), pal.caseChrome);
   cmos.rotation.x = Math.PI / 2;
-  cmos.position.set(-0.012, -0.062, 0.005);
+  cmos.position.set(0.012, -0.06, 0.003);
   group.add(cmos);
 
-  // Sculpted Chipset anodized heatsink (bottom-right)
-  const chipset = new THREE.Mesh(
-    createBeveledBoxGeometry(0.074, 0.074, 0.014, 0.002, 0.004),
-    pal.heatsinkDark,
-  );
-  chipset.position.set(0.062, -0.088, 0.009);
-  group.add(chipset);
-
-  const chipLine = new THREE.Mesh(new THREE.BoxGeometry(0.052, 0.003, 0.003), pal.accentEmissive);
-  chipLine.position.set(0.062, -0.088, 0.017);
-  group.add(chipLine);
-
-  // 8-pin EPS CPU power header (top-left), 24-pin ATX header, USB-C header, 4x SATA ports (FR13)
-  const eps8 = new THREE.Mesh(new THREE.BoxGeometry(0.022, 0.01, 0.012), pal.caseChassis);
-  eps8.position.set(-0.086, 0.141, 0.008);
-  const atx24 = new THREE.Mesh(new THREE.BoxGeometry(0.01, 0.056, 0.012), pal.caseChassis);
-  atx24.position.set(0.112, 0.045, 0.008);
-  const frontUsbHeader = new THREE.Mesh(new THREE.BoxGeometry(0.008, 0.016, 0.01), pal.caseChrome);
-  frontUsbHeader.position.set(0.112, -0.002, 0.007);
-  group.add(eps8, atx24, frontUsbHeader);
-  for (let i = 0; i < 4; i += 1) {
-    const sata = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.012, 0.009), pal.caseTrim);
-    sata.position.set(0.111, -0.062 - i * 0.015, 0.007);
+  // Power connectors and I/O headers on the edges
+  const eps8 = new THREE.Mesh(new THREE.BoxGeometry(0.022, 0.009, 0.011), pal.caseChassis);
+  eps8.position.set(-0.086, 0.142, 0.006);
+  const atx24 = new THREE.Mesh(new THREE.BoxGeometry(0.01, 0.056, 0.011), pal.caseChassis);
+  atx24.position.set(0.112, 0.045, 0.006);
+  const usbC = new THREE.Mesh(new THREE.BoxGeometry(0.008, 0.014, 0.008), pal.caseChrome);
+  usbC.position.set(0.112, 0.0, 0.005);
+  group.add(eps8, atx24, usbC);
+  for (let k = 0; k < 4; k += 1) {
+    const sata = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.011, 0.008), pal.caseChassis);
+    sata.position.set(0.111, -0.062 - k * 0.015, 0.005);
     group.add(sata);
+  }
+  for (const hx of [-0.02, 0.01, 0.04, 0.08]) {
+    const hdr = new THREE.Mesh(new THREE.BoxGeometry(0.014, 0.005, 0.006), pal.caseChassis);
+    hdr.position.set(hx, -0.147, 0.004);
+    group.add(hdr);
   }
 
   tagSlot(group, 'MOTHERBOARD');
