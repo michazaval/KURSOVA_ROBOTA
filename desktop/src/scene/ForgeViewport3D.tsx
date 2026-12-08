@@ -167,7 +167,7 @@ export const ForgeViewport3D: React.FC<ForgeViewport3DProps> = ({
     renderer.domElement.style.height = '100%';
     renderer.domElement.style.display = 'block';
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.06;
+    renderer.toneMappingExposure = 1.14;
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -256,7 +256,7 @@ export const ForgeViewport3D: React.FC<ForgeViewport3DProps> = ({
     controls.addEventListener('change', onControlChange);
 
     // Cinema 4-Point Studio Rig
-    const hemi = new THREE.HemisphereLight(0xeef4ff, 0x10131a, 0.52);
+    const hemi = new THREE.HemisphereLight(0xf2f4f8, 0x1a1d24, 0.75);
     scene.add(hemi);
 
     const keyLight = new THREE.DirectionalLight(0xfffcf7, 2.1);
@@ -273,7 +273,7 @@ export const ForgeViewport3D: React.FC<ForgeViewport3DProps> = ({
     keyLight.shadow.normalBias = 0.01;
     scene.add(keyLight);
 
-    const fillLight = new THREE.DirectionalLight(0xdbe6f5, 0.85);
+    const fillLight = new THREE.DirectionalLight(0xe6ebf2, 1.25);
     fillLight.position.set(-1.9, 1.2, 1.5);
     scene.add(fillLight);
 
@@ -283,7 +283,7 @@ export const ForgeViewport3D: React.FC<ForgeViewport3DProps> = ({
 
     const interiorLight = new THREE.PointLight(
       OBSIDIAN_STAGE.interiorTint,
-      controlsStateRef.current.accentLighting ? 0.54 : 0.24,
+      controlsStateRef.current.accentLighting ? 0.85 : 0.45,
       1.2,
       1.55,
     );
@@ -573,7 +573,7 @@ export const ForgeViewport3D: React.FC<ForgeViewport3DProps> = ({
     palette.accentEmissive.emissiveIntensity = sceneControls.accentLighting ? 1.45 : 0.12;
     palette.pumpDisplay.emissiveIntensity = sceneControls.accentLighting ? 1.15 : 0.32;
     if (interiorLightRef.current) {
-      interiorLightRef.current.intensity = sceneControls.accentLighting ? 0.54 : 0.24;
+      interiorLightRef.current.intensity = sceneControls.accentLighting ? 0.85 : 0.45;
     }
     needsRenderRef.current = true;
   }, [sceneControls.accentLighting]);

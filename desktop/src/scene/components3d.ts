@@ -604,6 +604,16 @@ function buildMotherboard(
     pal.heatsinkDark,
   );
   m2Shield.position.set(-0.044, -0.125, 0.0065);
+  const m2Label = new THREE.Mesh(new THREE.PlaneGeometry(0.05, 0.012), labelMaterial('M.2', 'PCIe 4.0', 96));
+  m2Label.position.set(-0.044, -0.125, 0.0102);
+  group.add(m2Label);
+  // Audio section: gold-capped capacitors along the lower-left edge
+  for (let k = 0; k < 6; k += 1) {
+    const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.0032, 0.0032, 0.008, 16), pal.copperPipe);
+    cap.rotation.x = Math.PI / 2;
+    cap.position.set(-0.108 + (k % 3) * 0.009, -0.11 - Math.floor(k / 3) * 0.009, 0.006);
+    group.add(cap);
+  }
   const m2ScrewL = new THREE.Mesh(new THREE.CylinderGeometry(0.0026, 0.0026, 0.003, 12), pal.caseChrome);
   m2ScrewL.rotation.x = Math.PI / 2;
   m2ScrewL.position.set(-0.084, -0.125, 0.0105);
@@ -722,36 +732,61 @@ function buildRam(component: ComponentDto, pal: ForgeMaterialPalette): THREE.Gro
   return group;
 }
 
+function storageLabel(component: ComponentDto): { title: string; sub: string } {
+  const brand = component.brand ?? '';
+  const title = component.name.replace(brand, '').replace(/\b\d+\s?(TB|GB)\b/i, '').trim() || component.name;
+  const gb = component.specs.capacityGb;
+  const sub = gb ? (gb >= 1000 ? `${gb / 1000} TB` : `${gb} GB`) : brand;
+  return { title: title.slice(0, 18), sub };
+}
+
 function buildStorage(component: ComponentDto, pal: ForgeMaterialPalette): THREE.Group {
   const group = new THREE.Group();
-  const hasHeatsink = component.model3d === 'nvme-heatsink';
+  const { title, sub } = storageLabel(component);
 
-  const pcb = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.022, 0.0025), pal.pcbSubstrate);
+  if ((component.specs.storageInterface === 'SATA_25' || component.specs.storageInterface === 'SATA_35')) {
+    // 2.5" SATA SSD: 100 x 70 x 7 mm brushed body with a printed top label
+    const body = new THREE.Mesh(createBeveledBoxGeometry(0.1, 0.07, 0.007, 0.0015, 0.003), pal.heatsinkBrushed);
+    const label = new THREE.Mesh(new THREE.PlaneGeometry(0.082, 0.05), labelMaterial(title, sub, 72));
+    label.position.z = 0.0036;
+    group.add(body, label);
+    tagSlot(group, 'STORAGE');
+    return group;
+  }
+
+  // M.2 2280 NVMe: PCB, gold edge fingers, controller + NAND + DRAM packages, printed label
+  const pcb = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.022, 0.0016), pal.pcbSubstrate);
   group.add(pcb);
+  const fingers = new THREE.Mesh(new THREE.BoxGeometry(0.004, 0.019, 0.0018), pal.copperPipe);
+  fingers.position.set(0.038, 0, 0);
+  const screw = new THREE.Mesh(new THREE.CylinderGeometry(0.0025, 0.0025, 0.002, 14), pal.caseChrome);
+  screw.rotation.x = Math.PI / 2;
+  screw.position.set(-0.0395, 0, 0.0016);
+  group.add(fingers, screw);
 
-  if (hasHeatsink) {
-    const shield = new THREE.Mesh(
-      createBeveledBoxGeometry(0.074, 0.022, 0.009, 0.0015, 0.002),
-      pal.heatsinkDark,
-    );
-    shield.position.z = 0.006;
+  if (/heatsink|радіатор/i.test(component.name)) {
+    const shield = new THREE.Mesh(createBeveledBoxGeometry(0.074, 0.022, 0.009, 0.0015, 0.002), pal.heatsinkDark);
+    shield.position.z = 0.0055;
     group.add(shield);
     for (let i = 0; i < 4; i += 1) {
-      const ridge = new THREE.Mesh(
-        new THREE.BoxGeometry(0.072, 0.0024, 0.003),
-        pal.heatsinkBrushed,
-      );
-      ridge.position.set(0, -0.0075 + i * 0.005, 0.0115);
+      const ridge = new THREE.Mesh(new THREE.BoxGeometry(0.072, 0.0024, 0.003), pal.heatsinkBrushed);
+      ridge.position.set(0, -0.0075 + i * 0.005, 0.011);
       group.add(ridge);
     }
   } else {
-    const die1 = new THREE.Mesh(new THREE.BoxGeometry(0.014, 0.014, 0.002), pal.heatsinkBrushed);
-    die1.position.set(-0.022, 0, 0.002);
-    const die2 = new THREE.Mesh(new THREE.BoxGeometry(0.018, 0.015, 0.002), pal.caseChassis);
-    die2.position.set(0.006, 0, 0.002);
-    const die3 = new THREE.Mesh(new THREE.BoxGeometry(0.018, 0.015, 0.002), pal.caseChassis);
-    die3.position.set(0.028, 0, 0.002);
-    group.add(die1, die2, die3);
+    const controller = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.012, 0.0012), pal.caseChassis);
+    controller.position.set(0.025, 0, 0.0014);
+    const dram = new THREE.Mesh(new THREE.BoxGeometry(0.008, 0.011, 0.0011), pal.caseChassis);
+    dram.position.set(0.011, 0, 0.0013);
+    group.add(controller, dram);
+    for (const x of [-0.006, -0.024]) {
+      const nand = new THREE.Mesh(new THREE.BoxGeometry(0.014, 0.016, 0.0013), pal.caseChassis);
+      nand.position.set(x, 0, 0.0014);
+      group.add(nand);
+    }
+    const label = new THREE.Mesh(new THREE.PlaneGeometry(0.066, 0.02), labelMaterial(title, sub, 72));
+    label.position.set(-0.004, 0, 0.0022);
+    group.add(label);
   }
 
   tagSlot(group, 'STORAGE');
@@ -1023,12 +1058,12 @@ function buildCooler(
   return group;
 }
 
-const psuLabelCache = new Map<string, THREE.MeshStandardMaterial>();
+const labelCache = new Map<string, THREE.MeshStandardMaterial>();
 
-/** Printed side label (wattage + efficiency), cached per text so rebuilds don't leak textures. */
-function psuLabelMaterial(text: string, sub: string): THREE.MeshStandardMaterial {
+/** Printed label (title + amber subtitle), cached per text so rebuilds don't leak textures. */
+function labelMaterial(text: string, sub: string, titlePx = 112): THREE.MeshStandardMaterial {
   const key = `${text}|${sub}`;
-  const cached = psuLabelCache.get(key);
+  const cached = labelCache.get(key);
   if (cached) return cached;
   const canvas = document.createElement('canvas');
   canvas.width = 512;
@@ -1041,7 +1076,7 @@ function psuLabelMaterial(text: string, sub: string): THREE.MeshStandardMaterial
     ctx.lineWidth = 6;
     ctx.strokeRect(10, 10, 492, 236);
     ctx.fillStyle = '#e8eaee';
-    ctx.font = '800 112px Manrope, Inter, sans-serif';
+    ctx.font = `800 ${titlePx}px Manrope, Inter, sans-serif`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(text, 256, 112);
@@ -1052,7 +1087,7 @@ function psuLabelMaterial(text: string, sub: string): THREE.MeshStandardMaterial
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
   const mat = new THREE.MeshStandardMaterial({ map: tex, metalness: 0.2, roughness: 0.6 });
-  psuLabelCache.set(key, mat);
+  labelCache.set(key, mat);
   return mat;
 }
 
@@ -1072,7 +1107,7 @@ function buildPsu(component: ComponentDto, pal: ForgeMaterialPalette, rearOuterX
   // Side label facing the glass
   const label = new THREE.Mesh(
     new THREE.PlaneGeometry(depth * 0.62, Hh * 0.62),
-    psuLabelMaterial(`${watts} W`, component.specs.efficiency ? `80 PLUS ${component.specs.efficiency}` : 'ATX'),
+    labelMaterial(`${watts} W`, component.specs.efficiency ? `80 PLUS ${component.specs.efficiency}` : 'ATX'),
   );
   label.position.set(cx, 0, W / 2 + 0.0006);
   group.add(label);
@@ -1150,7 +1185,13 @@ export function buildAssembledPC(
 
   if (components.STORAGE) {
     const nvme = buildStorage(components.STORAGE, pal);
-    nvme.position.set(moboOrigin.x - 0.042, moboOrigin.y + 0.004, moboOrigin.z + 0.007);
+    if ((components.STORAGE.specs.storageInterface === 'SATA_25' || components.STORAGE.specs.storageInterface === 'SATA_35')) {
+      // 2.5" drive lies on the PSU shroud near the front
+      nvme.rotation.x = -Math.PI / 2;
+      nvme.position.set(0.075, 0.12 + 0.008, 0.02);
+    } else {
+      nvme.position.set(moboOrigin.x - 0.042, moboOrigin.y + 0.004, moboOrigin.z + 0.007);
+    }
     slotGroups.STORAGE = nvme;
     basePositions.set('STORAGE', nvme.position.clone());
     root.add(nvme);
