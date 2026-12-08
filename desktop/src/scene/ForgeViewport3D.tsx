@@ -400,6 +400,7 @@ export const ForgeViewport3D: React.FC<ForgeViewport3DProps> = ({
       const sc = controlsStateRef.current;
       const assembled = assembledRef.current;
 
+      if (isReduced) installAnimRef.current = null;
       if (isReduced && !needsRenderRef.current && !targetCamPosRef.current) {
         return;
       }
@@ -460,7 +461,7 @@ export const ForgeViewport3D: React.FC<ForgeViewport3DProps> = ({
           let y = base.y + exp.y * explodeProgressRef.current;
           let z = base.z + exp.z * explodeProgressRef.current;
 
-          if (installAnim && installAnim.slot === cat && !isReduced) {
+          if (installAnim && installAnim.slot === cat) {
             const t = Math.min((now - installAnim.startMs) / 540, 1);
             const eased = 1 - Math.pow(1 - t, 3);
             const inv = 1 - eased;
