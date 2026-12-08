@@ -251,6 +251,26 @@ function meshPanel(w: number, h: number, depth: number, pal: ForgeMaterialPalett
   return new THREE.Mesh(geo, pal.caseMesh);
 }
 
+/**
+ * Illustrative sleeved cable bundle (#103): `count` strands following one path, spread along `spread`.
+ * Points are in the parent group's space.
+ */
+function cableBundle(
+  points: THREE.Vector3[],
+  count: number,
+  spread: THREE.Vector3,
+  radius: number,
+  pal: ForgeMaterialPalette,
+): THREE.Group {
+  const group = new THREE.Group();
+  for (let i = 0; i < count; i += 1) {
+    const off = spread.clone().multiplyScalar(i - (count - 1) / 2);
+    const curve = new THREE.CatmullRomCurve3(points.map((p) => p.clone().add(off)));
+    group.add(new THREE.Mesh(new THREE.TubeGeometry(curve, 28, radius, 8, false), pal.braidedCable));
+  }
+  return group;
+}
+
 /** Case outer dimensions in metres (front is +X); shared by the case and parts that mount to it. */
 export function caseDims(archetype: string | undefined) {
   const isCompact = archetype === 'case-compact-atx';
@@ -964,24 +984,6 @@ function buildPsu(pal: ForgeMaterialPalette): THREE.Group {
   badge.position.set(0, 0.005, 0.075);
   group.add(badge);
 
-  // Multi-strand braided 24-pin ATX harness + machined aluminum comb
-  for (const yOff of [-0.007, 0, 0.007]) {
-    const atxCurve = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(0.085, 0.025 + yOff, -0.025),
-      new THREE.Vector3(0.16, 0.06 + yOff, -0.04),
-      new THREE.Vector3(0.195, 0.165 + yOff, -0.045),
-      new THREE.Vector3(0.182, 0.255 + yOff, -0.036),
-    ]);
-    const atxCable = new THREE.Mesh(
-      new THREE.TubeGeometry(atxCurve, 24, 0.0028, 8, false),
-      pal.braidedCable,
-    );
-    group.add(atxCable);
-  }
-  const comb = new THREE.Mesh(new THREE.BoxGeometry(0.006, 0.024, 0.01), pal.caseChrome);
-  comb.position.set(0.193, 0.18, -0.044);
-  group.add(comb);
-
   tagSlot(group, 'PSU');
   return group;
 }
@@ -1065,6 +1067,50 @@ export function buildAssembledPC(
   if (components.PSU) {
     const psu = buildPsu(pal);
     psu.position.set(-0.125, 0.068, -0.01);
+    if (components.MOTHERBOARD) {
+      const toLocal = (x: number, y: number, z: number) =>
+        new THREE.Vector3(x, y, z).sub(psu.position);
+      const zt = moboOrigin.z;
+      // 24-pin ATX: out of the tray grommet beside the board, into the connector right of the DIMMs
+      const atxY = moboOrigin.y + 0.02;
+      psu.add(
+        cableBundle(
+          [
+            toLocal(0.084, atxY - 0.03, zt - 0.014),
+            toLocal(0.08, atxY, zt + 0.006),
+            toLocal(0.066, atxY + 0.004, zt + 0.03),
+            toLocal(0.05, atxY, zt + 0.024),
+            toLocal(moboOrigin.x + 0.118, atxY, zt + 0.012),
+          ],
+          8,
+          new THREE.Vector3(0, 0.0034, 0),
+          0.0016,
+          pal,
+        ),
+      );
+      const atxPlug = new THREE.Mesh(new THREE.BoxGeometry(0.008, 0.03, 0.012), pal.heatsinkDark);
+      atxPlug.position.copy(toLocal(moboOrigin.x + 0.118, atxY, zt + 0.012));
+      psu.add(atxPlug);
+      // EPS 8-pin CPU power: through the top-left cut-out to the corner connector
+      const epsY = moboOrigin.y + 0.142;
+      psu.add(
+        cableBundle(
+          [
+            toLocal(moboOrigin.x - 0.118, epsY + 0.03, zt - 0.014),
+            toLocal(moboOrigin.x - 0.112, epsY + 0.026, zt + 0.018),
+            toLocal(moboOrigin.x - 0.1, epsY + 0.012, zt + 0.024),
+            toLocal(moboOrigin.x - 0.092, epsY, zt + 0.012),
+          ],
+          4,
+          new THREE.Vector3(0.0034, 0, 0),
+          0.0016,
+          pal,
+        ),
+      );
+      const epsPlug = new THREE.Mesh(new THREE.BoxGeometry(0.016, 0.008, 0.01), pal.heatsinkDark);
+      epsPlug.position.copy(toLocal(moboOrigin.x - 0.092, epsY, zt + 0.012));
+      psu.add(epsPlug);
+    }
     slotGroups.PSU = psu;
     basePositions.set('PSU', psu.position.clone());
     root.add(psu);
