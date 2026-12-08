@@ -9,6 +9,36 @@ import type { ComponentCategory, ComponentDto } from '../types/domain';
 import { TEST_CATALOG } from './testFixtures';
 
 describe('FR13 / NFR01 Ultra 3D Static Draw-Call Batching & Scene Integrity (#32)', () => {
+  it('maps the GPU and radiator print textures at the proportions of their model surfaces', () => {
+    const components = Object.fromEntries(CATEGORY_ORDER.map(category => [category, null])) as Record<ComponentCategory, ComponentDto | null>;
+    components.GPU = TEST_CATALOG.find(component => component.category === 'GPU')!;
+    const cooler = TEST_CATALOG.find(component => component.category === 'COOLER')!;
+    components.COOLER = { ...cooler, specs: { ...cooler.specs, coolerType: 'AIO', radiatorSizeMm: 240 } };
+    const palette = createForgeMaterialPalette(true);
+    const assembly = buildAssembledPC(components, palette);
+    try {
+      for (const slot of ['GPU', 'COOLER'] as const) {
+        const marks: THREE.Mesh[] = [];
+        assembly.slotGroups[slot]!.traverse(object => {
+          if (object instanceof THREE.Mesh && object.userData.surfacePrint) marks.push(object);
+        });
+        expect(marks).toHaveLength(1);
+        const [mark] = marks;
+        if (!(mark.geometry instanceof THREE.PlaneGeometry) || !(mark.material instanceof THREE.MeshStandardMaterial)) {
+          throw new Error(`Missing production marking mesh for ${slot}`);
+        }
+        const { width, height } = mark.geometry.parameters;
+        const raster = mark.material.map!.image as HTMLCanvasElement;
+        expect(raster.width / raster.height).toBeCloseTo(width / height, 1);
+        expect(mark.material.alphaTest).toBeGreaterThan(0);
+        expect(mark.castShadow).toBe(false);
+      }
+    } finally {
+      assembly.dispose();
+      palette.dispose();
+    }
+  });
+
   it('releases the printed material and its shared texture when a build palette is replaced', () => {
     const components = Object.fromEntries(CATEGORY_ORDER.map(category => [category, null])) as Record<ComponentCategory, ComponentDto | null>;
     const memory = TEST_CATALOG.find(component => component.category === 'MEMORY')!;

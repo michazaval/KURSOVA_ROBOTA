@@ -22,8 +22,9 @@ function tagSlot(obj: THREE.Object3D, slot: ComponentCategory) {
   obj.traverse((child) => {
     child.userData.slot = slot;
     if (child instanceof THREE.Mesh) {
-      child.castShadow = true;
-      child.receiveShadow = true;
+      const isSurfacePrint = child.userData.surfacePrint === true;
+      child.castShadow = !isSurfacePrint;
+      child.receiveShadow = !isSurfacePrint;
     }
   });
 }
@@ -679,7 +680,7 @@ function buildMotherboard(
   chipset.position.set(chipX, chipY, 0.007);
   const chipTop = new THREE.Mesh(createBeveledBoxGeometry(chipSize * 0.84, chipSize * 0.84, 0.002, 0.001, 0.003), pal.heatsinkBrushed);
   chipTop.position.set(chipX, chipY, 0.0135);
-  const chipLabel = new THREE.Mesh(new THREE.PlaneGeometry(chipSize * 0.8, chipSize * 0.41), labelMaterial(pal, series || 'ATX', component.specs.formFactor ?? 'ATX', 80));
+  const chipLabel = surfacePrint(pal, new THREE.PlaneGeometry(chipSize * 0.8, chipSize * 0.41), series || 'ATX', '', true);
   chipLabel.position.set(chipX, chipY, 0.0148);
   group.add(chipset, chipTop, chipLabel);
 
@@ -780,9 +781,12 @@ function buildCpu(component: ComponentDto, pal: ForgeMaterialPalette): THREE.Gro
   // Printed model on the IHS, as on the real part
   const m = /(RYZEN\s*\d+\s*\d{4}X?3?D?F?|CORE\s*(ULTRA\s*)?I?\d[-\s]?\d{4,5}[A-Z]*)/i.exec(component.name);
   const title = (m ? m[0] : component.name.replace(component.brand ?? '', '')).toUpperCase().replace(/\s+/g, ' ').trim();
-  const label = new THREE.Mesh(
+  const label = surfacePrint(
+    pal,
     new THREE.PlaneGeometry(hw * 1.5, hh * 0.9),
-    labelMaterial(pal, title.slice(0, 18), component.specs.socket ?? '', 88, true),
+    title.slice(0, 18),
+    component.specs.socket ?? '',
+    true,
   );
   label.position.z = 0.0015 + 0.0035 + 0.0006;
   group.add(label);
@@ -804,11 +808,6 @@ function buildRam(component: ComponentDto, pal: ForgeMaterialPalette, dimmSlots:
     .trim()
     .toUpperCase()
     .slice(0, 16);
-  const sub = [component.specs.memoryType ?? 'DDR5', component.specs.speedMhz ? `${component.specs.speedMhz}` : '']
-    .filter(Boolean)
-    .join(' · ');
-  const labelMat = labelMaterial(pal, series || 'MEMORY', sub, 88);
-
   // Heat spreaders cover the PCB; the edge connector sits inside the slot and is not drawn
   const spreaderGeo = createBeveledBoxGeometry(0.0018, 0.133, H - 0.004, 0.0005, 0.002);
   const insertGeo = new THREE.BoxGeometry(0.0005, 0.1, H * 0.34);
@@ -826,7 +825,7 @@ function buildRam(component: ComponentDto, pal: ForgeMaterialPalette, dimmSlots:
     }
     const top = new THREE.Mesh(topGeo, isRgb ? pal.ramDiffuse : pal.heatsinkBrushed);
     top.position.z = H - 0.0005;
-    const label = new THREE.Mesh(labelGeo, labelMat);
+    const label = surfacePrint(pal, labelGeo, series || 'MEMORY');
     // Plane X -> along the stick (+Y), plane Y -> up (+Z), normal -> +X (faces the case front)
     label.quaternion.setFromRotationMatrix(
       new THREE.Matrix4().makeBasis(new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, 0, 1), new THREE.Vector3(1, 0, 0)),
@@ -857,7 +856,7 @@ function buildStorage(component: ComponentDto, pal: ForgeMaterialPalette): THREE
   if ((component.specs.storageInterface === 'SATA_25' || component.specs.storageInterface === 'SATA_35')) {
     // 2.5" SATA SSD: 100 x 70 x 7 mm brushed body with a printed top label
     const body = new THREE.Mesh(createBeveledBoxGeometry(0.1, 0.07, 0.007, 0.0015, 0.003), pal.caseChassis);
-    const label = new THREE.Mesh(new THREE.PlaneGeometry(0.082, 0.05), labelMaterial(pal, title, sub, 72));
+    const label = surfacePrint(pal, new THREE.PlaneGeometry(0.082, 0.05), title, sub);
     label.position.z = 0.0036;
     group.add(body, label);
     const edge = new THREE.Mesh(new THREE.BoxGeometry(0.002, 0.034, 0.003), pal.heatsinkBrushed);
@@ -886,7 +885,7 @@ function buildStorage(component: ComponentDto, pal: ForgeMaterialPalette): THREE
       ridge.position.set(0, -0.0075 + i * 0.005, 0.011);
       group.add(ridge);
     }
-    const endLabel = new THREE.Mesh(new THREE.PlaneGeometry(0.046, 0.009), labelMaterial(pal, title, sub, 72));
+    const endLabel = surfacePrint(pal, new THREE.PlaneGeometry(0.046, 0.009), title);
     endLabel.position.set(0, -0.0112, 0.0055);
     endLabel.rotation.x = Math.PI / 2;
     group.add(endLabel);
@@ -901,7 +900,7 @@ function buildStorage(component: ComponentDto, pal: ForgeMaterialPalette): THREE
       nand.position.set(x, 0, 0.0014);
       group.add(nand);
     }
-    const label = new THREE.Mesh(new THREE.PlaneGeometry(0.066, 0.02), labelMaterial(pal, title, sub, 72));
+    const label = surfacePrint(pal, new THREE.PlaneGeometry(0.066, 0.02), title);
     label.position.set(-0.004, 0, 0.0022);
     group.add(label);
   }
@@ -954,20 +953,17 @@ function buildGpu(
 
   // Visible top edge (faces the glass): brushed design plate with the GPU model printed on it
   const chip = /(RTX|RX|ARC)\s*[A-Z]?\s*\d{3,4}\s*(TI|SUPER|XTX|XT)?/i.exec(component.name);
-  const modelText = chip ? chip[0].toUpperCase().replace(/\s+/g, ' ') : component.name.slice(0, 14);
-  const vram = component.specs.vramGb ?? Number(/(\d+)\s?G\b/i.exec(component.name)?.[1] ?? 0);
+  const modelText = chip ? chip[0].toUpperCase().replace(/\s+/g, ' ').trim() : component.name.slice(0, 18);
   const plateLen = Math.min(L * 0.62, 0.2);
   const plate = new THREE.Mesh(
     createBeveledBoxGeometry(plateLen, T * 0.62, 0.004, 0.0015, 0.003),
-    pal.heatsinkBrushed,
+    pal.caseChassis,
   );
   plate.position.set(centerX - L * 0.1, 0.002, D + 0.0015);
-  const makerLine = /\bVENTUS\b/i.test(component.name) ? `VENTUS · ${vram} GB` : (vram ? `${vram} GB` : component.brand ?? '');
-  const label = new THREE.Mesh(
-    new THREE.PlaneGeometry(plateLen * 0.9, T * 0.5),
-    labelMaterial(pal, modelText, makerLine, 96),
-  );
-  label.position.set(centerX - L * 0.1, 0.002, D + 0.0068);
+  const label = surfacePrint(pal, new THREE.PlaneGeometry(plateLen * 0.85, T * 0.48), modelText);
+  plate.geometry.computeBoundingBox();
+  label.position.copy(plate.position);
+  label.position.z += (plate.geometry.boundingBox?.max.z ?? 0) + 0.001;
   group.add(plate, label);
 
   // Copper heatpipe bends peeking out of the fin stack next to the plate
@@ -1092,10 +1088,7 @@ function buildCooler(
       pal.caseChassis,
     );
     radiatorPack.add(radiator);
-    const badge = new THREE.Mesh(
-      new THREE.PlaneGeometry(Math.min(radLen * 0.62, 0.19), 0.027),
-      labelMaterial(pal, `${geom.radiatorMm} MM`, `${geom.fanCount} × ${geom.fanMm}`, 108),
-    );
+    const badge = surfacePrint(pal, new THREE.PlaneGeometry(Math.min(radLen * 0.52, 0.15), 0.024), `${geom.radiatorMm} mm`);
     badge.position.z = radWidth / 2 + 0.0007;
     radiatorPack.add(badge);
 
@@ -1226,49 +1219,58 @@ function buildCooler(
   return group;
 }
 
-/** One material per label within the current build palette. */
-function labelMaterial(pal: ForgeMaterialPalette, text: string, sub: string, titlePx = 112, onMetal = false): THREE.MeshStandardMaterial {
-  const key = `${text}|${sub}|${titlePx}|${onMetal}`;
-  const cached = pal.labels.get(key);
-  if (cached) return cached;
-  const canvas = document.createElement('canvas');
-  canvas.width = 512;
-  canvas.height = 256;
-  const ctx = canvas.getContext('2d');
-  if (ctx) {
-    if (onMetal) {
-      // Laser-etched look: dark text straight on the metal, no plate
-      ctx.clearRect(0, 0, 512, 256);
-    } else {
-      ctx.fillStyle = '#16191f';
-      ctx.fillRect(0, 0, 512, 256);
-      ctx.strokeStyle = '#3a3f4b';
-      ctx.lineWidth = 6;
-      ctx.strokeRect(10, 10, 492, 236);
+/** Raster and model surface use the same proportions, so letters keep their own shape. */
+function surfacePrint(
+  pal: ForgeMaterialPalette,
+  geometry: THREE.PlaneGeometry,
+  title: string,
+  detail = '',
+  darkInk = false,
+): THREE.Mesh {
+  const { width, height } = geometry.parameters;
+  const aspect = width / height;
+  const rasterWidth = Math.min(1024, Math.ceil(192 * aspect));
+  const rasterHeight = Math.round(rasterWidth / aspect);
+  const key = JSON.stringify([title, detail, darkInk, rasterWidth, rasterHeight]);
+  let material = pal.labels.get(key);
+  if (!material) {
+    const canvas = document.createElement('canvas');
+    canvas.width = rasterWidth;
+    canvas.height = rasterHeight;
+    const ctx = canvas.getContext('2d');
+    if (ctx) {
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      const print = (text: string, weight: number, size: number, center: number, ink: string) => {
+        const font = (pixels: number) => `${weight} ${pixels}px Inter, sans-serif`;
+        const maxWidth = rasterWidth * 0.92;
+        let pixels = Math.floor(rasterHeight * size);
+        ctx.font = font(pixels);
+        pixels = Math.max(1, Math.floor(pixels * Math.min(1, maxWidth / ctx.measureText(text).width)));
+        ctx.font = font(pixels);
+        ctx.fillStyle = ink;
+        ctx.fillText(text, rasterWidth / 2, rasterHeight * center);
+      };
+      print(title, 650, detail ? 0.43 : 0.66, detail ? 0.35 : 0.52, darkInk ? '#22262d' : '#e8e2d7');
+      if (detail) print(detail, 550, 0.25, 0.72, darkInk ? '#2f3540' : '#b5ada0');
     }
-    ctx.fillStyle = onMetal ? '#2a2e36' : '#e8eaee';
-    // Shrink the title until it fits inside the label frame
-    let px = titlePx;
-    ctx.font = `800 ${px}px Manrope, Inter, sans-serif`;
-    while (px > 28 && ctx.measureText(text).width > 450) {
-      px -= 4;
-      ctx.font = `800 ${px}px Manrope, Inter, sans-serif`;
-    }
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(text, 256, 112);
-    ctx.fillStyle = onMetal ? '#4a505c' : '#f5a524';
-    ctx.font = '600 40px Inter, sans-serif';
-    ctx.fillText(sub, 256, 200);
+    const texture = new THREE.CanvasTexture(canvas);
+    texture.colorSpace = THREE.SRGBColorSpace;
+    texture.anisotropy = 8;
+    material = new THREE.MeshStandardMaterial({
+      map: texture,
+      roughness: 0.84,
+      alphaTest: 0.12,
+      alphaToCoverage: true,
+      emissiveMap: texture,
+      emissive: 0xffffff,
+      emissiveIntensity: darkInk ? 0.12 : 0.26,
+    });
+    pal.labels.set(key, material);
   }
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  const mat = new THREE.MeshStandardMaterial({
-    map: tex, metalness: 0.08, roughness: 0.78, alphaTest: onMetal ? 0.4 : 0,
-    emissiveMap: tex, emissive: 0xffffff, emissiveIntensity: onMetal ? 0.17 : 0.28,
-  });
-  pal.labels.set(key, mat);
-  return mat;
+  const mesh = new THREE.Mesh(geometry, material);
+  mesh.userData.surfacePrint = true;
+  return mesh;
 }
 
 function buildPsu(component: ComponentDto, pal: ForgeMaterialPalette, rearOuterX: number): THREE.Group {
@@ -1285,9 +1287,12 @@ function buildPsu(component: ComponentDto, pal: ForgeMaterialPalette, rearOuterX
   group.add(housing);
 
   // Side label facing the glass
-  const label = new THREE.Mesh(
-    new THREE.PlaneGeometry(depth * 0.62, Hh * 0.62),
-    labelMaterial(pal, component.name.match(/\bRM\d{3,4}[ex]\b/i)?.[0].toUpperCase() ?? `${watts} W`, `${watts} W · ${component.specs.efficiency || 'ATX'}`, 92),
+  const model = component.name.match(/\bRM\d{3,4}[ex]\b/i)?.[0].toUpperCase();
+  const label = surfacePrint(
+    pal,
+    new THREE.PlaneGeometry(depth * 0.58, Hh * 0.5),
+    model ?? `${watts} W`,
+    model ? `${watts} W` : '',
   );
   label.position.set(cx, 0, W / 2 + 0.0006);
   group.add(label);
