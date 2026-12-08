@@ -142,6 +142,7 @@ export const StudioView: React.FC = () => {
     setManualDraft(savedManualPrice !== undefined ? String(savedManualPrice) : '');
   }, [currentComponent?.id, savedManualPrice]);
   const filledSlotCount = CATEGORY_ORDER.filter((c) => build.slots[c]).length;
+  const nextEmptySlot = CATEGORY_ORDER.find((c) => !build.slots[c] && c !== selectedSlot) ?? null;
 
   const handleOpenOfferUrl = async (url: string) => {
     const res = await openSafeExternalUrl(url);
@@ -400,7 +401,7 @@ export const StudioView: React.FC = () => {
           title="Режим розбору (Exploded View)"
         >
           <Layers2 className="h-3.5 w-3.5" />
-          <span className="hidden xl:inline">Розбір</span>
+          <span>Розбір</span>
         </button>
 
         <button
@@ -412,6 +413,7 @@ export const StudioView: React.FC = () => {
           title="Стримана внутрішня підсвітка"
         >
           <Sparkles className="h-3.5 w-3.5" />
+          <span className="hidden 2xl:inline">Підсвітка</span>
         </button>
 
         <button
@@ -423,6 +425,7 @@ export const StudioView: React.FC = () => {
           title="Телеметрія кадрів 3D-рендерингу"
         >
           <Gauge className="h-3.5 w-3.5" />
+          <span className="hidden 2xl:inline">FPS</span>
         </button>
       </div>
 
@@ -827,6 +830,25 @@ export const StudioView: React.FC = () => {
               <UpgradePanel />
             )}
           </div>
+
+          {/* Guided next step (Design 1.0, #101): one obvious primary action */}
+          {build.slots[selectedSlot] && (
+            <div className="border-t border-[var(--border-subtle)] p-3">
+              {nextEmptySlot ? (
+                <button
+                  type="button"
+                  className="forge-btn forge-btn-accent w-full !min-h-[48px] !text-[16px]"
+                  onClick={() => focusSlotIn3D(nextEmptySlot)}
+                >
+                  Далі: {CATEGORY_META[nextEmptySlot].labelUk}
+                </button>
+              ) : (
+                <p className="text-center text-[15px] text-[var(--status-pass)]">
+                  Усі компоненти обрано — перевірте вкладку «Діагностика»
+                </p>
+              )}
+            </div>
+          )}
 
           {/* Quiet FR07 Approximate-Geometry Note inside Inspector Footer */}
           <div

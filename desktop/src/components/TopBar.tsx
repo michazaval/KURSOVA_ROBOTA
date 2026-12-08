@@ -12,6 +12,7 @@ import {
   Upload,
   Wrench,
   X,
+  ChevronDown,
 } from 'lucide-react';
 import { useForge } from '../store/useForgeStore';
 import {
@@ -49,6 +50,7 @@ export const TopBar: React.FC = () => {
   } = useForge();
 
   const [buildLibraryOpen, setBuildLibraryOpen] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
   const jsonInputRef = useRef<HTMLInputElement | null>(null);
   const csvInputRef = useRef<HTMLInputElement | null>(null);
   const isReady = javaApiState === 'ready';
@@ -201,56 +203,62 @@ export const TopBar: React.FC = () => {
           className={`forge-btn !px-2.5 ${guideOpen ? 'forge-btn-accent' : ''}`}
           title="Офлайн-гід та глосарій"
         >
-          <Compass className="h-3.5 w-3.5" strokeWidth={1.7} />
-          <span className="hidden xl:inline">Гід</span>
+          <Compass className="h-4 w-4" strokeWidth={1.7} />
+          <span>Гід</span>
         </button>
 
-        <div className="mx-0.5 hidden h-4 w-px bg-[var(--border-subtle)] sm:block" />
+        <button
+          type="button"
+          disabled={!isReady}
+          onClick={() => setBuildLibraryOpen(true)}
+          aria-label="Мої збірки"
+          className="forge-btn"
+          title="Збережені збірки: відкрити, дублювати, видалити"
+        >
+          <FolderOpen className="h-4 w-4" strokeWidth={1.7} />
+          <span>Мої збірки</span>
+        </button>
+        {buildLibraryOpen && <BuildLibraryDialog onClose={() => setBuildLibraryOpen(false)} />}
 
-        <div className="flex items-center gap-1">
+        <div className="relative">
           <button
             type="button"
-            disabled={!isReady}
-            onClick={() => setBuildLibraryOpen(true)}
-            aria-label="Збережені збірки"
-            className="forge-btn !px-2.5"
-            title="Збережені збірки"
+            onClick={() => setMoreOpen(!moreOpen)}
+            aria-haspopup="menu"
+            aria-expanded={moreOpen}
+            className={`forge-btn ${moreOpen ? 'forge-btn-accent' : ''}`}
+            title="Імпорт, експорт і налаштування"
           >
-            <FolderOpen className="h-3.5 w-3.5" strokeWidth={1.7} />
+            <span>Ще</span>
+            <ChevronDown className="h-4 w-4" strokeWidth={1.7} />
           </button>
-          {buildLibraryOpen && <BuildLibraryDialog onClose={() => setBuildLibraryOpen(false)} />}
-          <button
-            type="button"
-            disabled={!isReady}
-            onClick={() => csvInputRef.current?.click()}
-            aria-label="Імпорт цін з CSV"
-            className="forge-btn !px-2.5"
-            title="Імпорт локальних цін з CSV (FR10: componentId;priceUah;seller;url;observedAt)"
-          >
-            <FileSpreadsheet className="h-3.5 w-3.5" strokeWidth={1.7} />
-            <span className="hidden sm:inline">Ціни CSV</span>
-          </button>
-          <button
-            type="button"
-            disabled={!isReady}
-            onClick={handleExport}
-            aria-label="Експорт збірки у JSON"
-            className="forge-btn !px-2.5"
-            title="Експорт збірки у JSON"
-          >
-            <Download className="h-3.5 w-3.5" strokeWidth={1.7} />
-            <span className="hidden 2xl:inline">JSON</span>
-          </button>
-          <button
-            type="button"
-            disabled={!isReady}
-            onClick={() => jsonInputRef.current?.click()}
-            aria-label="Імпорт збірки з JSON"
-            className="forge-btn !px-2.5"
-            title="Імпорт збірки з JSON (до 1 МБ)"
-          >
-            <Upload className="h-3.5 w-3.5" strokeWidth={1.7} />
-          </button>
+          {moreOpen && (
+            <>
+              <div className="fixed inset-0 z-40" aria-hidden="true" onClick={() => setMoreOpen(false)} />
+              <div
+                role="menu"
+                onKeyDown={(e) => e.key === 'Escape' && setMoreOpen(false)}
+                className="forge-panel absolute right-0 top-[calc(100%+8px)] z-50 flex w-[280px] flex-col gap-1 p-2"
+              >
+                <button type="button" role="menuitem" disabled={!isReady} className="forge-btn !justify-start" onClick={() => { setMoreOpen(false); jsonInputRef.current?.click(); }}>
+                  <Upload className="h-4 w-4" strokeWidth={1.7} />
+                  <span>Імпорт збірки (JSON)</span>
+                </button>
+                <button type="button" role="menuitem" disabled={!isReady} className="forge-btn !justify-start" onClick={() => { setMoreOpen(false); handleExport(); }}>
+                  <Download className="h-4 w-4" strokeWidth={1.7} />
+                  <span>Експорт збірки (JSON)</span>
+                </button>
+                <button type="button" role="menuitem" disabled={!isReady} className="forge-btn !justify-start" onClick={() => { setMoreOpen(false); csvInputRef.current?.click(); }} title="CSV: componentId;priceUah;seller;url;observedAt">
+                  <FileSpreadsheet className="h-4 w-4" strokeWidth={1.7} />
+                  <span>Імпорт цін (CSV)</span>
+                </button>
+                <button type="button" role="menuitemcheckbox" aria-checked={reducedMotion} className="forge-btn !justify-start" onClick={() => setReducedMotion(!reducedMotion)} title="Доступність; якість 3D не знижується">
+                  <Activity className="h-4 w-4" strokeWidth={1.7} />
+                  <span>{reducedMotion ? 'Зменшений рух: увімкнено' : 'Зменшений рух: вимкнено'}</span>
+                </button>
+              </div>
+            </>
+          )}
         </div>
 
         <input
@@ -270,17 +278,6 @@ export const TopBar: React.FC = () => {
           onChange={handleImportJson}
         />
 
-        <button
-          type="button"
-          onClick={() => setReducedMotion(!reducedMotion)}
-          aria-label="Перемкнути зменшений рух"
-          aria-pressed={reducedMotion}
-          className={`forge-btn !px-2.5 ${reducedMotion ? 'forge-btn-accent' : ''}`}
-          title="Зменшений рух (доступність; якість 3D-рендерингу не знижується)"
-        >
-          <Activity className="h-3.5 w-3.5" strokeWidth={1.7} />
-          <span className="hidden xl:inline">{reducedMotion ? 'Рух: мін.' : 'Рух'}</span>
-        </button>
       </div>
     </header>
 
