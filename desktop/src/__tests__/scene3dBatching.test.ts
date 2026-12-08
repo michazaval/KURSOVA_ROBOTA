@@ -9,6 +9,38 @@ import type { ComponentCategory, ComponentDto } from '../types/domain';
 import { TEST_CATALOG } from './testFixtures';
 
 describe('FR13 / NFR01 Ultra 3D Static Draw-Call Batching & Scene Integrity (#32)', () => {
+  it('releases the printed material and its shared texture when a build palette is replaced', () => {
+    const components = Object.fromEntries(CATEGORY_ORDER.map(category => [category, null])) as Record<ComponentCategory, ComponentDto | null>;
+    const memory = TEST_CATALOG.find(component => component.category === 'MEMORY')!;
+    components.MEMORY = { ...memory, specs: { ...memory.specs, memorySticks: 2 } };
+    const palette = createForgeMaterialPalette(true);
+    const replacement = createForgeMaterialPalette(true);
+    const assembly = buildAssembledPC(components, palette);
+    const nextAssembly = buildAssembledPC(components, replacement);
+    try {
+      // The two visible DIMMs reuse one label within this build.
+      expect(palette.labels.size).toBe(1);
+      const current = [...palette.labels.values()][0];
+      const next = [...replacement.labels.values()][0];
+      expect(current.map).toBe(current.emissiveMap);
+      expect(next.map).not.toBe(current.map);
+      let disposedMaterials = 0;
+      let disposedTextures = 0;
+      current.addEventListener('dispose', () => { disposedMaterials += 1; });
+      current.map!.addEventListener('dispose', () => { disposedTextures += 1; });
+      palette.dispose();
+      expect(palette.labels.size).toBe(0);
+      expect(replacement.labels.size).toBe(1);
+      expect(disposedMaterials).toBe(1);
+      expect(disposedTextures).toBe(1);
+    } finally {
+      assembly.dispose();
+      nextAssembly.dispose();
+      palette.dispose();
+      replacement.dispose();
+    }
+  });
+
   it.each([
     ['arctic-acfre00134a', 240, 2, false],
     ['arctic-acfre00135a', 280, 2, true],

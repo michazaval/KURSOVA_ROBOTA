@@ -25,6 +25,7 @@ export interface ForgeMaterialPalette {
   pumpDisplay: THREE.MeshStandardMaterial;
   accentEmissive: THREE.MeshStandardMaterial;
   statusEmissiveConflict: THREE.MeshStandardMaterial;
+  labels: Map<string, THREE.MeshStandardMaterial>;
   dispose: () => void;
 }
 
@@ -379,6 +380,7 @@ export function createForgeMaterialPalette(accentLighting: boolean): ForgeMateri
   const pumpTex = createPumpDisplayTexture();
   const perforationTex = createPerforationTexture();
   const textures = [brushedTex, pcbTex, gpuBackTex, pumpTex, perforationTex];
+  const labels = new Map<string, THREE.MeshStandardMaterial>();
 
   const caseChassis = new THREE.MeshStandardMaterial({
     color: 0x1b1e25,
@@ -617,7 +619,14 @@ export function createForgeMaterialPalette(accentLighting: boolean): ForgeMateri
     pumpDisplay,
     accentEmissive,
     statusEmissiveConflict,
+    labels,
     dispose: () => {
+      for (const label of labels.values()) {
+        // The color and emissive maps share a single texture.
+        label.map?.dispose();
+        label.dispose();
+      }
+      labels.clear();
       allMaterials.forEach((m) => m.dispose());
       textures.forEach((t) => t.dispose());
     },

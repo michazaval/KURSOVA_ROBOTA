@@ -679,7 +679,7 @@ function buildMotherboard(
   chipset.position.set(chipX, chipY, 0.007);
   const chipTop = new THREE.Mesh(createBeveledBoxGeometry(chipSize * 0.84, chipSize * 0.84, 0.002, 0.001, 0.003), pal.heatsinkBrushed);
   chipTop.position.set(chipX, chipY, 0.0135);
-  const chipLabel = new THREE.Mesh(new THREE.PlaneGeometry(chipSize * 0.8, chipSize * 0.41), labelMaterial(series || 'ATX', component.specs.formFactor ?? 'ATX', 80));
+  const chipLabel = new THREE.Mesh(new THREE.PlaneGeometry(chipSize * 0.8, chipSize * 0.41), labelMaterial(pal, series || 'ATX', component.specs.formFactor ?? 'ATX', 80));
   chipLabel.position.set(chipX, chipY, 0.0148);
   group.add(chipset, chipTop, chipLabel);
 
@@ -782,7 +782,7 @@ function buildCpu(component: ComponentDto, pal: ForgeMaterialPalette): THREE.Gro
   const title = (m ? m[0] : component.name.replace(component.brand ?? '', '')).toUpperCase().replace(/\s+/g, ' ').trim();
   const label = new THREE.Mesh(
     new THREE.PlaneGeometry(hw * 1.5, hh * 0.9),
-    labelMaterial(title.slice(0, 18), component.specs.socket ?? '', 88, true),
+    labelMaterial(pal, title.slice(0, 18), component.specs.socket ?? '', 88, true),
   );
   label.position.z = 0.0015 + 0.0035 + 0.0006;
   group.add(label);
@@ -807,7 +807,7 @@ function buildRam(component: ComponentDto, pal: ForgeMaterialPalette, dimmSlots:
   const sub = [component.specs.memoryType ?? 'DDR5', component.specs.speedMhz ? `${component.specs.speedMhz}` : '']
     .filter(Boolean)
     .join(' · ');
-  const labelMat = labelMaterial(series || 'MEMORY', sub, 88);
+  const labelMat = labelMaterial(pal, series || 'MEMORY', sub, 88);
 
   // Heat spreaders cover the PCB; the edge connector sits inside the slot and is not drawn
   const spreaderGeo = createBeveledBoxGeometry(0.0018, 0.133, H - 0.004, 0.0005, 0.002);
@@ -857,7 +857,7 @@ function buildStorage(component: ComponentDto, pal: ForgeMaterialPalette): THREE
   if ((component.specs.storageInterface === 'SATA_25' || component.specs.storageInterface === 'SATA_35')) {
     // 2.5" SATA SSD: 100 x 70 x 7 mm brushed body with a printed top label
     const body = new THREE.Mesh(createBeveledBoxGeometry(0.1, 0.07, 0.007, 0.0015, 0.003), pal.caseChassis);
-    const label = new THREE.Mesh(new THREE.PlaneGeometry(0.082, 0.05), labelMaterial(title, sub, 72));
+    const label = new THREE.Mesh(new THREE.PlaneGeometry(0.082, 0.05), labelMaterial(pal, title, sub, 72));
     label.position.z = 0.0036;
     group.add(body, label);
     const edge = new THREE.Mesh(new THREE.BoxGeometry(0.002, 0.034, 0.003), pal.heatsinkBrushed);
@@ -886,7 +886,7 @@ function buildStorage(component: ComponentDto, pal: ForgeMaterialPalette): THREE
       ridge.position.set(0, -0.0075 + i * 0.005, 0.011);
       group.add(ridge);
     }
-    const endLabel = new THREE.Mesh(new THREE.PlaneGeometry(0.046, 0.009), labelMaterial(title, sub, 72));
+    const endLabel = new THREE.Mesh(new THREE.PlaneGeometry(0.046, 0.009), labelMaterial(pal, title, sub, 72));
     endLabel.position.set(0, -0.0112, 0.0055);
     endLabel.rotation.x = Math.PI / 2;
     group.add(endLabel);
@@ -901,7 +901,7 @@ function buildStorage(component: ComponentDto, pal: ForgeMaterialPalette): THREE
       nand.position.set(x, 0, 0.0014);
       group.add(nand);
     }
-    const label = new THREE.Mesh(new THREE.PlaneGeometry(0.066, 0.02), labelMaterial(title, sub, 72));
+    const label = new THREE.Mesh(new THREE.PlaneGeometry(0.066, 0.02), labelMaterial(pal, title, sub, 72));
     label.position.set(-0.004, 0, 0.0022);
     group.add(label);
   }
@@ -965,7 +965,7 @@ function buildGpu(
   const makerLine = /\bVENTUS\b/i.test(component.name) ? `VENTUS · ${vram} GB` : (vram ? `${vram} GB` : component.brand ?? '');
   const label = new THREE.Mesh(
     new THREE.PlaneGeometry(plateLen * 0.9, T * 0.5),
-    labelMaterial(modelText, makerLine, 96),
+    labelMaterial(pal, modelText, makerLine, 96),
   );
   label.position.set(centerX - L * 0.1, 0.002, D + 0.0068);
   group.add(plate, label);
@@ -1094,7 +1094,7 @@ function buildCooler(
     radiatorPack.add(radiator);
     const badge = new THREE.Mesh(
       new THREE.PlaneGeometry(Math.min(radLen * 0.62, 0.19), 0.027),
-      labelMaterial(`${geom.radiatorMm} MM`, `${geom.fanCount} × ${geom.fanMm}`, 108),
+      labelMaterial(pal, `${geom.radiatorMm} MM`, `${geom.fanCount} × ${geom.fanMm}`, 108),
     );
     badge.position.z = radWidth / 2 + 0.0007;
     radiatorPack.add(badge);
@@ -1226,12 +1226,10 @@ function buildCooler(
   return group;
 }
 
-const labelCache = new Map<string, THREE.MeshStandardMaterial>();
-
-/** Printed label (title + amber subtitle), cached per text so rebuilds don't leak textures. */
-function labelMaterial(text: string, sub: string, titlePx = 112, onMetal = false): THREE.MeshStandardMaterial {
+/** One material per label within the current build palette. */
+function labelMaterial(pal: ForgeMaterialPalette, text: string, sub: string, titlePx = 112, onMetal = false): THREE.MeshStandardMaterial {
   const key = `${text}|${sub}|${titlePx}|${onMetal}`;
-  const cached = labelCache.get(key);
+  const cached = pal.labels.get(key);
   if (cached) return cached;
   const canvas = document.createElement('canvas');
   canvas.width = 512;
@@ -1269,7 +1267,7 @@ function labelMaterial(text: string, sub: string, titlePx = 112, onMetal = false
     map: tex, metalness: 0.08, roughness: 0.78, alphaTest: onMetal ? 0.4 : 0,
     emissiveMap: tex, emissive: 0xffffff, emissiveIntensity: onMetal ? 0.17 : 0.28,
   });
-  labelCache.set(key, mat);
+  pal.labels.set(key, mat);
   return mat;
 }
 
@@ -1289,7 +1287,7 @@ function buildPsu(component: ComponentDto, pal: ForgeMaterialPalette, rearOuterX
   // Side label facing the glass
   const label = new THREE.Mesh(
     new THREE.PlaneGeometry(depth * 0.62, Hh * 0.62),
-    labelMaterial(component.name.match(/\bRM\d{3,4}[ex]\b/i)?.[0].toUpperCase() ?? `${watts} W`, `${watts} W · ${component.specs.efficiency || 'ATX'}`, 92),
+    labelMaterial(pal, component.name.match(/\bRM\d{3,4}[ex]\b/i)?.[0].toUpperCase() ?? `${watts} W`, `${watts} W · ${component.specs.efficiency || 'ATX'}`, 92),
   );
   label.position.set(cx, 0, W / 2 + 0.0006);
   group.add(label);
