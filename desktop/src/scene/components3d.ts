@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { ComponentCategory, ComponentDto } from '../types/domain';
 import type { ForgeMaterialPalette } from './materials';
+import { coolerGeometry, gpuFanCount, memorySlotIndices, memoryStickCount } from './modelSpec';
 
 export interface AssembledPCResult {
   root: THREE.Group;
@@ -633,8 +634,7 @@ function buildCpu(component: ComponentDto, pal: ForgeMaterialPalette): THREE.Gro
 
 function buildRam(component: ComponentDto, pal: ForgeMaterialPalette): THREE.Group {
   const group = new THREE.Group();
-  const stickCount = component.model3d === 'ram-4x' ? 4 : 2;
-  const indices = stickCount === 4 ? [0, 1, 2, 3] : [1, 3];
+  const indices = memorySlotIndices(memoryStickCount(component.specs));
 
   const bodyGeo = createBeveledBoxGeometry(0.007, 0.132, 0.038, 0.001, 0.002);
   for (const idx of indices) {
@@ -709,7 +709,7 @@ function buildGpu(
   const group = new THREE.Group();
   const lengthMm = component.specs.lengthMm ?? 300;
   const slots = component.specs.slotsWidth ?? 2.5;
-  const fanCount = component.model3d === 'gpu-dual-267' ? 2 : 3;
+  const fanCount = gpuFanCount(component.name, component.specs);
 
   const L = lengthMm / 1000;
   const T = slots * 0.0195;
@@ -759,7 +759,7 @@ function buildGpu(
   const fanSpan = L - 0.044;
   const fanR = Math.min(D * 0.37, fanSpan / (fanCount * 2.15));
   for (let i = 0; i < fanCount; i += 1) {
-    const tNorm = i / (fanCount - 1);
+    const tNorm = fanCount === 1 ? 0.5 : i / (fanCount - 1);
     const fx = -0.105 + 0.042 + tNorm * (L - 0.084);
     const fan = createFanAssembly(fanR, 0.01, pal, spinningFans, false);
     fan.rotation.x = Math.PI / 2;
@@ -808,7 +808,8 @@ function buildCooler(
   spinningFans: THREE.Object3D[],
 ): THREE.Group {
   const group = new THREE.Group();
-  const isAio = component.model3d === 'cooler-aio-360';
+  const geom = coolerGeometry(component.specs);
+  const isAio = geom.kind === 'AIO';
 
   if (isAio) {
     // Sculpted CNC aluminum AIO pump housing + illuminated precision OLED display face
@@ -841,21 +842,26 @@ function buildCooler(
     pumpRing.position.set(0, 0, 0.049);
     group.add(pumpRing);
 
-    // Top-mounted 360mm radiator + 3x 120mm fans
+    // Top-mounted radiator sized from the catalog spec (120/240/280/360/420 mm), front edge fixed
+    const radLen = geom.radiatorMm / 1000 + 0.03;
+    const fanPitch = geom.fanMm / 1000;
+    const radWidth = fanPitch + 0.002;
     const radY = 0.145;
     const radZ = 0.056;
-    const radX = 0.058;
+    const radFront = -0.122;
+    const radX = radFront + radLen / 2;
     const radiator = new THREE.Mesh(
-      createBeveledBoxGeometry(0.36, 0.028, 0.122, 0.002, 0.003),
+      createBeveledBoxGeometry(radLen, 0.028, radWidth, 0.002, 0.003),
       pal.heatsinkDark,
     );
     radiator.position.set(radX, radY, radZ);
     group.add(radiator);
 
-    for (let i = 0; i < 3; i += 1) {
-      const fan = createFanAssembly(0.048, 0.02, pal, spinningFans, true);
+    const fanStart = radX - ((geom.fanCount - 1) * fanPitch) / 2;
+    for (let i = 0; i < geom.fanCount; i += 1) {
+      const fan = createFanAssembly(fanPitch * 0.4, 0.02, pal, spinningFans, true);
       fan.rotation.x = Math.PI / 2;
-      fan.position.set(radX - 0.114 + i * 0.114, radY - 0.024, radZ);
+      fan.position.set(fanStart + i * fanPitch, radY - 0.024, radZ);
       group.add(fan);
     }
 
@@ -873,7 +879,7 @@ function buildCooler(
         new THREE.Vector3(0.036, offset, 0.036),
         new THREE.Vector3(0.108, offset + 0.016, 0.09 + offset * 0.4),
         new THREE.Vector3(0.188, 0.072 + offset * 0.5, 0.084),
-        new THREE.Vector3(radX + 0.155, radY - 0.012, radZ + offset),
+        new THREE.Vector3(radX + radLen / 2 - 0.025, radY - 0.012, radZ + offset),
       ]);
       const tube = new THREE.Mesh(
         new THREE.TubeGeometry(curve, 36, 0.0056, 12, false),
@@ -883,8 +889,7 @@ function buildCooler(
     }
   } else {
     // Dual-Tower Flagship Air Cooler with 6 brushed copper heatpipes + nickel end caps
-    const heightMm = component.specs.coolerHeightMm ?? 165;
-    const depthZ = Math.min(0.168, heightMm / 1000);
+    const depthZ = geom.heightMm / 1000;
 
     const coldplate = new THREE.Mesh(
       createBeveledBoxGeometry(0.044, 0.044, 0.018, 0.002, 0.003),
@@ -914,12 +919,16 @@ function buildCooler(
       group.add(pipe, capL, capR);
     }
 
+    const dualTower = geom.fanCount >= 2;
     const stackGeo = createBeveledBoxGeometry(0.044, 0.132, depthZ - 0.038, 0.002, 0.003);
     const leftTower = new THREE.Mesh(stackGeo, pal.heatsinkDark);
-    leftTower.position.set(-0.038, 0, 0.026 + (depthZ - 0.038) / 2);
-    const rightTower = new THREE.Mesh(stackGeo, pal.heatsinkDark);
-    rightTower.position.set(0.038, 0, 0.026 + (depthZ - 0.038) / 2);
-    group.add(leftTower, rightTower);
+    leftTower.position.set(dualTower ? -0.038 : 0, 0, 0.026 + (depthZ - 0.038) / 2);
+    group.add(leftTower);
+    if (dualTower) {
+      const rightTower = new THREE.Mesh(stackGeo, pal.heatsinkDark);
+      rightTower.position.set(0.038, 0, 0.026 + (depthZ - 0.038) / 2);
+      group.add(rightTower);
+    }
 
     const capGeo = createBeveledBoxGeometry(0.046, 0.134, 0.007, 0.0015, 0.003);
     const capL = new THREE.Mesh(capGeo, pal.caseTrim);
@@ -934,7 +943,8 @@ function buildCooler(
     const frontFan = createFanAssembly(0.054, 0.022, pal, spinningFans, false);
     frontFan.rotation.y = Math.PI / 2;
     frontFan.position.set(0.072, 0, depthZ * 0.55);
-    group.add(midFan, frontFan);
+    group.add(midFan);
+    if (dualTower) group.add(frontFan);
   }
 
   tagSlot(group, 'COOLER');

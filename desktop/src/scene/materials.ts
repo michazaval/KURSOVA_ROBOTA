@@ -29,7 +29,7 @@ export const OBSIDIAN_STAGE = {
   bg: 0x14161b,
   cycloramaPeak: '#4a5160',
   accent: 0xf5a524,
-  rimColor: 0xffc46b,
+  rimColor: 0xffe4bd,
   interiorTint: 0xdbe7ff,
 } as const;
 
