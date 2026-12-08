@@ -11,6 +11,7 @@ export interface AssembledPCResult {
   root: THREE.Group;
   slotGroups: Partial<Record<ComponentCategory, THREE.Group>>;
   glassPanel: THREE.Group | null;
+  gpuPowerCable: THREE.Group | null;
   spinningFans: THREE.Object3D[];
   basePositions: Map<ComponentCategory, THREE.Vector3>;
   explodedOffsets: Record<ComponentCategory, THREE.Vector3>;
@@ -311,6 +312,22 @@ export function caseDims(archetype: string | undefined, modelId?: string) {
   return { L, H, W, baseY: 0.022, t: 0.011, isCompact, isPanoramic };
 }
 
+function caseShroud(dims: ReturnType<typeof caseDims>) {
+  const length = dims.isPanoramic ? dims.L * 0.65 : dims.L - 0.055;
+  const rear = -dims.L / 2 + 0.014;
+  return {
+    length,
+    rear,
+    top: dims.baseY + 0.098,
+    width: dims.W - 0.024,
+    centerZ: 0.006,
+    passX: rear + length - 0.041,
+    passZ: dims.W / 2 - 0.046,
+    passWidth: 0.035,
+    passDepth: 0.029,
+  };
+}
+
 function buildCase(
   component: ComponentDto | null,
   pal: ForgeMaterialPalette,
@@ -432,20 +449,53 @@ function buildCase(
   group.add(rearFan);
 
   // Chamfered PSU shroud (bottom chamber)
-  const shroudH = 0.098;
-  const shroudL = isPanoramic ? L * 0.65 : L - 0.055;
-  // Shroud top: perforated steel over a dark chamber, so it reads as a vented cover, not a bright slab
-  const shroudTop = meshPanel(shroudL, W - 0.024, 0.003, pal);
-  shroudTop.rotation.x = -Math.PI / 2;
-  shroudTop.position.set(-L / 2 + shroudL / 2 + 0.014, baseY + shroudH, 0.006);
-  const shroudFloor = new THREE.Mesh(new THREE.BoxGeometry(shroudL, 0.002, W - 0.03), pal.heatsinkDark);
-  shroudFloor.position.set(-L / 2 + shroudL / 2 + 0.014, baseY + shroudH - 0.012, 0.006);
-  group.add(shroudFloor);
+  const shroud = caseShroud(caseDims(archetype, component?.id));
+  const shroudH = shroud.top - baseY;
+  const shroudL = shroud.length;
+  const passThrough = new THREE.Group();
+  passThrough.name = 'psu-cable-pass-through';
+  passThrough.position.set(shroud.passX, shroud.top, shroud.passZ);
+  const bounds = {
+    rear: shroud.rear - shroud.passX,
+    front: shroud.rear + shroudL - shroud.passX,
+    left: shroud.centerZ - shroud.width / 2 - shroud.passZ,
+    right: shroud.centerZ + shroud.width / 2 - shroud.passZ,
+  };
+  const hw = shroud.passWidth / 2;
+  const hd = shroud.passDepth / 2;
+  const panel = (fromX: number, toX: number, fromZ: number, toZ: number) => {
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(toX - fromX, 0.003, toZ - fromZ), pal.heatsinkDark);
+    mesh.position.set((fromX + toX) / 2, 0, (fromZ + toZ) / 2);
+    passThrough.add(mesh);
+  };
+  // Four coplanar pieces leave a real opening rather than drawing a socket over solid steel.
+  panel(bounds.rear, -hw, bounds.left, bounds.right);
+  panel(hw, bounds.front, bounds.left, bounds.right);
+  panel(-hw, hw, bounds.left, -hd);
+  panel(-hw, hw, hd, bounds.right);
+  const grommet = new THREE.Shape();
+  grommet.moveTo(-hw - 0.003, -hd - 0.003);
+  grommet.lineTo(hw + 0.003, -hd - 0.003);
+  grommet.lineTo(hw + 0.003, hd + 0.003);
+  grommet.lineTo(-hw - 0.003, hd + 0.003);
+  grommet.closePath();
+  const aperture = new THREE.Path();
+  aperture.moveTo(-hw, -hd);
+  aperture.lineTo(-hw, hd);
+  aperture.lineTo(hw, hd);
+  aperture.lineTo(hw, -hd);
+  aperture.closePath();
+  grommet.holes.push(aperture);
+  const gasket = new THREE.Mesh(new THREE.ExtrudeGeometry(grommet, { depth: 0.003, bevelEnabled: false }), pal.braidedCable);
+  gasket.rotation.x = -Math.PI / 2;
+  gasket.position.y = 0.001;
+  passThrough.add(gasket);
+  group.add(passThrough);
   const shroudSide = new THREE.Mesh(new THREE.BoxGeometry(shroudL, shroudH, 0.007), pal.caseChassis);
   shroudSide.position.set(-L / 2 + shroudL / 2 + 0.014, baseY + shroudH / 2, W / 2 - 0.014);
   const shroudVent = meshPanel(shroudL * 0.3, shroudH - 0.03, 0.002, pal);
   shroudVent.position.set(-L / 2 + 0.014 + shroudL * 0.82, baseY + shroudH / 2, W / 2 - 0.0095);
-  group.add(shroudTop, shroudSide, shroudVent);
+  group.add(shroudSide, shroudVent);
 
   // Brushed edge catches the studio key without making the whole case look RGB-lit.
   const shroudLine = new THREE.Mesh(
@@ -913,7 +963,7 @@ function buildGpu(
   component: ComponentDto,
   pal: ForgeMaterialPalette,
   spinningFans: THREE.Object3D[],
-): THREE.Group {
+): { group: THREE.Group; powerSocket: THREE.Vector3 } {
   const group = new THREE.Group();
   const lengthMm = component.specs.lengthMm ?? 300;
   const slots = component.specs.slotsWidth ?? 2.5;
@@ -994,31 +1044,45 @@ function buildGpu(
   edgeConnector.position.set(-0.044, T * 0.14, 0.002);
   group.add(bracket, edgeConnector);
 
-  // Multi-strand braided 12V-2x6 power cable + header + dual machined aluminum cable combs (FR13)
-  const cableStart = new THREE.Vector3(centerX + L * 0.12, 0.004, D);
-  const pwrHeader = new THREE.Mesh(new THREE.BoxGeometry(0.024, 0.011, 0.009), pal.caseChrome);
-  pwrHeader.position.set(cableStart.x, cableStart.y, D + 0.002);
+  const powerSocket = new THREE.Vector3(centerX + L * 0.12, 0.004, D + 0.008);
+  const pwrHeader = new THREE.Mesh(createBeveledBoxGeometry(0.027, 0.013, 0.011, 0.001, 0.002), pal.caseChassis);
+  pwrHeader.position.copy(powerSocket);
+  pwrHeader.position.z -= 0.004;
   group.add(pwrHeader);
-  for (const xOff of [-0.006, 0, 0.006]) {
-    const cableCurve = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(cableStart.x + xOff, cableStart.y, D),
-      new THREE.Vector3(cableStart.x + xOff + 0.008, -0.022, D + 0.024),
-      new THREE.Vector3(cableStart.x + xOff + 0.014, -0.088, D * 0.86),
-      new THREE.Vector3(cableStart.x + xOff + 0.01, -0.148, D * 0.35),
-    ]);
-    const strand = new THREE.Mesh(
-      new THREE.TubeGeometry(cableCurve, 24, 0.0023, 8, false),
-      pal.braidedCable,
-    );
-    group.add(strand);
-  }
-  const comb = new THREE.Mesh(new THREE.BoxGeometry(0.022, 0.006, 0.008), pal.caseChrome);
-  comb.position.set(cableStart.x + 0.011, -0.048, D + 0.016);
-  const comb2 = new THREE.Mesh(new THREE.BoxGeometry(0.022, 0.006, 0.008), pal.caseChrome);
-  comb2.position.set(cableStart.x + 0.013, -0.104, D * 0.74);
-  group.add(comb, comb2);
 
   tagSlot(group, 'GPU');
+  return { group, powerSocket };
+}
+
+function buildGpuPowerCable(
+  socket: THREE.Vector3,
+  dims: ReturnType<typeof caseDims>,
+  pal: ForgeMaterialPalette,
+): THREE.Group | null {
+  const shroud = caseShroud(dims);
+  const clearanceZ = dims.W / 2 - 0.013;
+  if (socket.z + 0.012 >= clearanceZ || socket.y - shroud.top < 0.07) return null;
+  const bendZ = Math.min(socket.z + 0.022, clearanceZ);
+  const midX = THREE.MathUtils.lerp(socket.x, shroud.passX, 0.48);
+  const points = [
+    socket,
+    new THREE.Vector3(socket.x, socket.y - 0.012, bendZ),
+    new THREE.Vector3(socket.x + 0.013, socket.y - 0.049, bendZ),
+    new THREE.Vector3(midX, shroud.top + 0.048, shroud.passZ + 0.017),
+    new THREE.Vector3(shroud.passX, shroud.top + 0.019, shroud.passZ),
+    new THREE.Vector3(shroud.passX, shroud.top - 0.023, shroud.passZ),
+  ];
+  const group = cableBundle(points, 6, new THREE.Vector3(0.0037, 0, 0), 0.00165, pal);
+  group.name = 'gpu-power-cable';
+  const plug = new THREE.Mesh(createBeveledBoxGeometry(0.029, 0.015, 0.015, 0.001, 0.002), pal.caseTrim);
+  plug.position.copy(socket);
+  plug.position.z += 0.005;
+  group.add(plug);
+  const comb = new THREE.Mesh(createBeveledBoxGeometry(0.024, 0.004, 0.006, 0.0007, 0.001), pal.caseChassis);
+  comb.position.copy(points[2]);
+  group.add(comb);
+  tagSlot(group, 'GPU');
+  batchStaticMeshes(group, new Set(), 'GPU');
   return group;
 }
 
@@ -1333,6 +1397,7 @@ export function buildAssembledPC(
   const slotGroups: Partial<Record<ComponentCategory, THREE.Group>> = {};
   const basePositions = new Map<ComponentCategory, THREE.Vector3>();
   const spinningFans: THREE.Object3D[] = [];
+  let gpuPowerCable: THREE.Group | null = null;
 
   const currentCase = components.CASE;
   const dims = caseDims(currentCase?.model3d, currentCase?.id);
@@ -1385,11 +1450,15 @@ export function buildAssembledPC(
   }
 
   if (components.GPU) {
-    const gpu = buildGpu(components.GPU, pal, spinningFans);
+    const { group: gpu, powerSocket } = buildGpu(components.GPU, pal, spinningFans);
     gpu.position.set(moboOrigin.x + (isItx ? 0.011 : 0), moboOrigin.y - (isItx ? 0.008 : 0.028), moboOrigin.z + 0.01);
     slotGroups.GPU = gpu;
     basePositions.set('GPU', gpu.position.clone());
     root.add(gpu);
+    if (components.PSU) {
+      gpuPowerCable = buildGpuPowerCable(powerSocket.add(gpu.position), dims, pal);
+      if (gpuPowerCable) root.add(gpuPowerCable);
+    }
   }
 
   if (components.COOLER) {
@@ -1504,6 +1573,7 @@ export function buildAssembledPC(
     root,
     slotGroups,
     glassPanel,
+    gpuPowerCable,
     spinningFans,
     basePositions,
     explodedOffsets,

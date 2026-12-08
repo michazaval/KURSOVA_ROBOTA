@@ -274,7 +274,7 @@ export const ForgeViewport3D: React.FC<ForgeViewport3DProps> = ({
     keyLight.shadow.normalBias = 0.01;
     scene.add(keyLight);
 
-    const fillLight = new THREE.DirectionalLight(0xe7edf6, 0.76);
+    const fillLight = new THREE.DirectionalLight(0xe7edf6, 0.84);
     fillLight.position.set(-1.9, 1.2, 1.5);
     scene.add(fillLight);
 
@@ -284,11 +284,11 @@ export const ForgeViewport3D: React.FC<ForgeViewport3DProps> = ({
 
     const interiorLight = new THREE.PointLight(
       OBSIDIAN_STAGE.interiorTint,
-      controlsStateRef.current.accentLighting ? OBSIDIAN_STAGE.interiorIntensity : 0.22,
+      controlsStateRef.current.accentLighting ? OBSIDIAN_STAGE.interiorIntensity : OBSIDIAN_STAGE.interiorQuietIntensity,
       1.2,
       1.55,
     );
-    interiorLight.position.set(-0.02, 0.36, 0.02);
+    interiorLight.position.set(-0.015, 0.42, 0.3);
     scene.add(interiorLight);
     interiorLightRef.current = interiorLight;
 
@@ -316,7 +316,7 @@ export const ForgeViewport3D: React.FC<ForgeViewport3DProps> = ({
       pointer.y = -((clientY - rect.top) / rect.height) * 2 + 1;
       raycaster.setFromCamera(pointer, camera);
 
-      const hits = raycaster.intersectObjects(assembled.root.children, true);
+      const hits = raycaster.intersectObjects(assembled.root.children.filter((child) => child.visible), true);
       let fallbackCase: ComponentCategory | null = null;
       for (const hit of hits) {
         if (!hit.object.visible) continue;
@@ -445,6 +445,11 @@ export const ForgeViewport3D: React.FC<ForgeViewport3DProps> = ({
         }
 
         const installAnim = installAnimRef.current;
+        if (assembled.gpuPowerCable) {
+          assembled.gpuPowerCable.visible = !sc.exploded &&
+            explodeProgressRef.current < 0.015 &&
+            installAnim?.slot !== 'GPU';
+        }
         for (const cat of CATEGORY_ORDER) {
           const grp = assembled.slotGroups[cat];
           const base = assembled.basePositions.get(cat);
@@ -487,10 +492,10 @@ export const ForgeViewport3D: React.FC<ForgeViewport3DProps> = ({
                 mat.emissiveIntensity = pulse;
               } else if (isHovered && cat !== 'CASE') {
                 mat.emissive.setHex(OBSIDIAN_STAGE.accent);
-                mat.emissiveIntensity = 0.075;
+                mat.emissiveIntensity = 0.065;
               } else if (isSelected && cat !== 'CASE') {
                 mat.emissive.setHex(OBSIDIAN_STAGE.accent);
-                mat.emissiveIntensity = 0.034;
+                mat.emissiveIntensity = 0.018;
               } else {
                 mat.emissive.setHex(0x000000);
                 mat.emissiveIntensity = 0;
@@ -592,7 +597,8 @@ export const ForgeViewport3D: React.FC<ForgeViewport3DProps> = ({
     palette.accentEmissive.emissiveIntensity = sceneControls.accentLighting ? OBSIDIAN_STAGE.accentIntensity : 0.08;
     palette.pumpDisplay.emissiveIntensity = sceneControls.accentLighting ? OBSIDIAN_STAGE.pumpIntensity : 0.32;
     if (interiorLightRef.current) {
-      interiorLightRef.current.intensity = sceneControls.accentLighting ? OBSIDIAN_STAGE.interiorIntensity : 0.22;
+      interiorLightRef.current.intensity = sceneControls.accentLighting
+        ? OBSIDIAN_STAGE.interiorIntensity : OBSIDIAN_STAGE.interiorQuietIntensity;
     }
     needsRenderRef.current = true;
   }, [sceneControls.accentLighting]);

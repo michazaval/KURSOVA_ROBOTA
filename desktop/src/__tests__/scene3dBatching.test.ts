@@ -9,6 +9,41 @@ import type { ComponentCategory, ComponentDto } from '../types/domain';
 import { TEST_CATALOG } from './testFixtures';
 
 describe('FR13 / NFR01 Ultra 3D Static Draw-Call Batching & Scene Integrity (#32)', () => {
+  it('routes the assembled GPU cable through a physical opening in the PSU shroud', () => {
+    const components = Object.fromEntries(CATEGORY_ORDER.map(category => [category, null])) as Record<ComponentCategory, ComponentDto | null>;
+    components.GPU = TEST_CATALOG.find(component => component.category === 'GPU')!;
+    components.PSU = TEST_CATALOG.find(component => component.category === 'PSU')!;
+    const palette = createForgeMaterialPalette(true);
+    const assembly = buildAssembledPC(components, palette);
+    try {
+      assembly.root.updateMatrixWorld(true);
+      const port = assembly.root.getObjectByName('psu-cable-pass-through');
+      const cable = assembly.gpuPowerCable;
+      if (!port || !cable) throw new Error('Missing GPU cable and shroud opening');
+      const center = port.getWorldPosition(new THREE.Vector3());
+      const probe = new THREE.Raycaster(center.clone().add(new THREE.Vector3(0, 0.012, 0)), new THREE.Vector3(0, -1, 0), 0, 0.023);
+      expect(probe.intersectObject(assembly.slotGroups.CASE!, true)).toHaveLength(0);
+      const vertex = new THREE.Vector3();
+      const wireBounds = new THREE.Box3();
+      cable.traverse(object => {
+        if (!(object instanceof THREE.Mesh) || object.material !== palette.braidedCable) return;
+        const attribute = object.geometry.getAttribute('position');
+        for (let i = 0; i < attribute.count; i += 1) {
+          object.localToWorld(vertex.fromBufferAttribute(attribute, i));
+          if (Math.abs(vertex.y - center.y) < 0.004) wireBounds.expandByPoint(vertex);
+        }
+      });
+      expect(wireBounds.isEmpty()).toBe(false);
+      expect(wireBounds.min.x).toBeGreaterThan(center.x - 0.0175);
+      expect(wireBounds.max.x).toBeLessThan(center.x + 0.0175);
+      expect(wireBounds.min.z).toBeGreaterThan(center.z - 0.0145);
+      expect(wireBounds.max.z).toBeLessThan(center.z + 0.0145);
+    } finally {
+      assembly.dispose();
+      palette.dispose();
+    }
+  });
+
   it('maps the GPU and radiator print textures at the proportions of their model surfaces', () => {
     const components = Object.fromEntries(CATEGORY_ORDER.map(category => [category, null])) as Record<ComponentCategory, ComponentDto | null>;
     components.GPU = TEST_CATALOG.find(component => component.category === 'GPU')!;

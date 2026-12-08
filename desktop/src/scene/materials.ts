@@ -31,13 +31,14 @@ export interface ForgeMaterialPalette {
 
 export const OBSIDIAN_STAGE = {
   bg: 0x14161b,
-  cycloramaPeak: '#555052',
+  cycloramaPeak: '#55504d',
   accent: 0xf5a524,
   rimColor: 0xffe4bd,
   interiorTint: 0xf0e6dc,
   accentIntensity: 0.62,
   pumpIntensity: 0.72,
-  interiorIntensity: 0.42,
+  interiorIntensity: 0.09,
+  interiorQuietIntensity: 0.03,
 } as const;
 
 function createPerforationTexture(): THREE.CanvasTexture {
@@ -272,11 +273,31 @@ export function createBackdropTexture(): THREE.CanvasTexture {
   canvas.height = 1024;
   const ctx = canvas.getContext('2d');
   if (ctx) {
-    const grad = ctx.createRadialGradient(525, 393, 50, 512, 465, 660);
-    grad.addColorStop(0, OBSIDIAN_STAGE.cycloramaPeak);
-    grad.addColorStop(0.48, '#343238');
-    grad.addColorStop(1, '#17191e');
-    ctx.fillStyle = grad;
+    const wall = ctx.createLinearGradient(0, 0, 0, 1024);
+    wall.addColorStop(0, '#15171b');
+    wall.addColorStop(0.56, '#2b292a');
+    wall.addColorStop(1, '#211e1d');
+    ctx.fillStyle = wall;
+    ctx.fillRect(0, 0, 1024, 1024);
+
+    ctx.save();
+    ctx.translate(594, 480);
+    ctx.rotate(-0.15);
+    ctx.scale(0.96, 1.15);
+    const softbox = ctx.createRadialGradient(0, 0, 40, 0, 0, 480);
+    softbox.addColorStop(0, OBSIDIAN_STAGE.cycloramaPeak);
+    softbox.addColorStop(0.42, 'rgba(116, 100, 87, 0.33)');
+    softbox.addColorStop(1, 'rgba(116, 100, 87, 0)');
+    ctx.fillStyle = softbox;
+    ctx.fillRect(-490, -490, 980, 980);
+    ctx.restore();
+
+    const edge = ctx.createLinearGradient(0, 0, 1024, 0);
+    edge.addColorStop(0, 'rgba(11, 13, 16, 0.68)');
+    edge.addColorStop(0.43, 'rgba(11, 13, 16, 0)');
+    edge.addColorStop(0.78, 'rgba(11, 13, 16, 0.03)');
+    edge.addColorStop(1, 'rgba(11, 13, 16, 0.75)');
+    ctx.fillStyle = edge;
     ctx.fillRect(0, 0, 1024, 1024);
   }
   const tex = new THREE.CanvasTexture(canvas);
@@ -294,9 +315,9 @@ export function createFloorTexture(): THREE.CanvasTexture {
 
     // Baked softbox bounce with a tighter contact shadow under the chassis.
     // The existing floor plane needs no additional reflection render.
-    const bounce = ctx.createRadialGradient(512, 510, 65, 512, 510, 514);
-    bounce.addColorStop(0, 'rgba(138, 106, 79, 0.18)');
-    bounce.addColorStop(0.49, 'rgba(116, 95, 78, 0.15)');
+    const bounce = ctx.createRadialGradient(590, 545, 45, 535, 515, 484);
+    bounce.addColorStop(0, 'rgba(157, 125, 97, 0.29)');
+    bounce.addColorStop(0.49, 'rgba(116, 95, 78, 0.19)');
     bounce.addColorStop(1, 'rgba(96, 77, 64, 0)');
     ctx.fillStyle = bounce;
     ctx.fillRect(0, 0, 1024, 1024);
@@ -461,9 +482,9 @@ export function createForgeMaterialPalette(accentLighting: boolean): ForgeMateri
   const heatsinkDark = new THREE.MeshStandardMaterial({
     color: 0x252a34,
     metalness: 0.88,
-    roughness: 0.38,
+    roughness: 0.47,
     roughnessMap: brushedTex,
-    envMapIntensity: 1.16,
+    envMapIntensity: 1.02,
   });
 
   const heatsinkBrushed = new THREE.MeshStandardMaterial({
