@@ -683,37 +683,67 @@ function buildMotherboard(
 
 function buildCpu(component: ComponentDto, pal: ForgeMaterialPalette): THREE.Group {
   const group = new THREE.Group();
-  const isLga = component.model3d === 'cpu-lga1700';
-
-  const subW = isLga ? 0.037 : 0.04;
+  const isLga = component.specs.socket === 'LGA1700';
+  // Package size: AM5 40 x 40 mm, LGA1700 37.5 x 45 mm
+  const subW = isLga ? 0.0375 : 0.04;
   const subH = isLga ? 0.045 : 0.04;
 
-  const substrate = new THREE.Mesh(
-    new THREE.BoxGeometry(subW, subH, 0.003),
-    pal.pcbSubstrate,
-  );
+  const substrate = new THREE.Mesh(createBeveledBoxGeometry(subW, subH, 0.0015, 0.0004, 0.002), pal.pcbSubstrate);
+  substrate.position.z = 0.00075;
   group.add(substrate);
 
-  const ihs = new THREE.Mesh(
-    createBeveledBoxGeometry(subW * 0.8, subH * 0.8, 0.005, 0.001, 0.002),
-    pal.nickelIhs,
-  );
-  ihs.position.z = 0.0035;
-  group.add(ihs);
-
-  if (!isLga) {
-    const tabGeo = new THREE.BoxGeometry(0.01, 0.01, 0.004);
-    for (const [tx, ty] of [
-      [-0.013, 0.013],
-      [0.013, 0.013],
-      [-0.013, -0.013],
-      [0.013, -0.013],
+  // Nickel IHS: AM5 has the notched "octopus" outline, LGA1700 a plain rectangle with a raised top
+  const ihsShape = new THREE.Shape();
+  const hw = (isLga ? subW * 0.86 : subW * 0.82) / 2;
+  const hh = (isLga ? subH * 0.72 : subH * 0.82) / 2;
+  if (isLga) {
+    ihsShape.moveTo(-hw, -hh);
+    ihsShape.lineTo(hw, -hh);
+    ihsShape.lineTo(hw, hh);
+    ihsShape.lineTo(-hw, hh);
+  } else {
+    const n = hw * 0.32; // notch width
+    const d = hw * 0.14; // notch depth
+    ihsShape.moveTo(-hw, -hh);
+    for (const [ax, ay, bx, by] of [
+      [-hw, -hh, hw, -hh],
+      [hw, -hh, hw, hh],
+      [hw, hh, -hw, hh],
+      [-hw, hh, -hw, -hh],
     ]) {
-      const tab = new THREE.Mesh(tabGeo, pal.nickelIhs);
-      tab.position.set(tx, ty, 0.0032);
-      group.add(tab);
+      // each edge: straight, two notches, straight
+      const ex = (bx - ax) / 2;
+      const ey = (by - ay) / 2;
+      const len = Math.hypot(ex, ey) * 2;
+      const ux = (bx - ax) / len;
+      const uy = (by - ay) / len;
+      const nx = -uy; // inward normal for a counter-clockwise outline
+      const ny = ux;
+      for (const t of [0.28, 0.72]) {
+        const cx = ax + ux * len * t;
+        const cy = ay + uy * len * t;
+        ihsShape.lineTo(cx - ux * n / 2, cy - uy * n / 2);
+        ihsShape.lineTo(cx - ux * n / 2 + nx * d, cy - uy * n / 2 + ny * d);
+        ihsShape.lineTo(cx + ux * n / 2 + nx * d, cy + uy * n / 2 + ny * d);
+        ihsShape.lineTo(cx + ux * n / 2, cy + uy * n / 2);
+      }
+      ihsShape.lineTo(bx, by);
     }
   }
+  const ihsGeo = new THREE.ExtrudeGeometry(ihsShape, { depth: 0.0035, bevelEnabled: true, bevelThickness: 0.0005, bevelSize: 0.0005, bevelSegments: 2 });
+  const ihs = new THREE.Mesh(ihsGeo, pal.nickelIhs);
+  ihs.position.z = 0.0015;
+  group.add(ihs);
+
+  // Printed model on the IHS, as on the real part
+  const m = /(RYZEN\s*\d+\s*\d{4}X?3?D?F?|CORE\s*(ULTRA\s*)?I?\d[-\s]?\d{4,5}[A-Z]*)/i.exec(component.name);
+  const title = (m ? m[0] : component.name.replace(component.brand ?? '', '')).toUpperCase().replace(/\s+/g, ' ').trim();
+  const label = new THREE.Mesh(
+    new THREE.PlaneGeometry(hw * 1.5, hh * 0.9),
+    labelMaterial(title.slice(0, 18), component.specs.socket ?? '', 88, true),
+  );
+  label.position.z = 0.0015 + 0.0035 + 0.0006;
+  group.add(label);
 
   tagSlot(group, 'CPU');
   return group;
@@ -754,8 +784,11 @@ function buildRam(component: ComponentDto, pal: ForgeMaterialPalette): THREE.Gro
     const top = new THREE.Mesh(topGeo, isRgb ? pal.accentEmissive : pal.heatsinkBrushed);
     top.position.z = H - 0.0005;
     const label = new THREE.Mesh(labelGeo, labelMat);
-    label.rotation.y = Math.PI / 2;
-    label.position.set(0.0031, -0.03, H * 0.3);
+    // Plane X -> along the stick (+Y), plane Y -> up (+Z), normal -> +X (faces the case front)
+    label.quaternion.setFromRotationMatrix(
+      new THREE.Matrix4().makeBasis(new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, 0, 1), new THREE.Vector3(1, 0, 0)),
+    );
+    label.position.set(0.0045, -0.026, H * 0.3);
     stick.add(top, label);
 
     stick.position.set(0.044 + idx * 0.0115, 0.066, 0.002);
@@ -1109,8 +1142,8 @@ function buildCooler(
 const labelCache = new Map<string, THREE.MeshStandardMaterial>();
 
 /** Printed label (title + amber subtitle), cached per text so rebuilds don't leak textures. */
-function labelMaterial(text: string, sub: string, titlePx = 112): THREE.MeshStandardMaterial {
-  const key = `${text}|${sub}`;
+function labelMaterial(text: string, sub: string, titlePx = 112, onMetal = false): THREE.MeshStandardMaterial {
+  const key = `${text}|${sub}|${onMetal}`;
   const cached = labelCache.get(key);
   if (cached) return cached;
   const canvas = document.createElement('canvas');
@@ -1118,12 +1151,17 @@ function labelMaterial(text: string, sub: string, titlePx = 112): THREE.MeshStan
   canvas.height = 256;
   const ctx = canvas.getContext('2d');
   if (ctx) {
-    ctx.fillStyle = '#16191f';
-    ctx.fillRect(0, 0, 512, 256);
-    ctx.strokeStyle = '#3a3f4b';
-    ctx.lineWidth = 6;
-    ctx.strokeRect(10, 10, 492, 236);
-    ctx.fillStyle = '#e8eaee';
+    if (onMetal) {
+      // Laser-etched look: dark text straight on the metal, no plate
+      ctx.clearRect(0, 0, 512, 256);
+    } else {
+      ctx.fillStyle = '#16191f';
+      ctx.fillRect(0, 0, 512, 256);
+      ctx.strokeStyle = '#3a3f4b';
+      ctx.lineWidth = 6;
+      ctx.strokeRect(10, 10, 492, 236);
+    }
+    ctx.fillStyle = onMetal ? '#2a2e36' : '#e8eaee';
     // Shrink the title until it fits inside the label frame
     let px = titlePx;
     ctx.font = `800 ${px}px Manrope, Inter, sans-serif`;
@@ -1134,13 +1172,13 @@ function labelMaterial(text: string, sub: string, titlePx = 112): THREE.MeshStan
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(text, 256, 112);
-    ctx.fillStyle = '#f5a524';
+    ctx.fillStyle = onMetal ? '#4a505c' : '#f5a524';
     ctx.font = '600 40px Inter, sans-serif';
     ctx.fillText(sub, 256, 200);
   }
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
-  const mat = new THREE.MeshStandardMaterial({ map: tex, metalness: 0.2, roughness: 0.6 });
+  const mat = new THREE.MeshStandardMaterial({ map: tex, metalness: 0.2, roughness: 0.6, alphaTest: onMetal ? 0.4 : 0 });
   labelCache.set(key, mat);
   return mat;
 }
@@ -1186,7 +1224,7 @@ function buildPsu(component: ComponentDto, pal: ForgeMaterialPalette, rearOuterX
   grille.position.set(rx, 0.008, -0.012);
   const iec = new THREE.Mesh(new THREE.BoxGeometry(0.003, 0.02, 0.026), pal.heatsinkDark);
   iec.position.set(rx - 0.0005, -0.026, 0.05);
-  const sw = new THREE.Mesh(new THREE.BoxGeometry(0.004, 0.012, 0.008), pal.caseTrim);
+  const sw = new THREE.Mesh(new THREE.BoxGeometry(0.004, 0.012, 0.008), pal.heatsinkDark);
   sw.position.set(rx - 0.001, -0.026, 0.028);
   group.add(grille, iec, sw);
 
