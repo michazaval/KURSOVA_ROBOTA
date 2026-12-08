@@ -722,29 +722,43 @@ function buildCpu(component: ComponentDto, pal: ForgeMaterialPalette): THREE.Gro
 function buildRam(component: ComponentDto, pal: ForgeMaterialPalette): THREE.Group {
   const group = new THREE.Group();
   const indices = memorySlotIndices(memoryStickCount(component.specs));
+  const isRgb = /\bRGB\b/i.test(component.name);
+  // Module height: RGB kits carry a diffuser and are taller (~44 mm), plain kits ~35 mm
+  const H = isRgb ? 0.044 : 0.035;
+  const series = component.name
+    .replace(component.brand ?? '', '')
+    .split(/\s\d|\(/)[0]
+    .trim()
+    .toUpperCase()
+    .slice(0, 16);
+  const sub = [component.specs.memoryType ?? 'DDR5', component.specs.speedMhz ? `${component.specs.speedMhz}` : '']
+    .filter(Boolean)
+    .join(' · ');
+  const labelMat = labelMaterial(series || 'MEMORY', sub, 88);
 
-  const bodyGeo = createBeveledBoxGeometry(0.007, 0.132, 0.038, 0.001, 0.002);
+  // Heat spreaders cover the PCB; the edge connector sits inside the slot and is not drawn
+  const spreaderGeo = createBeveledBoxGeometry(0.0018, 0.133, H - 0.004, 0.0005, 0.002);
+  const insertGeo = new THREE.BoxGeometry(0.0005, 0.1, H * 0.34);
+  const topGeo = isRgb ? new THREE.BoxGeometry(0.0046, 0.128, 0.005) : createBeveledBoxGeometry(0.0058, 0.131, 0.003, 0.0006, 0.002);
+  const labelGeo = new THREE.PlaneGeometry(0.06, H * 0.36);
+
   for (const idx of indices) {
     const stick = new THREE.Group();
-    const body = new THREE.Mesh(bodyGeo, pal.ramSpread);
-    body.position.z = 0.019;
-    stick.add(body);
+    for (const side of [-1, 1]) {
+      const spreader = new THREE.Mesh(spreaderGeo, pal.caseChassis);
+      spreader.position.set(side * 0.0016, 0, 0.002 + (H - 0.004) / 2);
+      const insert = new THREE.Mesh(insertGeo, pal.heatsinkBrushed);
+      insert.position.set(side * 0.0027, 0.006, H * 0.58);
+      stick.add(spreader, insert);
+    }
+    const top = new THREE.Mesh(topGeo, isRgb ? pal.accentEmissive : pal.heatsinkBrushed);
+    top.position.z = H - 0.0005;
+    const label = new THREE.Mesh(labelGeo, labelMat);
+    label.rotation.y = Math.PI / 2;
+    label.position.set(0.0031, -0.03, H * 0.3);
+    stick.add(top, label);
 
-    const shoulder = new THREE.Mesh(
-      new THREE.BoxGeometry(0.0076, 0.128, 0.006),
-      pal.heatsinkBrushed,
-    );
-    shoulder.position.z = 0.036;
-    stick.add(shoulder);
-
-    const diffuser = new THREE.Mesh(
-      new THREE.BoxGeometry(0.005, 0.124, 0.0035),
-      pal.accentEmissive,
-    );
-    diffuser.position.z = 0.04;
-    stick.add(diffuser);
-
-    stick.position.set(0.044 + idx * 0.0115, 0.066, 0.008);
+    stick.position.set(0.044 + idx * 0.0115, 0.066, 0.002);
     group.add(stick);
   }
 
