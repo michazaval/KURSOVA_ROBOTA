@@ -242,6 +242,15 @@ function createFanAssembly(
   return group;
 }
 
+/** Perforated panel: a thin box whose UVs repeat the 12 mm hole tile over its real size. */
+function meshPanel(w: number, h: number, depth: number, pal: ForgeMaterialPalette): THREE.Mesh {
+  const geo = new THREE.BoxGeometry(w, h, depth);
+  const uv = geo.getAttribute('uv') as THREE.BufferAttribute;
+  for (let i = 0; i < uv.count; i += 1) uv.setXY(i, uv.getX(i) * (w / 0.012), uv.getY(i) * (h / 0.012));
+  uv.needsUpdate = true;
+  return new THREE.Mesh(geo, pal.caseMesh);
+}
+
 /** Case outer dimensions in metres (front is +X); shared by the case and parts that mount to it. */
 export function caseDims(archetype: string | undefined) {
   const isCompact = archetype === 'case-compact-atx';
@@ -259,23 +268,13 @@ function buildCase(
 ): { group: THREE.Group; glassPanel: THREE.Group } {
   const group = new THREE.Group();
   const archetype = component?.model3d ?? 'case-mesh-atx';
-  const { L, H, W, t, isCompact, isPanoramic } = caseDims(archetype);
+  const { L, H, W, t, isPanoramic } = caseDims(archetype);
 
-  // Machined aluminum vibration-damped feet with chrome ring collar
-  const footGeo = new THREE.CylinderGeometry(0.02, 0.022, 0.022, 24);
-  const collarGeo = new THREE.CylinderGeometry(0.021, 0.021, 0.004, 24);
-  const footOffsets: Array<[number, number]> = [
-    [-L / 2 + 0.048, -W / 2 + 0.036],
-    [L / 2 - 0.048, -W / 2 + 0.036],
-    [-L / 2 + 0.048, W / 2 - 0.036],
-    [L / 2 - 0.048, W / 2 - 0.036],
-  ];
-  for (const [fx, fz] of footOffsets) {
-    const foot = new THREE.Mesh(footGeo, pal.caseTrim);
-    foot.position.set(fx, 0.011, fz);
-    const collar = new THREE.Mesh(collarGeo, pal.caseChrome);
-    collar.position.set(fx, 0.018, fz);
-    group.add(foot, collar);
+  // Slim machined aluminium foot rails along the length
+  for (const fz of [-W / 2 + 0.03, W / 2 - 0.03]) {
+    const rail = new THREE.Mesh(createBeveledBoxGeometry(L - 0.07, 0.018, 0.016, 0.003, 0.004), pal.caseTrim);
+    rail.position.set(0, 0.011, fz);
+    group.add(rail);
   }
 
   const baseY = 0.022;
@@ -290,8 +289,9 @@ function buildCase(
   topLeft.position.set(0, baseY + H - t / 2, -W / 2 + 0.017);
   const topRight = new THREE.Mesh(createBeveledBoxGeometry(L, t, 0.034, 0.002, 0.003), pal.caseChassis);
   topRight.position.set(0, baseY + H - t / 2, W / 2 - 0.017);
-  const topCenter = new THREE.Mesh(new THREE.BoxGeometry(L - 0.02, 0.005, W - 0.064), pal.heatsinkDark);
-  topCenter.position.set(0, baseY + H - 0.007, 0);
+  const topCenter = meshPanel(L - 0.02, W - 0.064, 0.003, pal);
+  topCenter.rotation.x = -Math.PI / 2;
+  topCenter.position.set(0, baseY + H - 0.004, 0);
   group.add(topLeft, topRight, topCenter);
 
   // Top front I/O cluster (machined chrome power button, LED ring, USB-C + 2x USB-A — FR13)
@@ -315,6 +315,20 @@ function buildCase(
   const usbA2 = new THREE.Mesh(new THREE.BoxGeometry(0.013, 0.0024, 0.0055), pal.caseChassis);
   usbA2.position.set(L / 2 - 0.09, baseY + H + 0.0012, W / 2 - 0.024);
   group.add(powerBtn, powerRing, ioPlate, usbC, usbA1, usbA2);
+
+  // Rounded aluminium frame edges (rear pillars, top and bottom perimeter)
+  const rearPillarGeo = createBeveledBoxGeometry(0.016, H, 0.016, 0.004, 0.005);
+  for (const pz of [-W / 2 + 0.008, W / 2 - 0.008]) {
+    const pillar = new THREE.Mesh(rearPillarGeo, pal.caseTrim);
+    pillar.position.set(-L / 2 + 0.008, baseY + H / 2, pz);
+    group.add(pillar);
+  }
+  const edgeGeo = createBeveledBoxGeometry(L, 0.012, 0.012, 0.004, 0.005);
+  for (const ey of [baseY + 0.006, baseY + H - 0.006]) {
+    const edge = new THREE.Mesh(edgeGeo, pal.caseTrim);
+    edge.position.set(0, ey, W / 2 - 0.006);
+    group.add(edge);
+  }
 
   // Back solid steel panel (-Z)
   const backWall = new THREE.Mesh(new THREE.BoxGeometry(L, H, t), pal.caseChassis);
@@ -351,14 +365,18 @@ function buildCase(
   // Chamfered PSU shroud (bottom chamber)
   const shroudH = 0.098;
   const shroudL = isPanoramic ? L * 0.65 : L - 0.055;
-  const shroudTop = new THREE.Mesh(
-    createBeveledBoxGeometry(shroudL, 0.008, W - 0.024, 0.0015, 0.002),
-    pal.caseChassis,
-  );
+  // Shroud top: perforated steel over a dark chamber, so it reads as a vented cover, not a bright slab
+  const shroudTop = meshPanel(shroudL, W - 0.024, 0.003, pal);
+  shroudTop.rotation.x = -Math.PI / 2;
   shroudTop.position.set(-L / 2 + shroudL / 2 + 0.014, baseY + shroudH, 0.006);
+  const shroudFloor = new THREE.Mesh(new THREE.BoxGeometry(shroudL, 0.002, W - 0.03), pal.heatsinkDark);
+  shroudFloor.position.set(-L / 2 + shroudL / 2 + 0.014, baseY + shroudH - 0.012, 0.006);
+  group.add(shroudFloor);
   const shroudSide = new THREE.Mesh(new THREE.BoxGeometry(shroudL, shroudH, 0.007), pal.caseChassis);
   shroudSide.position.set(-L / 2 + shroudL / 2 + 0.014, baseY + shroudH / 2, W / 2 - 0.014);
-  group.add(shroudTop, shroudSide);
+  const shroudVent = meshPanel(shroudL * 0.3, shroudH - 0.03, 0.002, pal);
+  shroudVent.position.set(-L / 2 + 0.014 + shroudL * 0.82, baseY + shroudH / 2, W / 2 - 0.0095);
+  group.add(shroudTop, shroudSide, shroudVent);
 
   // Signature architectural LED hairline along shroud top bevel
   const shroudLine = new THREE.Mesh(
@@ -391,20 +409,10 @@ function buildCase(
     p2.position.set(L / 2 - 0.009, baseY + H / 2, W / 2 - 0.009);
     group.add(p1, p2);
 
-    const slatCount = isCompact ? 8 : 10;
-    const slatSpan = W - 0.044;
-    const slatMat = archetype === 'case-mesh-atx' ? pal.caseWoodSlat : pal.caseTrim;
-    const slatGeo = createBeveledBoxGeometry(0.012, H - 0.036, 0.009, 0.0015, 0.002);
-    const slatsInst = new THREE.InstancedMesh(slatGeo, slatMat, slatCount);
-    const slatDummy = new THREE.Object3D();
-    for (let i = 0; i < slatCount; i += 1) {
-      const z = -slatSpan / 2 + (i / (slatCount - 1)) * slatSpan;
-      slatDummy.position.set(L / 2 - 0.004, baseY + H / 2, z);
-      slatDummy.updateMatrix();
-      slatsInst.setMatrixAt(i, slatDummy.matrix);
-    }
-    slatsInst.instanceMatrix.needsUpdate = true;
-    group.add(slatsInst);
+    const front = meshPanel(W - 0.036, H - 0.03, 0.003, pal);
+    front.rotation.y = Math.PI / 2;
+    front.position.set(L / 2 - 0.004, baseY + H / 2, 0);
+    group.add(front);
 
     for (let i = 0; i < 3; i += 1) {
       const fan = createFanAssembly(0.05, 0.022, pal, spinningFans, true);
@@ -423,7 +431,7 @@ function buildCase(
   pane.castShadow = false;
   glassPanel.add(pane);
 
-  const bezelT = 0.012;
+  const bezelT = 0.006;
   const bTop = new THREE.Mesh(new THREE.BoxGeometry(paneL, bezelT, 0.006), pal.caseGlassBorder);
   bTop.position.set(0, baseY + H - bezelT / 2 - 0.008, W / 2 - 0.003);
   const bBot = new THREE.Mesh(new THREE.BoxGeometry(paneL, bezelT, 0.006), pal.caseGlassBorder);
@@ -433,19 +441,6 @@ function buildCase(
   const bFront = new THREE.Mesh(new THREE.BoxGeometry(bezelT, paneH, 0.006), pal.caseGlassBorder);
   bFront.position.set(paneL / 2 - bezelT / 2, baseY + H / 2, W / 2 - 0.003);
   glassPanel.add(bTop, bBot, bRear, bFront);
-
-  const screwGeo = new THREE.CylinderGeometry(0.005, 0.005, 0.007, 16);
-  for (const [sx, sy] of [
-    [-paneL / 2 + 0.014, baseY + H - 0.022],
-    [paneL / 2 - 0.014, baseY + H - 0.022],
-    [-paneL / 2 + 0.014, baseY + 0.022],
-    [paneL / 2 - 0.014, baseY + 0.022],
-  ]) {
-    const screw = new THREE.Mesh(screwGeo, pal.caseChrome);
-    screw.rotation.x = Math.PI / 2;
-    screw.position.set(sx, sy, W / 2 + 0.001);
-    glassPanel.add(screw);
-  }
 
   group.add(glassPanel);
   tagSlot(group, 'CASE');

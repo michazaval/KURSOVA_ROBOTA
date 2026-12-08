@@ -5,6 +5,8 @@ export interface ForgeMaterialPalette {
   caseTrim: THREE.MeshStandardMaterial;
   caseChrome: THREE.MeshStandardMaterial;
   caseWoodSlat: THREE.MeshStandardMaterial;
+  /** Perforated steel mesh (alpha cutout); one texture tile = 12 mm, scale UVs per panel. */
+  caseMesh: THREE.MeshStandardMaterial;
   caseGlass: THREE.MeshPhysicalMaterial;
   caseGlassBorder: THREE.MeshStandardMaterial;
   pcbMatte: THREE.MeshStandardMaterial;
@@ -32,6 +34,37 @@ export const OBSIDIAN_STAGE = {
   rimColor: 0xffe4bd,
   interiorTint: 0xdbe7ff,
 } as const;
+
+function createPerforationTexture(): THREE.CanvasTexture {
+  // White = metal, black = hole; hex pattern of round holes, ~55% open area.
+  const size = 128;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, size, size);
+    ctx.fillStyle = '#000000';
+    const r = size * 0.21;
+    for (const [cx, cy] of [
+      [size * 0.25, size * 0.25],
+      [size * 0.75, size * 0.25],
+      [size * 0.5, size * 0.75],
+      [0, size * 0.75],
+      [size, size * 0.75],
+    ]) {
+      ctx.beginPath();
+      ctx.arc(cx, cy, r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.anisotropy = 8;
+  return tex;
+}
 
 function createBrushedMetalTexture(): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
@@ -353,7 +386,8 @@ export function createForgeMaterialPalette(accentLighting: boolean): ForgeMateri
   const pcbTex = createPcbTexture();
   const gpuBackTex = createGpuBackplateTexture();
   const pumpTex = createPumpDisplayTexture();
-  const textures = [brushedTex, pcbTex, gpuBackTex, pumpTex];
+  const perforationTex = createPerforationTexture();
+  const textures = [brushedTex, pcbTex, gpuBackTex, pumpTex, perforationTex];
 
   const caseChassis = new THREE.MeshStandardMaterial({
     color: 0x1b1e25,
@@ -376,6 +410,15 @@ export function createForgeMaterialPalette(accentLighting: boolean): ForgeMateri
     metalness: 0.96,
     roughness: 0.16,
     envMapIntensity: 1.45,
+  });
+
+  const caseMesh = new THREE.MeshStandardMaterial({
+    color: 0x1f232b,
+    metalness: 0.45,
+    roughness: 0.5,
+    alphaMap: perforationTex,
+    alphaTest: 0.5,
+    side: THREE.DoubleSide,
   });
 
   const caseWoodSlat = new THREE.MeshStandardMaterial({
@@ -529,6 +572,7 @@ export function createForgeMaterialPalette(accentLighting: boolean): ForgeMateri
     caseTrim,
     caseChrome,
     caseWoodSlat,
+    caseMesh,
     caseGlass,
     caseGlassBorder,
     pcbMatte,
@@ -553,6 +597,7 @@ export function createForgeMaterialPalette(accentLighting: boolean): ForgeMateri
     caseTrim,
     caseChrome,
     caseWoodSlat,
+    caseMesh,
     caseGlass,
     caseGlassBorder,
     pcbMatte,
