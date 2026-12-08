@@ -855,17 +855,31 @@ function buildGpu(
   finsInst.instanceMatrix.needsUpdate = true;
   group.add(finsInst);
 
-  // Chamfered brushed aluminum accent rail + crisp physical lightbar
-  const rail = new THREE.Mesh(
-    createBeveledBoxGeometry(L * 0.68, 0.013, 0.007, 0.0015, 0.002),
-    pal.caseTrim,
+  // Visible top edge (faces the glass): brushed design plate with the GPU model printed on it
+  const chip = /(RTX|RX|ARC)\s*[A-Z]?\s*\d{3,4}\s*(TI|SUPER|XTX|XT)?/i.exec(component.name);
+  const modelText = chip ? chip[0].toUpperCase().replace(/\s+/g, ' ') : component.name.slice(0, 14);
+  const vram = component.specs.vramGb ?? Number(/(\d+)\s?G\b/i.exec(component.name)?.[1] ?? 0);
+  const plateLen = Math.min(L * 0.62, 0.2);
+  const plate = new THREE.Mesh(
+    createBeveledBoxGeometry(plateLen, T * 0.62, 0.004, 0.0015, 0.003),
+    pal.heatsinkBrushed,
   );
-  rail.position.set(centerX - L * 0.08, T * 0.27, D + 0.001);
-  group.add(rail);
+  plate.position.set(centerX - L * 0.1, 0.002, D + 0.0015);
+  const label = new THREE.Mesh(
+    new THREE.PlaneGeometry(plateLen * 0.9, T * 0.5),
+    labelMaterial(modelText, vram ? `${vram} GB` : component.brand ?? '', 96),
+  );
+  label.position.set(centerX - L * 0.1, 0.002, D + 0.0068);
+  group.add(plate, label);
 
-  const lightbar = new THREE.Mesh(new THREE.BoxGeometry(L * 0.44, 0.0038, 0.0038), pal.accentEmissive);
-  lightbar.position.set(centerX - L * 0.14, T * 0.27, D + 0.0048);
-  group.add(lightbar);
+  // Copper heatpipe bends peeking out of the fin stack next to the plate
+  for (let k = 0; k < 4; k += 1) {
+    const hx = centerX + plateLen / 2 - L * 0.1 + 0.012 + k * 0.009;
+    const pipe = new THREE.Mesh(new THREE.TorusGeometry(T * 0.22, 0.0028, 8, 18, Math.PI), pal.copperPipe);
+    pipe.rotation.y = Math.PI / 2;
+    pipe.position.set(hx, 0, D - 0.004);
+    group.add(pipe);
+  }
 
   // Underside axial fans
   const fanSpan = L - 0.044;
@@ -1096,7 +1110,13 @@ function labelMaterial(text: string, sub: string, titlePx = 112): THREE.MeshStan
     ctx.lineWidth = 6;
     ctx.strokeRect(10, 10, 492, 236);
     ctx.fillStyle = '#e8eaee';
-    ctx.font = `800 ${titlePx}px Manrope, Inter, sans-serif`;
+    // Shrink the title until it fits inside the label frame
+    let px = titlePx;
+    ctx.font = `800 ${px}px Manrope, Inter, sans-serif`;
+    while (px > 28 && ctx.measureText(text).width > 450) {
+      px -= 4;
+      ctx.font = `800 ${px}px Manrope, Inter, sans-serif`;
+    }
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(text, 256, 112);
