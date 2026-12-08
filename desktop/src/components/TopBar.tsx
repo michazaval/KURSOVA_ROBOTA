@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Activity,
   AlertTriangle,
@@ -51,9 +51,20 @@ export const TopBar: React.FC = () => {
 
   const [buildLibraryOpen, setBuildLibraryOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
+  const moreButtonRef = useRef<HTMLButtonElement>(null);
+  const moreActionsRef = useRef<HTMLDivElement>(null);
   const jsonInputRef = useRef<HTMLInputElement | null>(null);
   const csvInputRef = useRef<HTMLInputElement | null>(null);
   const isReady = javaApiState === 'ready';
+
+  useEffect(() => {
+    if (moreOpen) moreActionsRef.current?.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus();
+  }, [moreOpen]);
+
+  const closeMoreActions = () => {
+    setMoreOpen(false);
+    moreButtonRef.current?.focus();
+  };
 
   const handleExport = () => {
     const json = exportBuildJson();
@@ -220,12 +231,24 @@ export const TopBar: React.FC = () => {
         </button>
         {buildLibraryOpen && <BuildLibraryDialog onClose={() => setBuildLibraryOpen(false)} />}
 
-        <div className="relative">
+        <div
+          className="relative"
+          onKeyDown={(event) => {
+            if (event.key !== 'Escape' || !moreOpen) return;
+            event.preventDefault();
+            event.stopPropagation();
+            closeMoreActions();
+          }}
+          onBlur={(event) => {
+            if (!event.currentTarget.contains(event.relatedTarget)) setMoreOpen(false);
+          }}
+        >
           <button
+            ref={moreButtonRef}
             type="button"
-            onClick={() => setMoreOpen(!moreOpen)}
-            aria-haspopup="menu"
+            onClick={() => moreOpen ? closeMoreActions() : setMoreOpen(true)}
             aria-expanded={moreOpen}
+            aria-controls={moreOpen ? 'forge-more-actions' : undefined}
             className={`forge-btn ${moreOpen ? 'forge-btn-accent' : ''}`}
             title="Імпорт, експорт і налаштування"
           >
@@ -234,25 +257,27 @@ export const TopBar: React.FC = () => {
           </button>
           {moreOpen && (
             <>
-              <div className="fixed inset-0 z-40" aria-hidden="true" onClick={() => setMoreOpen(false)} />
+              <div className="fixed inset-0 z-40" aria-hidden="true" onClick={closeMoreActions} />
               <div
-                role="menu"
-                onKeyDown={(e) => e.key === 'Escape' && setMoreOpen(false)}
+                ref={moreActionsRef}
+                id="forge-more-actions"
+                role="group"
+                aria-label="Додаткові дії"
                 className="forge-panel absolute right-0 top-[calc(100%+8px)] z-50 flex w-[280px] flex-col gap-1 p-2"
               >
-                <button type="button" role="menuitem" disabled={!isReady} className="forge-btn !justify-start" onClick={() => { setMoreOpen(false); jsonInputRef.current?.click(); }}>
+                <button type="button" disabled={!isReady} className="forge-btn !justify-start" onClick={() => { closeMoreActions(); jsonInputRef.current?.click(); }}>
                   <Upload className="h-4 w-4" strokeWidth={1.7} />
                   <span>Імпорт збірки (JSON)</span>
                 </button>
-                <button type="button" role="menuitem" disabled={!isReady} className="forge-btn !justify-start" onClick={() => { setMoreOpen(false); handleExport(); }}>
+                <button type="button" disabled={!isReady} className="forge-btn !justify-start" onClick={() => { closeMoreActions(); handleExport(); }}>
                   <Download className="h-4 w-4" strokeWidth={1.7} />
                   <span>Експорт збірки (JSON)</span>
                 </button>
-                <button type="button" role="menuitem" disabled={!isReady} className="forge-btn !justify-start" onClick={() => { setMoreOpen(false); csvInputRef.current?.click(); }} title="CSV: componentId;priceUah;seller;url;observedAt">
+                <button type="button" disabled={!isReady} className="forge-btn !justify-start" onClick={() => { closeMoreActions(); csvInputRef.current?.click(); }} title="CSV: componentId;priceUah;seller;url;observedAt">
                   <FileSpreadsheet className="h-4 w-4" strokeWidth={1.7} />
                   <span>Імпорт цін (CSV)</span>
                 </button>
-                <button type="button" role="menuitemcheckbox" aria-checked={reducedMotion} className="forge-btn !justify-start" onClick={() => setReducedMotion(!reducedMotion)} title="Доступність; якість 3D не знижується">
+                <button type="button" aria-pressed={reducedMotion} className="forge-btn !justify-start" onClick={() => setReducedMotion(!reducedMotion)} title="Доступність; якість 3D не знижується">
                   <Activity className="h-4 w-4" strokeWidth={1.7} />
                   <span>{reducedMotion ? 'Зменшений рух: увімкнено' : 'Зменшений рух: вимкнено'}</span>
                 </button>

@@ -81,6 +81,7 @@ export const ForgeViewport3D: React.FC<ForgeViewport3DProps> = ({
   const installAnimRef = useRef<{ slot: ComponentCategory; startMs: number } | null>(null);
   const targetCamPosRef = useRef<THREE.Vector3 | null>(null);
   const targetCamLookRef = useRef<THREE.Vector3 | null>(null);
+  const assembledCameraRef = useRef<{ pos: THREE.Vector3; target: THREE.Vector3 } | null>(null);
   const explodeProgressRef = useRef(sceneControls.exploded ? 1 : 0);
   const glassProgressRef = useRef(sceneControls.glassRemoved || sceneControls.exploded ? 1 : 0);
 
@@ -212,7 +213,7 @@ export const ForgeViewport3D: React.FC<ForgeViewport3DProps> = ({
     const renderPass = new RenderPass(scene, camera);
     const bloomPass = new UnrealBloomPass(
       new THREE.Vector2(initW * dpr, initH * dpr),
-      0.18,
+      0.10,
       0.38,
       1.28,
     );
@@ -256,11 +257,11 @@ export const ForgeViewport3D: React.FC<ForgeViewport3DProps> = ({
     controls.addEventListener('change', onControlChange);
 
     // Cinema 4-Point Studio Rig
-    const hemi = new THREE.HemisphereLight(0xf2f4f8, 0x1a1d24, 0.75);
+    const hemi = new THREE.HemisphereLight(0xf3eee8, 0x383036, 0.82);
     scene.add(hemi);
 
-    const keyLight = new THREE.DirectionalLight(0xfffcf7, 2.1);
-    keyLight.position.set(1.6, 2.5, 1.9);
+    const keyLight = new THREE.DirectionalLight(0xfff1de, 1.55);
+    keyLight.position.set(1.4, 2.8, 1.7);
     keyLight.castShadow = true;
     keyLight.shadow.mapSize.set(2048, 2048);
     keyLight.shadow.camera.near = 0.5;
@@ -273,17 +274,17 @@ export const ForgeViewport3D: React.FC<ForgeViewport3DProps> = ({
     keyLight.shadow.normalBias = 0.01;
     scene.add(keyLight);
 
-    const fillLight = new THREE.DirectionalLight(0xe6ebf2, 1.25);
+    const fillLight = new THREE.DirectionalLight(0xe7edf6, 0.76);
     fillLight.position.set(-1.9, 1.2, 1.5);
     scene.add(fillLight);
 
-    const rimLight = new THREE.DirectionalLight(OBSIDIAN_STAGE.rimColor, 1.9);
+    const rimLight = new THREE.DirectionalLight(OBSIDIAN_STAGE.rimColor, 1.34);
     rimLight.position.set(1.3, 1.1, -1.7);
     scene.add(rimLight);
 
     const interiorLight = new THREE.PointLight(
       OBSIDIAN_STAGE.interiorTint,
-      controlsStateRef.current.accentLighting ? 0.85 : 0.45,
+      controlsStateRef.current.accentLighting ? OBSIDIAN_STAGE.interiorIntensity : 0.22,
       1.2,
       1.55,
     );
@@ -479,17 +480,17 @@ export const ForgeViewport3D: React.FC<ForgeViewport3DProps> = ({
             | THREE.MeshStandardMaterial[]
             | undefined;
           if (highlightMats) {
-            const pulse = isReduced ? 0.5 : 0.35 + 0.25 * Math.sin(now * 0.006);
+            const pulse = isReduced ? 0.25 : 0.24 + 0.09 * Math.sin(now * 0.006);
             for (const mat of highlightMats) {
               if (isConflict && cat !== 'CASE') {
                 mat.emissive.setHex(0xf87171);
                 mat.emissiveIntensity = pulse;
               } else if (isHovered && cat !== 'CASE') {
                 mat.emissive.setHex(OBSIDIAN_STAGE.accent);
-                mat.emissiveIntensity = 0.24;
+                mat.emissiveIntensity = 0.075;
               } else if (isSelected && cat !== 'CASE') {
                 mat.emissive.setHex(OBSIDIAN_STAGE.accent);
-                mat.emissiveIntensity = 0.12;
+                mat.emissiveIntensity = 0.034;
               } else {
                 mat.emissive.setHex(0x000000);
                 mat.emissiveIntensity = 0;
@@ -566,14 +567,32 @@ export const ForgeViewport3D: React.FC<ForgeViewport3DProps> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [compact]);
 
+  useEffect(() => {
+    const camera = cameraRef.current;
+    const controls = controlsRef.current;
+    if (compact || !camera || !controls) return;
+    if (sceneControls.exploded) {
+      assembledCameraRef.current ??= { pos: camera.position.clone(), target: controls.target.clone() };
+      targetCamPosRef.current = new THREE.Vector3(0.78, 0.59, 1.3);
+      targetCamLookRef.current = new THREE.Vector3(0, 0.28, 0.07);
+    } else {
+      const previous = assembledCameraRef.current;
+      if (!previous) return;
+      targetCamPosRef.current = previous.pos;
+      targetCamLookRef.current = previous.target;
+      assembledCameraRef.current = null;
+    }
+    needsRenderRef.current = true;
+  }, [compact, sceneControls.exploded]);
+
   // 2a. Accent lighting toggle: zero-cost in-place emissive + interior point light update
   useEffect(() => {
     const palette = paletteRef.current;
     if (!palette) return;
-    palette.accentEmissive.emissiveIntensity = sceneControls.accentLighting ? 1.45 : 0.12;
-    palette.pumpDisplay.emissiveIntensity = sceneControls.accentLighting ? 1.15 : 0.32;
+    palette.accentEmissive.emissiveIntensity = sceneControls.accentLighting ? OBSIDIAN_STAGE.accentIntensity : 0.08;
+    palette.pumpDisplay.emissiveIntensity = sceneControls.accentLighting ? OBSIDIAN_STAGE.pumpIntensity : 0.32;
     if (interiorLightRef.current) {
-      interiorLightRef.current.intensity = sceneControls.accentLighting ? 0.85 : 0.45;
+      interiorLightRef.current.intensity = sceneControls.accentLighting ? OBSIDIAN_STAGE.interiorIntensity : 0.22;
     }
     needsRenderRef.current = true;
   }, [sceneControls.accentLighting]);
@@ -609,6 +628,8 @@ export const ForgeViewport3D: React.FC<ForgeViewport3DProps> = ({
           !(mat instanceof THREE.MeshStandardMaterial) ||
           mat === palette.accentEmissive ||
           mat === palette.pumpDisplay ||
+          mat === palette.ramDiffuse ||
+          mat.emissiveMap ||
           mat === palette.caseGlass
         ) {
           return;

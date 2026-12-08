@@ -17,7 +17,41 @@ export interface CoolerGeometry {
   heightMm: number;
 }
 
-const AIO_SIZES = [120, 240, 280, 360, 420] as const;
+const AIO_SIZES = [120, 140, 240, 280, 360, 420] as const;
+
+const liquidFreezerBodies = new Map<string, [nominal: number, body: number]>([
+  ['arctic-acfre00134a', [240, 277]],
+  ['arctic-acfre00135a', [280, 317]],
+  ['arctic-acfre00136a', [360, 398]],
+  ['arctic-acfre00137a', [420, 458]],
+]);
+
+/** Mounting size describes the fan span. Radiator end tanks add to the enclosure length. */
+export function radiatorBodyMm(componentId: string, nominalMm: number): number {
+  const measured = liquidFreezerBodies.get(componentId);
+  return measured?.[0] === nominalMm ? measured[1] : nominalMm + 30;
+}
+
+export function memoryModuleProfile(name: string) {
+  // Kingston parts expose RGB either in the name or via the Beast DDR5 part number.
+  const hasDiffuser = /\bRGB\b|\bKF5\d{2}C\d{2}BBEA(?:K\d+)?-\d+\b/i.test(name);
+  const isFuryBeastDdr5 = /\bFURY\s+BEAST\b.*\bKF5/i.test(name);
+  const heightMm = isFuryBeastDdr5 ? (hasDiffuser ? 42.23 : 34.9) : (hasDiffuser ? 44 : 35);
+  return { hasDiffuser, heightMm };
+}
+
+export function motherboardProfile(formFactor: ComponentSpecs['formFactor']) {
+  switch (formFactor) {
+    case 'MINI_ITX':
+      return { width: 0.17, height: 0.17, dimmSlots: 2, expansionSlots: 1 };
+    case 'MICRO_ATX':
+      return { width: 0.244, height: 0.244, dimmSlots: 4, expansionSlots: 2 };
+    case 'E_ATX':
+      return { width: 0.305, height: 0.305, dimmSlots: 4, expansionSlots: 3 };
+    default:
+      return { width: 0.244, height: 0.305, dimmSlots: 4, expansionSlots: 3 };
+  }
+}
 
 export function coolerGeometry(specs: ComponentSpecs): CoolerGeometry {
   const isAio = specs.coolerType === 'AIO' || specs.coolerType === 'AIO_360';

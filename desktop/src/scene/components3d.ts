@@ -2,7 +2,10 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { ComponentCategory, ComponentDto } from '../types/domain';
 import type { ForgeMaterialPalette } from './materials';
-import { coolerGeometry, gpuFanCount, memorySlotIndices, memoryStickCount } from './modelSpec';
+import {
+  coolerGeometry, gpuFanCount, memoryModuleProfile, memorySlotIndices, memoryStickCount,
+  motherboardProfile, radiatorBodyMm,
+} from './modelSpec';
 
 export interface AssembledPCResult {
   root: THREE.Group;
@@ -211,21 +214,23 @@ function createFanAssembly(
     group.add(ring);
   }
 
-  // Spinning rotor hub (chrome center medallion) + 9 swept blades via single InstancedMesh (1 draw call)
+  // One turned hub with a stepped medallion, plus instanced swept blades.
   const rotor = new THREE.Group();
   const hub = new THREE.Mesh(
-    new THREE.CylinderGeometry(radius * 0.28, radius * 0.28, depth * 0.65, 24),
+    new THREE.LatheGeometry([
+      new THREE.Vector2(0, -depth * 0.325),
+      new THREE.Vector2(radius * 0.24, -depth * 0.325),
+      new THREE.Vector2(radius * 0.28, -depth * 0.24),
+      new THREE.Vector2(radius * 0.28, depth * 0.21),
+      new THREE.Vector2(radius * 0.23, depth * 0.3),
+      new THREE.Vector2(radius * 0.14, depth * 0.3),
+      new THREE.Vector2(radius * 0.13, depth * 0.36),
+      new THREE.Vector2(0, depth * 0.36),
+    ], 24),
     pal.caseTrim,
   );
   hub.rotation.x = Math.PI / 2;
   rotor.add(hub);
-
-  const hubCap = new THREE.Mesh(
-    new THREE.CylinderGeometry(radius * 0.14, radius * 0.14, depth * 0.72, 20),
-    pal.caseChrome,
-  );
-  hubCap.rotation.x = Math.PI / 2;
-  rotor.add(hubCap);
 
   const bladeCount = 9;
   // Swept sickle blade: narrow at the hub, wide and curved at the tip, pitched about its radial axis
@@ -293,7 +298,10 @@ function cableBundle(
 }
 
 /** Case outer dimensions in metres (front is +X); shared by the case and parts that mount to it. */
-export function caseDims(archetype: string | undefined) {
+export function caseDims(archetype: string | undefined, modelId?: string) {
+  if (modelId === 'fractal-torrent-black-solid') {
+    return { L: 0.544, H: 0.508, W: 0.242, baseY: 0.022, t: 0.011, isCompact: false, isPanoramic: false };
+  }
   const isCompact = archetype === 'case-compact-atx';
   const isPanoramic = archetype === 'case-panoramic';
   const L = isCompact ? 0.415 : isPanoramic ? 0.475 : 0.455;
@@ -309,7 +317,9 @@ function buildCase(
 ): { group: THREE.Group; glassPanel: THREE.Group } {
   const group = new THREE.Group();
   const archetype = component?.model3d ?? 'case-mesh-atx';
-  const { L, H, W, t, isPanoramic } = caseDims(archetype);
+  const { L, H, W, t, isPanoramic } = caseDims(archetype, component?.id);
+  const isNorth = /\bFractal\b.*\bNorth\b/i.test(component?.name ?? '');
+  const isDefine = /\bFractal\b.*\bDefine\b/i.test(component?.name ?? '');
 
   // Slim machined aluminium foot rails along the length
   for (const fz of [-W / 2 + 0.03, W / 2 - 0.03]) {
@@ -436,16 +446,16 @@ function buildCase(
   shroudVent.position.set(-L / 2 + 0.014 + shroudL * 0.82, baseY + shroudH / 2, W / 2 - 0.0095);
   group.add(shroudTop, shroudSide, shroudVent);
 
-  // Signature architectural LED hairline along shroud top bevel
+  // Brushed edge catches the studio key without making the whole case look RGB-lit.
   const shroudLine = new THREE.Mesh(
     new THREE.BoxGeometry(shroudL - 0.04, 0.0026, 0.0026),
-    pal.accentEmissive,
+    pal.caseTrim,
   );
   shroudLine.position.set(-L / 2 + shroudL / 2 + 0.014, baseY + shroudH + 0.003, W / 2 - 0.011);
   group.add(shroudLine);
 
   // Front fascia (+X)
-  if (isPanoramic) {
+  if (isPanoramic && !isNorth && !isDefine) {
     const frontGlass = new THREE.Mesh(
       new THREE.BoxGeometry(0.006, H - 0.022, W - 0.022),
       pal.caseGlass,
@@ -467,15 +477,28 @@ function buildCase(
     p2.position.set(L / 2 - 0.009, baseY + H / 2, W / 2 - 0.009);
     group.add(p1, p2);
 
-    const front = meshPanel(W - 0.036, H - 0.03, 0.003, pal);
-    front.rotation.y = Math.PI / 2;
-    front.position.set(L / 2 - 0.004, baseY + H / 2, 0);
+    const front = isDefine
+      ? new THREE.Mesh(createBeveledBoxGeometry(0.008, H - 0.03, W - 0.036, 0.0015, 0.005), pal.caseTrim)
+      : meshPanel(W - 0.036, H - 0.03, 0.003, pal);
+    if (!isDefine) front.rotation.y = Math.PI / 2;
+    front.position.set(L / 2 - (isNorth ? 0.01 : 0.004), baseY + H / 2, 0);
     group.add(front);
 
-    for (let i = 0; i < 3; i += 1) {
-      const fan = createFanAssembly(0.05, 0.022, pal, spinningFans, true);
+    if (isNorth) {
+      const pitch = (W - 0.04) / 12;
+      const slats = createBeveledBoxGeometry(0.012, H - 0.037, pitch * 0.58, 0.001, 0.002);
+      for (let i = 0; i < 12; i += 1) {
+        const slat = new THREE.Mesh(slats, pal.caseWoodSlat);
+        slat.position.set(L / 2 - 0.001, baseY + H / 2, (i - 5.5) * pitch);
+        group.add(slat);
+      }
+    }
+
+    const count = isDefine ? 1 : isNorth ? 2 : 3;
+    for (let i = 0; i < count; i += 1) {
+      const fan = createFanAssembly(isNorth || isDefine ? 0.056 : 0.05, 0.022, pal, spinningFans, !isNorth && !isDefine);
       fan.rotation.y = Math.PI / 2;
-      fan.position.set(L / 2 - 0.032, baseY + 0.115 + i * 0.115, 0);
+      fan.position.set(L / 2 - 0.032, baseY + H / 2 + (i - (count - 1) / 2) * 0.122, 0);
       group.add(fan);
     }
   }
@@ -540,21 +563,31 @@ function buildMotherboard(
   component: ComponentDto,
   pal: ForgeMaterialPalette,
 ): THREE.Group {
-  // ATX 244 x 305 mm, board-local: +X toward the case front, +Y up, +Z out of the board
+  // Board-local: +X toward the case front, +Y up, +Z out of the board.
   const group = new THREE.Group();
   const isLga = component.specs.socket === 'LGA1700';
-  const series = component.name.replace(component.brand ?? '', '').trim().split(/\s+/).slice(0, 2).join(' ').toUpperCase();
+  const profile = motherboardProfile(component.specs.formFactor);
+  const isItx = profile.dimmSlots === 2;
+  const boardBottom = 0.1525 - profile.height;
+  const ioX = isItx ? -0.062 : -0.1;
+  const connectorX = profile.width / 2 - 0.01;
+  const series = component.name.match(/\b[A-Z]\d{3}[A-Z]?(?:[- ][A-Z]+)*/i)?.[0]
+    ?.replace(/\s+(?:GAMING|WIFI).*$/i, '').toUpperCase() ?? component.brand;
 
-  const pcb = new THREE.Mesh(createBeveledBoxGeometry(0.244, 0.305, 0.0016, 0.0006, 0.002), pal.pcbMatte);
+  const pcb = new THREE.Mesh(
+    createBeveledBoxGeometry(profile.width, profile.height, 0.0016, 0.0006, 0.002),
+    pal.pcbMatte,
+  );
+  pcb.position.y = boardBottom + profile.height / 2;
   group.add(pcb);
 
   // Rear I/O shroud: sculpted cover over the I/O ports and left VRM, with an accent light line
   const ioShroud = new THREE.Mesh(createBeveledBoxGeometry(0.04, 0.13, 0.03, 0.004, 0.006), pal.caseChassis);
-  ioShroud.position.set(-0.1, 0.082, 0.016);
+  ioShroud.position.set(ioX, 0.082, 0.016);
   const ioFacet = new THREE.Mesh(createBeveledBoxGeometry(0.03, 0.1, 0.004, 0.002, 0.004), pal.heatsinkBrushed);
-  ioFacet.position.set(-0.098, 0.082, 0.032);
+  ioFacet.position.set(ioX + 0.002, 0.082, 0.032);
   const ioLine = new THREE.Mesh(new THREE.BoxGeometry(0.0025, 0.09, 0.002), pal.accentEmissive);
-  ioLine.position.set(-0.081, 0.082, 0.0315);
+  ioLine.position.set(ioX + 0.019, 0.082, 0.0315);
   group.add(ioShroud, ioFacet, ioLine);
 
   // L-shaped VRM heatsinks (top and left of the socket) over chokes
@@ -594,8 +627,7 @@ function buildMotherboard(
     }
   }
 
-  // 4 DIMM slots with latches at both ends
-  for (let k = 0; k < 4; k += 1) {
+  for (let k = 0; k < profile.dimmSlots; k += 1) {
     const x = 0.044 + k * 0.0115;
     const slot = new THREE.Mesh(new THREE.BoxGeometry(0.006, 0.132, 0.008), pal.caseChassis);
     slot.position.set(x, 0.066, 0.005);
@@ -608,7 +640,7 @@ function buildMotherboard(
   }
 
   // Fan headers along the top edge
-  for (const fx of [0.03, 0.06, 0.09]) {
+  for (const fx of [0.03, 0.06, connectorX]) {
     const hdr = new THREE.Mesh(new THREE.BoxGeometry(0.009, 0.005, 0.006), pal.caseChrome);
     hdr.position.set(fx, 0.146, 0.004);
     group.add(hdr);
@@ -616,64 +648,74 @@ function buildMotherboard(
 
   // PCIe: steel-armoured x16, a second x16 (x4 electrical) and an x1
   const pcie1 = new THREE.Mesh(createBeveledBoxGeometry(0.09, 0.008, 0.011, 0.0008, 0.002), pal.heatsinkBrushed);
-  pcie1.position.set(-0.046, -0.028, 0.006);
+  pcie1.position.set(isItx ? -0.035 : -0.046, isItx ? -0.008 : -0.028, 0.006);
   const pcieLatch = new THREE.Mesh(new THREE.BoxGeometry(0.007, 0.012, 0.011), pal.caseChassis);
-  pcieLatch.position.set(0.004, -0.028, 0.006);
-  const pcie2 = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.007, 0.009), pal.caseChassis);
-  pcie2.position.set(-0.046, -0.095, 0.005);
-  const pcie3 = new THREE.Mesh(new THREE.BoxGeometry(0.025, 0.007, 0.009), pal.caseChassis);
-  pcie3.position.set(-0.078, -0.06, 0.005);
-  group.add(pcie1, pcieLatch, pcie2, pcie3);
+  pcieLatch.position.set(isItx ? 0.015 : 0.004, pcie1.position.y, 0.006);
+  group.add(pcie1, pcieLatch);
+  if (profile.expansionSlots >= 2) {
+    const miniSlot = new THREE.Mesh(new THREE.BoxGeometry(0.025, 0.007, 0.009), pal.caseChassis);
+    miniSlot.position.set(-0.078, -0.055, 0.005);
+    group.add(miniSlot);
+  }
+  if (profile.expansionSlots >= 3) {
+    const secondary = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.007, 0.009), pal.caseChassis);
+    secondary.position.set(-0.046, -0.095, 0.005);
+    group.add(secondary);
+  }
 
-  // Two M.2 heatsinks below the main slot
-  for (const [mx, my] of [[-0.03, -0.06], [-0.046, -0.125]]) {
+  const driveMounts = isItx ? [[-0.015, 0.017]]
+    : [[-0.03, -0.064], [-0.046, boardBottom + 0.025]];
+  for (const [mx, my] of driveMounts) {
     const hs = finnedHeatsink(0.082, 0.022, 0.008, true, pal);
     hs.position.set(mx, my, 0.001);
     group.add(hs);
   }
 
   // Chipset heatsink with the board series printed on it
-  const chipset = new THREE.Mesh(createBeveledBoxGeometry(0.07, 0.07, 0.012, 0.003, 0.005), pal.caseChassis);
-  chipset.position.set(0.064, -0.09, 0.007);
-  const chipTop = new THREE.Mesh(createBeveledBoxGeometry(0.058, 0.058, 0.002, 0.001, 0.003), pal.heatsinkBrushed);
-  chipTop.position.set(0.064, -0.09, 0.0135);
-  const chipLabel = new THREE.Mesh(new THREE.PlaneGeometry(0.05, 0.025), labelMaterial(series || 'ATX', component.specs.formFactor ?? 'ATX', 80));
-  chipLabel.position.set(0.064, -0.09, 0.0148);
+  const chipSize = isItx ? 0.032 : 0.063;
+  const chipX = isItx ? 0.025 : 0.064;
+  const chipY = isItx ? 0.022 : boardBottom + 0.048;
+  const chipset = new THREE.Mesh(createBeveledBoxGeometry(chipSize, chipSize, 0.012, 0.003, 0.005), pal.caseChassis);
+  chipset.position.set(chipX, chipY, 0.007);
+  const chipTop = new THREE.Mesh(createBeveledBoxGeometry(chipSize * 0.84, chipSize * 0.84, 0.002, 0.001, 0.003), pal.heatsinkBrushed);
+  chipTop.position.set(chipX, chipY, 0.0135);
+  const chipLabel = new THREE.Mesh(new THREE.PlaneGeometry(chipSize * 0.8, chipSize * 0.41), labelMaterial(series || 'ATX', component.specs.formFactor ?? 'ATX', 80));
+  chipLabel.position.set(chipX, chipY, 0.0148);
   group.add(chipset, chipTop, chipLabel);
 
   // Audio section: shielded codec + gold capacitors (lower-left)
   const codec = new THREE.Mesh(new THREE.BoxGeometry(0.018, 0.018, 0.003), pal.heatsinkBrushed);
-  codec.position.set(-0.1, -0.128, 0.0025);
+  codec.position.set(ioX, boardBottom + 0.016, 0.0025);
   group.add(codec);
   for (let k = 0; k < 6; k += 1) {
     const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.0032, 0.0032, 0.008, 16), pal.copperPipe);
     cap.rotation.x = Math.PI / 2;
-    cap.position.set(-0.112 + (k % 3) * 0.009, -0.1 - Math.floor(k / 3) * 0.009, 0.005);
+    cap.position.set(ioX - 0.012 + (k % 3) * 0.009, boardBottom + 0.048 - Math.floor(k / 3) * 0.009, 0.005);
     group.add(cap);
   }
 
   // CMOS battery
   const cmos = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 0.01, 0.0035, 24), pal.caseChrome);
   cmos.rotation.x = Math.PI / 2;
-  cmos.position.set(0.012, -0.06, 0.003);
+  cmos.position.set(0.012, isItx ? 0.07 : -0.06, 0.003);
   group.add(cmos);
 
   // Power connectors and I/O headers on the edges
   const eps8 = new THREE.Mesh(new THREE.BoxGeometry(0.022, 0.009, 0.011), pal.caseChassis);
-  eps8.position.set(-0.086, 0.142, 0.006);
+  eps8.position.set(isItx ? -0.058 : -0.086, 0.142, 0.006);
   const atx24 = new THREE.Mesh(new THREE.BoxGeometry(0.01, 0.056, 0.011), pal.caseChassis);
-  atx24.position.set(0.112, 0.045, 0.006);
+  atx24.position.set(connectorX, 0.045, 0.006);
   const usbC = new THREE.Mesh(new THREE.BoxGeometry(0.008, 0.014, 0.008), pal.caseChrome);
-  usbC.position.set(0.112, 0.0, 0.005);
+  usbC.position.set(connectorX, 0.0, 0.005);
   group.add(eps8, atx24, usbC);
-  for (let k = 0; k < 4; k += 1) {
+  for (let k = 0; k < (isItx ? 2 : 4); k += 1) {
     const sata = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.011, 0.008), pal.caseChassis);
-    sata.position.set(0.111, -0.062 - k * 0.015, 0.005);
+    sata.position.set(connectorX - 0.001, boardBottom + 0.012 + k * 0.015, 0.005);
     group.add(sata);
   }
-  for (const hx of [-0.02, 0.01, 0.04, 0.08]) {
+  for (const hx of [-0.02, 0.01, 0.04, connectorX - 0.024]) {
     const hdr = new THREE.Mesh(new THREE.BoxGeometry(0.014, 0.005, 0.006), pal.caseChassis);
-    hdr.position.set(hx, -0.147, 0.004);
+    hdr.position.set(hx, boardBottom + 0.0055, 0.004);
     group.add(hdr);
   }
 
@@ -749,12 +791,13 @@ function buildCpu(component: ComponentDto, pal: ForgeMaterialPalette): THREE.Gro
   return group;
 }
 
-function buildRam(component: ComponentDto, pal: ForgeMaterialPalette): THREE.Group {
+function buildRam(component: ComponentDto, pal: ForgeMaterialPalette, dimmSlots: number): THREE.Group {
   const group = new THREE.Group();
-  const indices = memorySlotIndices(memoryStickCount(component.specs));
-  const isRgb = /\bRGB\b/i.test(component.name);
-  // Module height: RGB kits carry a diffuser and are taller (~44 mm), plain kits ~35 mm
-  const H = isRgb ? 0.044 : 0.035;
+  const sticks = memoryStickCount(component.specs);
+  // Populate the actual two positions on Mini-ITX. Leave excess sticks visible for Java conflicts.
+  const indices = dimmSlots === 2 && sticks <= 2 ? (sticks === 1 ? [0] : [0, 1]) : memorySlotIndices(sticks);
+  const { hasDiffuser: isRgb, heightMm } = memoryModuleProfile(component.name);
+  const H = heightMm / 1000;
   const series = component.name
     .replace(component.brand ?? '', '')
     .split(/\s\d|\(/)[0]
@@ -770,7 +813,7 @@ function buildRam(component: ComponentDto, pal: ForgeMaterialPalette): THREE.Gro
   const spreaderGeo = createBeveledBoxGeometry(0.0018, 0.133, H - 0.004, 0.0005, 0.002);
   const insertGeo = new THREE.BoxGeometry(0.0005, 0.1, H * 0.34);
   const topGeo = isRgb ? new THREE.BoxGeometry(0.0046, 0.128, 0.005) : createBeveledBoxGeometry(0.0058, 0.131, 0.003, 0.0006, 0.002);
-  const labelGeo = new THREE.PlaneGeometry(0.06, H * 0.36);
+  const labelGeo = new THREE.PlaneGeometry(0.074, H * 0.47);
 
   for (const idx of indices) {
     const stick = new THREE.Group();
@@ -781,7 +824,7 @@ function buildRam(component: ComponentDto, pal: ForgeMaterialPalette): THREE.Gro
       insert.position.set(side * 0.0027, 0.006, H * 0.58);
       stick.add(spreader, insert);
     }
-    const top = new THREE.Mesh(topGeo, isRgb ? pal.accentEmissive : pal.heatsinkBrushed);
+    const top = new THREE.Mesh(topGeo, isRgb ? pal.ramDiffuse : pal.heatsinkBrushed);
     top.position.z = H - 0.0005;
     const label = new THREE.Mesh(labelGeo, labelMat);
     // Plane X -> along the stick (+Y), plane Y -> up (+Z), normal -> +X (faces the case front)
@@ -813,10 +856,13 @@ function buildStorage(component: ComponentDto, pal: ForgeMaterialPalette): THREE
 
   if ((component.specs.storageInterface === 'SATA_25' || component.specs.storageInterface === 'SATA_35')) {
     // 2.5" SATA SSD: 100 x 70 x 7 mm brushed body with a printed top label
-    const body = new THREE.Mesh(createBeveledBoxGeometry(0.1, 0.07, 0.007, 0.0015, 0.003), pal.heatsinkBrushed);
+    const body = new THREE.Mesh(createBeveledBoxGeometry(0.1, 0.07, 0.007, 0.0015, 0.003), pal.caseChassis);
     const label = new THREE.Mesh(new THREE.PlaneGeometry(0.082, 0.05), labelMaterial(title, sub, 72));
     label.position.z = 0.0036;
     group.add(body, label);
+    const edge = new THREE.Mesh(new THREE.BoxGeometry(0.002, 0.034, 0.003), pal.heatsinkBrushed);
+    edge.position.set(-0.049, 0.012, 0.0007);
+    group.add(edge);
     tagSlot(group, 'STORAGE');
     return group;
   }
@@ -840,6 +886,10 @@ function buildStorage(component: ComponentDto, pal: ForgeMaterialPalette): THREE
       ridge.position.set(0, -0.0075 + i * 0.005, 0.011);
       group.add(ridge);
     }
+    const endLabel = new THREE.Mesh(new THREE.PlaneGeometry(0.046, 0.009), labelMaterial(title, sub, 72));
+    endLabel.position.set(0, -0.0112, 0.0055);
+    endLabel.rotation.x = Math.PI / 2;
+    group.add(endLabel);
   } else {
     const controller = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.012, 0.0012), pal.caseChassis);
     controller.position.set(0.025, 0, 0.0014);
@@ -912,9 +962,10 @@ function buildGpu(
     pal.heatsinkBrushed,
   );
   plate.position.set(centerX - L * 0.1, 0.002, D + 0.0015);
+  const makerLine = /\bVENTUS\b/i.test(component.name) ? `VENTUS · ${vram} GB` : (vram ? `${vram} GB` : component.brand ?? '');
   const label = new THREE.Mesh(
     new THREE.PlaneGeometry(plateLen * 0.9, T * 0.5),
-    labelMaterial(modelText, vram ? `${vram} GB` : component.brand ?? '', 96),
+    labelMaterial(modelText, makerLine, 96),
   );
   label.position.set(centerX - L * 0.1, 0.002, D + 0.0068);
   group.add(plate, label);
@@ -979,7 +1030,7 @@ function buildCooler(
   component: ComponentDto,
   pal: ForgeMaterialPalette,
   spinningFans: THREE.Object3D[],
-  mount: { radiatorTopY: number; radiatorFrontX: number; maxRadiatorLen: number },
+  mount: { topY: number; rearX: number; frontX: number; bottomY: number; topMaxMm: number; caseMaxMm?: number },
 ): THREE.Group {
   const group = new THREE.Group();
   const geom = coolerGeometry(component.specs);
@@ -1016,31 +1067,54 @@ function buildCooler(
     pumpRing.position.set(0, 0, 0.049);
     group.add(pumpRing);
 
-    // Top-mounted radiator sized from the catalog spec (120/240/280/360/420 mm), front edge fixed
-    // Radiator hangs just under the case top panel (mount values are in this group's local space)
-    const radLen = Math.min(geom.radiatorMm / 1000 + 0.03, mount.maxRadiatorLen);
+    // Keep the radiator body and the standard fan span at scale. Move long radiators to the front.
+    const radLen = radiatorBodyMm(component.id, geom.radiatorMm) / 1000;
     const fanPitch = geom.fanMm / 1000;
-    const radWidth = fanPitch + 0.002;
-    const radY = mount.radiatorTopY - 0.014;
-    const radZ = 0.056;
-    const radFront = mount.radiatorFrontX;
-    const radX = radFront + radLen / 2;
+    const radThickness = 0.038;
+    const radWidth = fanPitch === 0.14 ? 0.138 : fanPitch;
+    const allowed = mount.caseMaxMm === undefined || geom.radiatorMm <= mount.caseMaxMm;
+    const topMount = allowed && geom.radiatorMm <= mount.topMaxMm && radLen <= mount.frontX - mount.rearX - 0.022;
+    const fitsFront = allowed && radLen <= mount.topY - mount.bottomY;
+    const radiatorPack = new THREE.Group();
+    radiatorPack.name = 'aio-radiator';
+    radiatorPack.rotation.z = topMount ? 0 : -Math.PI / 2;
+    const frontCenterY = fitsFront
+      ? mount.topY - radLen / 2
+      : (mount.topY + mount.bottomY) / 2;
+    // An oversized assembly stays at its real scale, outside the case silhouette.
+    radiatorPack.position.set(
+      topMount ? mount.rearX + radLen / 2 : mount.frontX - radThickness / 2,
+      topMount ? mount.topY - radThickness / 2 : frontCenterY,
+      !topMount && !fitsFront ? 0.24 : 0.07,
+    );
     const radiator = new THREE.Mesh(
-      createBeveledBoxGeometry(radLen, 0.028, radWidth, 0.002, 0.003),
+      createBeveledBoxGeometry(radLen, radThickness, radWidth, 0.002, 0.003),
       pal.caseChassis,
     );
-    radiator.position.set(radX, radY, radZ);
-    group.add(radiator);
+    radiatorPack.add(radiator);
+    const badge = new THREE.Mesh(
+      new THREE.PlaneGeometry(Math.min(radLen * 0.62, 0.19), 0.027),
+      labelMaterial(`${geom.radiatorMm} MM`, `${geom.fanCount} × ${geom.fanMm}`, 108),
+    );
+    badge.position.z = radWidth / 2 + 0.0007;
+    radiatorPack.add(badge);
 
-    const fanStart = radX - ((geom.fanCount - 1) * fanPitch) / 2;
+    const fanStart = -((geom.fanCount - 1) * fanPitch) / 2;
     for (let i = 0; i < geom.fanCount; i += 1) {
-      const fan = createFanAssembly(fanPitch * 0.4, 0.02, pal, spinningFans, true);
+      const fan = createFanAssembly(fanPitch * 0.4, 0.02, pal, spinningFans, false);
       fan.rotation.x = Math.PI / 2;
-      fan.position.set(fanStart + i * fanPitch, radY - 0.024, radZ);
-      group.add(fan);
+      fan.position.set(fanStart + i * fanPitch, -radThickness / 2 - 0.01, 0);
+      radiatorPack.add(fan);
     }
+    group.add(radiatorPack);
 
-    // Dual sweeping braided AIO tubes with chrome swivel fittings
+    // Approach the radiator at its end tank, outside the fan sweep, in either orientation.
+    const packPoint = (x: number, y: number, z: number) =>
+      new THREE.Vector3(x, y, z).applyQuaternion(radiatorPack.quaternion).add(radiatorPack.position);
+    // Front mounts route into the upper tank so the tubes stay above the GPU.
+    const outer = topMount ? radLen / 2 + 0.012 : -radLen / 2 + 0.006;
+    const terminal = (topMount ? 1 : -1) * (radLen / 2 - 0.002);
+    const underside = -radThickness / 2;
     for (const offset of [-0.012, 0.012]) {
       const fitting = new THREE.Mesh(
         new THREE.CylinderGeometry(0.007, 0.007, 0.012, 16),
@@ -1050,12 +1124,20 @@ function buildCooler(
       fitting.position.set(0.034, offset, 0.036);
       group.add(fitting);
 
-      const curve = new THREE.CatmullRomCurve3([
+      const curve = new THREE.CurvePath<THREE.Vector3>();
+      const approach = packPoint(outer, underside - 0.045, offset);
+      curve.add(new THREE.CubicBezierCurve3(
         new THREE.Vector3(0.036, offset, 0.036),
-        new THREE.Vector3(0.108, offset + 0.016, 0.09 + offset * 0.4),
-        new THREE.Vector3(0.188, 0.072 + offset * 0.5, 0.084),
-        new THREE.Vector3(radX + radLen / 2 - 0.025, radY - 0.012, radZ + offset),
-      ]);
+        new THREE.Vector3(0.088, offset, 0.075),
+        packPoint(outer, underside - 0.072, offset),
+        approach,
+      ));
+      curve.add(new THREE.CubicBezierCurve3(
+        approach,
+        packPoint(outer, underside - 0.015, offset),
+        packPoint(outer, underside + 0.007, offset),
+        packPoint(terminal, underside + 0.007, offset),
+      ));
       const tube = new THREE.Mesh(
         new THREE.TubeGeometry(curve, 36, 0.0056, 12, false),
         pal.braidedCable,
@@ -1063,8 +1145,9 @@ function buildCooler(
       group.add(tube);
     }
   } else {
-    // Dual-Tower Flagship Air Cooler with 6 brushed copper heatpipes + nickel end caps
+    // Tower cooler with heatpipe end caps and a spec-driven height.
     const depthZ = geom.heightMm / 1000;
+    const freezer36 = /\bARCTIC\s+Freezer 36\b/i.test(component.name);
 
     const coldplate = new THREE.Mesh(
       createBeveledBoxGeometry(0.044, 0.044, 0.018, 0.002, 0.003),
@@ -1074,35 +1157,37 @@ function buildCooler(
     group.add(coldplate);
 
     const endCapGeo = new THREE.SphereGeometry(0.0036, 12, 12);
-    for (let i = -2.5; i <= 2.5; i += 1) {
-      const yOff = i * 0.012;
+    const pipeCount = freezer36 ? 4 : 6;
+    const capX = freezer36 ? 0.024 : 0.045;
+    for (let i = 0; i < pipeCount; i += 1) {
+      const yOff = (i - (pipeCount - 1) / 2) * 0.012;
       const pipeCurve = new THREE.CatmullRomCurve3([
-        new THREE.Vector3(-0.045, yOff, depthZ - 0.008),
-        new THREE.Vector3(-0.038, yOff, 0.035),
+        new THREE.Vector3(-capX, yOff, depthZ - 0.008),
+        new THREE.Vector3(-capX * 0.84, yOff, 0.035),
         new THREE.Vector3(0, yOff * 0.55, 0.014),
-        new THREE.Vector3(0.038, yOff, 0.035),
-        new THREE.Vector3(0.045, yOff, depthZ - 0.008),
+        new THREE.Vector3(capX * 0.84, yOff, 0.035),
+        new THREE.Vector3(capX, yOff, depthZ - 0.008),
       ]);
       const pipe = new THREE.Mesh(
         new THREE.TubeGeometry(pipeCurve, 28, 0.0031, 10, false),
         pal.copperPipe,
       );
       const capL = new THREE.Mesh(endCapGeo, pal.copperPipe);
-      capL.position.set(-0.045, yOff, depthZ - 0.004);
+      capL.position.set(-capX, yOff, depthZ - 0.004);
       const capR = new THREE.Mesh(endCapGeo, pal.copperPipe);
-      capR.position.set(0.045, yOff, depthZ - 0.004);
+      capR.position.set(capX, yOff, depthZ - 0.004);
       group.add(pipe, capL, capR);
     }
 
     // Real fin stacks: thin aluminium plates every 2.2 mm along the tower height (one InstancedMesh per cooler)
-    const dualTower = geom.fanCount >= 2;
+    const dualTower = !freezer36 && geom.fanCount >= 2;
     const towerXs = dualTower ? [-0.038, 0.038] : [0];
     const finPitch = 0.0022;
     const finZ0 = 0.03;
     const finsPerTower = Math.max(4, Math.floor((depthZ - 0.012 - finZ0) / finPitch));
     const fins = new THREE.InstancedMesh(
-      new THREE.BoxGeometry(0.046, 0.13, 0.0005),
-      pal.heatsinkBrushed,
+      new THREE.BoxGeometry(dualTower ? 0.046 : 0.061, 0.126, 0.0005),
+      freezer36 && /\bBlack\b/i.test(component.name) ? pal.heatsinkDark : pal.heatsinkBrushed,
       finsPerTower * towerXs.length,
     );
     const finDummy = new THREE.Object3D();
@@ -1118,7 +1203,7 @@ function buildCooler(
     fins.instanceMatrix.needsUpdate = true;
     group.add(fins);
 
-    const capGeo = createBeveledBoxGeometry(0.046, 0.134, 0.007, 0.0015, 0.003);
+    const capGeo = createBeveledBoxGeometry(dualTower ? 0.046 : 0.061, 0.126, 0.007, 0.0015, 0.003);
     for (const tx of towerXs) {
       const cap = new THREE.Mesh(capGeo, pal.caseChassis);
       cap.position.set(tx, 0, depthZ - 0.008);
@@ -1127,12 +1212,14 @@ function buildCooler(
 
     const midFan = createFanAssembly(0.054, 0.022, pal, spinningFans, false);
     midFan.rotation.y = Math.PI / 2;
-    midFan.position.set(0, 0, depthZ * 0.55);
-    const frontFan = createFanAssembly(0.054, 0.022, pal, spinningFans, false);
-    frontFan.rotation.y = Math.PI / 2;
-    frontFan.position.set(0.072, 0, depthZ * 0.55);
+    midFan.position.set(freezer36 ? -0.041 : 0, 0, depthZ - 0.062);
     group.add(midFan);
-    if (dualTower) group.add(frontFan);
+    if (freezer36 || dualTower) {
+      const frontFan = createFanAssembly(0.054, 0.022, pal, spinningFans, false);
+      frontFan.rotation.y = Math.PI / 2;
+      frontFan.position.set(freezer36 ? 0.041 : 0.072, 0, depthZ - 0.062);
+      group.add(frontFan);
+    }
   }
 
   tagSlot(group, 'COOLER');
@@ -1143,7 +1230,7 @@ const labelCache = new Map<string, THREE.MeshStandardMaterial>();
 
 /** Printed label (title + amber subtitle), cached per text so rebuilds don't leak textures. */
 function labelMaterial(text: string, sub: string, titlePx = 112, onMetal = false): THREE.MeshStandardMaterial {
-  const key = `${text}|${sub}|${onMetal}`;
+  const key = `${text}|${sub}|${titlePx}|${onMetal}`;
   const cached = labelCache.get(key);
   if (cached) return cached;
   const canvas = document.createElement('canvas');
@@ -1178,7 +1265,10 @@ function labelMaterial(text: string, sub: string, titlePx = 112, onMetal = false
   }
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
-  const mat = new THREE.MeshStandardMaterial({ map: tex, metalness: 0.2, roughness: 0.6, alphaTest: onMetal ? 0.4 : 0 });
+  const mat = new THREE.MeshStandardMaterial({
+    map: tex, metalness: 0.08, roughness: 0.78, alphaTest: onMetal ? 0.4 : 0,
+    emissiveMap: tex, emissive: 0xffffff, emissiveIntensity: onMetal ? 0.17 : 0.28,
+  });
   labelCache.set(key, mat);
   return mat;
 }
@@ -1199,7 +1289,7 @@ function buildPsu(component: ComponentDto, pal: ForgeMaterialPalette, rearOuterX
   // Side label facing the glass
   const label = new THREE.Mesh(
     new THREE.PlaneGeometry(depth * 0.62, Hh * 0.62),
-    labelMaterial(`${watts} W`, component.specs.efficiency ? `80 PLUS ${component.specs.efficiency}` : 'ATX'),
+    labelMaterial(component.name.match(/\bRM\d{3,4}[ex]\b/i)?.[0].toUpperCase() ?? `${watts} W`, `${watts} W · ${component.specs.efficiency || 'ATX'}`, 92),
   );
   label.position.set(cx, 0, W / 2 + 0.0006);
   group.add(label);
@@ -1241,10 +1331,12 @@ export function buildAssembledPC(
   const basePositions = new Map<ComponentCategory, THREE.Vector3>();
   const spinningFans: THREE.Object3D[] = [];
 
-  const isPanoramic = components.CASE?.model3d === 'case-panoramic';
-  const caseW = isPanoramic ? 0.26 : 0.225;
-  const trayZ = -caseW / 2 + 0.042;
+  const currentCase = components.CASE;
+  const dims = caseDims(currentCase?.model3d, currentCase?.id);
+  const trayZ = -dims.W / 2 + 0.042;
   const moboOrigin = new THREE.Vector3(-0.078, 0.292, trayZ);
+  const board = motherboardProfile(components.MOTHERBOARD?.specs.formFactor);
+  const isItx = board.dimmSlots === 2;
 
   const { group: caseGroup, glassPanel } = buildCase(components.CASE, pal, spinningFans);
   slotGroups.CASE = caseGroup;
@@ -1268,7 +1360,7 @@ export function buildAssembledPC(
   }
 
   if (components.MEMORY) {
-    const ram = buildRam(components.MEMORY, pal);
+    const ram = buildRam(components.MEMORY, pal, board.dimmSlots);
     ram.position.copy(moboOrigin);
     slotGroups.MEMORY = ram;
     basePositions.set('MEMORY', ram.position.clone());
@@ -1291,7 +1383,7 @@ export function buildAssembledPC(
 
   if (components.GPU) {
     const gpu = buildGpu(components.GPU, pal, spinningFans);
-    gpu.position.set(moboOrigin.x, moboOrigin.y - 0.028, moboOrigin.z + 0.01);
+    gpu.position.set(moboOrigin.x + (isItx ? 0.011 : 0), moboOrigin.y - (isItx ? 0.008 : 0.028), moboOrigin.z + 0.01);
     slotGroups.GPU = gpu;
     basePositions.set('GPU', gpu.position.clone());
     root.add(gpu);
@@ -1299,14 +1391,16 @@ export function buildAssembledPC(
 
   if (components.COOLER) {
     const coolerPos = new THREE.Vector3(moboOrigin.x - 0.018, moboOrigin.y + 0.068, moboOrigin.z + 0.015);
-    const dims = caseDims(components.CASE?.model3d);
     const innerTop = dims.baseY + dims.H - dims.t - 0.004;
     const innerRear = -dims.L / 2 + dims.t + 0.012;
-    const innerFront = dims.L / 2 - dims.t - 0.06;
+    const innerFront = dims.L / 2 - dims.t - 0.027;
     const cooler = buildCooler(components.COOLER, pal, spinningFans, {
-      radiatorTopY: innerTop - coolerPos.y,
-      radiatorFrontX: innerRear - coolerPos.x,
-      maxRadiatorLen: innerFront - innerRear,
+      topY: innerTop - coolerPos.y,
+      rearX: innerRear - coolerPos.x,
+      frontX: innerFront - coolerPos.x,
+      bottomY: dims.baseY + dims.t + 0.008 - coolerPos.y,
+      topMaxMm: currentCase?.id === 'fractal-torrent-black-solid' ? 0 : 240,
+      caseMaxMm: currentCase?.specs.maxRadiatorMm,
     });
     cooler.position.copy(coolerPos);
     slotGroups.COOLER = cooler;
@@ -1316,15 +1410,15 @@ export function buildAssembledPC(
 
   if (components.PSU) {
     const psuPos = new THREE.Vector3(-0.125, 0.068, -0.01);
-    const psuDims = caseDims(components.CASE?.model3d);
-    const psu = buildPsu(components.PSU, pal, -psuDims.L / 2 - 0.0012 - psuPos.x);
+    const psu = buildPsu(components.PSU, pal, -dims.L / 2 - 0.0012 - psuPos.x);
     psu.position.copy(psuPos);
     if (components.MOTHERBOARD) {
       const toLocal = (x: number, y: number, z: number) =>
         new THREE.Vector3(x, y, z).sub(psu.position);
       const zt = moboOrigin.z;
       // 24-pin ATX: out of the tray grommet beside the board, into the connector right of the DIMMs
-      const atxY = moboOrigin.y + 0.02;
+      const atxY = moboOrigin.y + 0.045;
+      const atxX = moboOrigin.x + board.width / 2 - 0.01;
       psu.add(
         cableBundle(
           [
@@ -1332,7 +1426,7 @@ export function buildAssembledPC(
             toLocal(0.08, atxY, zt + 0.006),
             toLocal(0.066, atxY + 0.004, zt + 0.03),
             toLocal(0.05, atxY, zt + 0.024),
-            toLocal(moboOrigin.x + 0.118, atxY, zt + 0.012),
+            toLocal(atxX, atxY, zt + 0.012),
           ],
           8,
           new THREE.Vector3(0, 0.0034, 0),
@@ -1341,17 +1435,18 @@ export function buildAssembledPC(
         ),
       );
       const atxPlug = new THREE.Mesh(new THREE.BoxGeometry(0.008, 0.03, 0.012), pal.heatsinkDark);
-      atxPlug.position.copy(toLocal(moboOrigin.x + 0.118, atxY, zt + 0.012));
+      atxPlug.position.copy(toLocal(atxX, atxY, zt + 0.012));
       psu.add(atxPlug);
       // EPS 8-pin CPU power: through the top-left cut-out to the corner connector
       const epsY = moboOrigin.y + 0.142;
+      const epsX = moboOrigin.x - (isItx ? 0.058 : 0.086);
       psu.add(
         cableBundle(
           [
             toLocal(moboOrigin.x - 0.118, epsY + 0.03, zt - 0.014),
             toLocal(moboOrigin.x - 0.112, epsY + 0.026, zt + 0.018),
             toLocal(moboOrigin.x - 0.1, epsY + 0.012, zt + 0.024),
-            toLocal(moboOrigin.x - 0.092, epsY, zt + 0.012),
+            toLocal(epsX, epsY, zt + 0.012),
           ],
           4,
           new THREE.Vector3(0.0034, 0, 0),
@@ -1360,7 +1455,7 @@ export function buildAssembledPC(
         ),
       );
       const epsPlug = new THREE.Mesh(new THREE.BoxGeometry(0.016, 0.008, 0.01), pal.heatsinkDark);
-      epsPlug.position.copy(toLocal(moboOrigin.x - 0.092, epsY, zt + 0.012));
+      epsPlug.position.copy(toLocal(epsX, epsY, zt + 0.012));
       psu.add(epsPlug);
     }
     slotGroups.PSU = psu;

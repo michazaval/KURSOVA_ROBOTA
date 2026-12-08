@@ -19,6 +19,7 @@ export interface ForgeMaterialPalette {
   gpuBackplate: THREE.MeshStandardMaterial;
   gpuFinStack: THREE.MeshStandardMaterial;
   ramSpread: THREE.MeshStandardMaterial;
+  ramDiffuse: THREE.MeshStandardMaterial;
   fanBlade: THREE.MeshStandardMaterial;
   braidedCable: THREE.MeshStandardMaterial;
   pumpDisplay: THREE.MeshStandardMaterial;
@@ -29,10 +30,13 @@ export interface ForgeMaterialPalette {
 
 export const OBSIDIAN_STAGE = {
   bg: 0x14161b,
-  cycloramaPeak: '#4a5160',
+  cycloramaPeak: '#555052',
   accent: 0xf5a524,
   rimColor: 0xffe4bd,
-  interiorTint: 0xdbe7ff,
+  interiorTint: 0xf0e6dc,
+  accentIntensity: 0.62,
+  pumpIntensity: 0.72,
+  interiorIntensity: 0.42,
 } as const;
 
 function createPerforationTexture(): THREE.CanvasTexture {
@@ -232,7 +236,7 @@ function createPumpDisplayTexture(): THREE.CanvasTexture {
     ctx.arc(256, 256, 206, 0, Math.PI * 2);
     ctx.stroke();
 
-    ctx.strokeStyle = '#7699ff';
+    ctx.strokeStyle = '#b7a99a';
     ctx.lineWidth = 10;
     ctx.beginPath();
     ctx.arc(256, 256, 206, -Math.PI * 0.75, Math.PI * 0.42);
@@ -252,11 +256,8 @@ function createPumpDisplayTexture(): THREE.CanvasTexture {
 
     ctx.fillStyle = '#f4f4f5';
     ctx.textAlign = 'center';
-    ctx.font = '600 84px monospace';
-    ctx.fillText('38°', 256, 272);
-    ctx.fillStyle = '#7699ff';
-    ctx.font = '600 24px monospace';
-    ctx.fillText('FORGE AIO', 256, 326);
+    ctx.font = '700 58px sans-serif';
+    ctx.fillText('AIO', 256, 275);
   }
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -270,10 +271,10 @@ export function createBackdropTexture(): THREE.CanvasTexture {
   canvas.height = 1024;
   const ctx = canvas.getContext('2d');
   if (ctx) {
-    const grad = ctx.createRadialGradient(512, 460, 40, 512, 500, 620);
+    const grad = ctx.createRadialGradient(525, 393, 50, 512, 465, 660);
     grad.addColorStop(0, OBSIDIAN_STAGE.cycloramaPeak);
-    grad.addColorStop(0.5, '#2a2f3a');
-    grad.addColorStop(1, '#181b21');
+    grad.addColorStop(0.48, '#343238');
+    grad.addColorStop(1, '#17191e');
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, 1024, 1024);
   }
@@ -290,34 +291,24 @@ export function createFloorTexture(): THREE.CanvasTexture {
   if (ctx) {
     ctx.clearRect(0, 0, 1024, 1024);
 
-    const grad = ctx.createRadialGradient(512, 512, 55, 512, 512, 490);
-    grad.addColorStop(0, 'rgba(0, 0, 0, 0.84)');
-    grad.addColorStop(0.38, 'rgba(0, 0, 0, 0.44)');
-    grad.addColorStop(0.75, 'rgba(0, 0, 0, 0.12)');
-    grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
-    ctx.fillStyle = grad;
+    // Baked softbox bounce with a tighter contact shadow under the chassis.
+    // The existing floor plane needs no additional reflection render.
+    const bounce = ctx.createRadialGradient(512, 510, 65, 512, 510, 514);
+    bounce.addColorStop(0, 'rgba(138, 106, 79, 0.18)');
+    bounce.addColorStop(0.49, 'rgba(116, 95, 78, 0.15)');
+    bounce.addColorStop(1, 'rgba(96, 77, 64, 0)');
+    ctx.fillStyle = bounce;
     ctx.fillRect(0, 0, 1024, 1024);
-
-    // Subtle Obsidian studio turntable calibration rings
-    ctx.strokeStyle = 'rgba(118, 153, 255, 0.18)';
-    ctx.lineWidth = 1.4;
-    ctx.beginPath();
-    ctx.arc(512, 512, 248, 0, Math.PI * 2);
-    ctx.stroke();
-
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.08)';
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.arc(512, 512, 340, 0, Math.PI * 2);
-    ctx.stroke();
-
-    ctx.globalCompositeOperation = 'destination-in';
-    const mask = ctx.createRadialGradient(512, 512, 140, 512, 512, 505);
-    mask.addColorStop(0, 'rgba(255,255,255,1)');
-    mask.addColorStop(0.68, 'rgba(255,255,255,0.75)');
-    mask.addColorStop(1, 'rgba(255,255,255,0)');
-    ctx.fillStyle = mask;
-    ctx.fillRect(0, 0, 1024, 1024);
+    ctx.save();
+    ctx.translate(512, 512);
+    ctx.scale(1.65, 1);
+    const contact = ctx.createRadialGradient(0, 0, 18, 0, 0, 160);
+    contact.addColorStop(0, 'rgba(12, 9, 8, 0.86)');
+    contact.addColorStop(0.52, 'rgba(12, 9, 8, 0.43)');
+    contact.addColorStop(1, 'rgba(12, 9, 8, 0)');
+    ctx.fillStyle = contact;
+    ctx.fillRect(-160, -160, 320, 320);
+    ctx.restore();
   }
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -355,12 +346,12 @@ export function createStudioEnvironment(renderer: THREE.WebGLRenderer): StudioEn
     envScene.add(mesh);
   };
 
-  makeSoftbox(10, 4.2, 0xf8fbff, 2.0, [0, 6.4, -0.4]);
-  makeSoftbox(2.2, 6.5, 0xeef4ff, 1.9, [-5.6, 2.4, 3.6]);
-  makeSoftbox(5.0, 3.4, 0xdbe4f0, 0.75, [5.8, 2.8, 3.2]);
-  makeSoftbox(2.4, 6.8, OBSIDIAN_STAGE.rimColor, 2.8, [5.8, 2.0, -2.6]);
-  makeSoftbox(2.8, 5.6, 0xeaf0ff, 2.0, [-4.8, 2.8, -5.0]);
-  makeSoftbox(9, 9, 0x2a3140, 0.7, [0, -5, 0], [0, 0, 0]);
+  makeSoftbox(10, 5.0, 0xfff3e5, 1.55, [0, 6.4, -0.4]);
+  makeSoftbox(4.0, 6.5, 0xf0f3ff, 1.35, [-5.6, 2.4, 3.6]);
+  makeSoftbox(5.0, 3.4, 0xe2e7ee, 0.6, [5.8, 2.8, 3.2]);
+  makeSoftbox(2.4, 6.8, OBSIDIAN_STAGE.rimColor, 1.75, [5.8, 2.0, -2.6]);
+  makeSoftbox(2.8, 5.6, 0xeaf0ff, 1.35, [-4.8, 2.8, -5.0]);
+  makeSoftbox(9, 9, 0x413b3c, 0.7, [0, -5, 0], [0, 0, 0]);
 
   const envRT = pmrem.fromScene(envScene, 0.03);
   pmrem.dispose();
@@ -418,6 +409,7 @@ export function createForgeMaterialPalette(accentLighting: boolean): ForgeMateri
     roughness: 0.5,
     alphaMap: perforationTex,
     alphaTest: 0.5,
+    alphaToCoverage: true,
     side: THREE.DoubleSide,
   });
 
@@ -467,17 +459,17 @@ export function createForgeMaterialPalette(accentLighting: boolean): ForgeMateri
   const heatsinkDark = new THREE.MeshStandardMaterial({
     color: 0x252a34,
     metalness: 0.88,
-    roughness: 0.24,
+    roughness: 0.38,
     roughnessMap: brushedTex,
-    envMapIntensity: 1.65,
+    envMapIntensity: 1.16,
   });
 
   const heatsinkBrushed = new THREE.MeshStandardMaterial({
     color: 0xa4acb9,
     metalness: 0.95,
-    roughness: 0.18,
+    roughness: 0.31,
     roughnessMap: brushedTex,
-    envMapIntensity: 1.9,
+    envMapIntensity: 1.28,
   });
 
   const copperPipe = new THREE.MeshStandardMaterial({
@@ -490,8 +482,8 @@ export function createForgeMaterialPalette(accentLighting: boolean): ForgeMateri
   const nickelIhs = new THREE.MeshStandardMaterial({
     color: 0xd2d8e2,
     metalness: 0.97,
-    roughness: 0.14,
-    envMapIntensity: 2.0,
+    roughness: 0.32,
+    envMapIntensity: 1.25,
   });
 
   const gpuShroud = new THREE.MeshStandardMaterial({
@@ -504,11 +496,11 @@ export function createForgeMaterialPalette(accentLighting: boolean): ForgeMateri
 
   const gpuBackplate = new THREE.MeshStandardMaterial({
     map: gpuBackTex,
-    color: 0xd4dae4,
+    color: 0x68717d,
     metalness: 0.74,
-    roughness: 0.34,
+    roughness: 0.48,
     roughnessMap: brushedTex,
-    envMapIntensity: 0.95,
+    envMapIntensity: 0.73,
   });
 
   const gpuFinStack = new THREE.MeshStandardMaterial({
@@ -524,6 +516,14 @@ export function createForgeMaterialPalette(accentLighting: boolean): ForgeMateri
     roughness: 0.19,
     roughnessMap: brushedTex,
     envMapIntensity: 1.75,
+  });
+
+  const ramDiffuse = new THREE.MeshStandardMaterial({
+    color: 0xdcd9d6,
+    metalness: 0,
+    roughness: 0.62,
+    emissive: 0xcbb9a4,
+    emissiveIntensity: 0.12,
   });
 
   const fanBlade = new THREE.MeshStandardMaterial({
@@ -544,7 +544,7 @@ export function createForgeMaterialPalette(accentLighting: boolean): ForgeMateri
     map: pumpTex,
     emissiveMap: pumpTex,
     emissive: new THREE.Color(0xffffff),
-    emissiveIntensity: accentLighting ? 1.15 : 0.32,
+    emissiveIntensity: accentLighting ? OBSIDIAN_STAGE.pumpIntensity : 0.32,
     metalness: 0.1,
     roughness: 0.12,
   });
@@ -552,7 +552,7 @@ export function createForgeMaterialPalette(accentLighting: boolean): ForgeMateri
   const accentEmissive = new THREE.MeshStandardMaterial({
     color: OBSIDIAN_STAGE.accent,
     emissive: new THREE.Color(OBSIDIAN_STAGE.accent),
-    emissiveIntensity: accentLighting ? 1.45 : 0.12,
+    emissiveIntensity: accentLighting ? OBSIDIAN_STAGE.accentIntensity : 0.08,
     metalness: 0.2,
     roughness: 0.22,
     toneMapped: false,
@@ -585,6 +585,7 @@ export function createForgeMaterialPalette(accentLighting: boolean): ForgeMateri
     gpuBackplate,
     gpuFinStack,
     ramSpread,
+    ramDiffuse,
     fanBlade,
     braidedCable,
     pumpDisplay,
@@ -610,6 +611,7 @@ export function createForgeMaterialPalette(accentLighting: boolean): ForgeMateri
     gpuBackplate,
     gpuFinStack,
     ramSpread,
+    ramDiffuse,
     fanBlade,
     braidedCable,
     pumpDisplay,

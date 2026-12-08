@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { coolerGeometry, gpuFanCount, memorySlotIndices, memoryStickCount } from '../scene/modelSpec';
+import { coolerGeometry, gpuFanCount, memoryModuleProfile, memorySlotIndices, memoryStickCount, motherboardProfile, radiatorBodyMm } from '../scene/modelSpec';
 
 describe('spec-driven 3D geometry (#102)', () => {
   it.each([
@@ -8,6 +8,7 @@ describe('spec-driven 3D geometry (#102)', () => {
     [360, 120, 3],
     [420, 140, 3],
     [120, 120, 1],
+    [140, 140, 1],
   ])('AIO %i mm shows a %i mm fan frame x%i', (radiatorSizeMm, fanMm, fanCount) => {
     const g = coolerGeometry({ coolerType: 'AIO', radiatorSizeMm });
     expect(g).toMatchObject({ kind: 'AIO', radiatorMm: radiatorSizeMm, fanMm, fanCount });
@@ -15,6 +16,25 @@ describe('spec-driven 3D geometry (#102)', () => {
 
   it('an AIO without a size falls back to 240 mm, not 360', () => {
     expect(coolerGeometry({ coolerType: 'AIO' }).radiatorMm).toBe(240);
+  });
+
+  it('distinguishes the Arctic radiator body from the nominal mounting size', () => {
+    expect(radiatorBodyMm('arctic-acfre00134a', 240)).toBe(277);
+    expect(radiatorBodyMm('arctic-acfre00137a', 420)).toBe(458);
+    expect(radiatorBodyMm('arctic-acfre00134a', 280)).toBe(310);
+  });
+
+  it('distinguishes Kingston Beast RGB kits by part number', () => {
+    expect(memoryModuleProfile('Kingston FURY Beast 32 GB (KF560C36BBE2K2-32)'))
+      .toEqual({ hasDiffuser: false, heightMm: 34.9 });
+    expect(memoryModuleProfile('Kingston FURY Beast 64 GB (KF560C30BBEAK2-64)'))
+      .toEqual({ hasDiffuser: true, heightMm: 42.23 });
+  });
+
+  it('uses the narrower Mini-ITX board and its two memory positions', () => {
+    expect(motherboardProfile('MINI_ITX')).toMatchObject({ width: 0.17, height: 0.17, dimmSlots: 2 });
+    expect(motherboardProfile('MICRO_ATX').height).toBe(0.244);
+    expect(motherboardProfile('ATX').height).toBe(0.305);
   });
 
   it('air coolers keep their real height', () => {

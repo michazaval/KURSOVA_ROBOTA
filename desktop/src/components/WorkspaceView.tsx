@@ -177,11 +177,11 @@ export const WorkspaceView: React.FC = () => {
   );
 
   return (
-    <main className="forge-enter grid flex-1 grid-cols-[240px_1fr_360px] overflow-hidden bg-[var(--bg-canvas)] xl:grid-cols-[272px_1fr_404px]">
+    <main className="forge-enter grid min-h-0 flex-1 grid-cols-[190px_minmax(0,1fr)_288px] overflow-hidden bg-[var(--bg-canvas)] xl:grid-cols-[224px_minmax(0,1fr)_340px] 2xl:grid-cols-[248px_minmax(0,1fr)_376px]">
       {/* LEFT COLUMN: Categories + Technical Spec Filters for ALL 8 categories (FR03 + Claude PR #6) */}
       <aside
         aria-label="Категорії та фільтри каталогу"
-        className="flex flex-col overflow-y-auto border-r border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-4"
+        className="flex min-w-0 flex-col overflow-y-auto border-r border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-3 py-4 xl:px-4"
       >
         <div className="mb-2.5 flex items-center justify-between">
           <span className="text-[13px] font-medium tracking-[0.14em] uppercase text-[var(--text-muted)]">
@@ -198,22 +198,22 @@ export const WorkspaceView: React.FC = () => {
             const slotId = build.slots[cat];
             const picked = getComponentById(catalog, slotId);
             return (
-              <div key={cat} className="flex items-center gap-1">
+              <div key={cat} className="flex min-w-0 items-center gap-1">
                 <button
                   type="button"
                   onClick={() => updateFilters({ category: cat })}
-                  className={`flex flex-1 items-center justify-between rounded-[var(--radius-control)] border px-3 py-2 text-left text-[15.5px] transition-colors ${
+                  className={`flex min-w-0 flex-1 items-center justify-between gap-1.5 rounded-[var(--radius-control)] border px-2 py-2 text-left text-[15px] transition-colors xl:px-3 ${
                     active
                       ? 'border-[var(--accent-border)] bg-[var(--accent-muted)] text-[var(--text-primary)]'
                       : 'border-transparent text-[var(--text-secondary)] hover:bg-[var(--bg-surface)] hover:text-[var(--text-primary)]'
                   }`}
                 >
-                  <span className="flex items-center gap-2.5">
-                    <CategoryIcon category={cat} />
+                  <span className="flex min-w-0 items-center gap-2">
+                    <CategoryIcon category={cat} className="h-3.5 w-3.5 shrink-0" />
                     <span className="font-medium">{CATEGORY_META[cat].labelUk}</span>
                   </span>
                   <span
-                    className={`font-mono text-[13px] ${
+                    className={`shrink-0 font-mono text-[13px] ${
                       picked
                         ? 'text-[var(--status-pass)]'
                         : slotId
@@ -699,7 +699,7 @@ export const WorkspaceView: React.FC = () => {
           </div>
         </div>
 
-        <div className="flex-1 overflow-y-auto px-6 py-5">
+        <div className="min-h-0 flex-1 overflow-y-auto px-3 py-4 xl:px-4 2xl:px-6">
           <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
             <div>
               <h1 className="text-[18px] font-semibold tracking-[-0.015em] text-[var(--text-primary)]">
@@ -805,15 +805,27 @@ export const WorkspaceView: React.FC = () => {
               )}
             </div>
           ) : (
-            <div className="overflow-x-auto rounded-[var(--radius-panel)] border border-[var(--border-subtle)] bg-[var(--bg-elevated)] shadow-[var(--surface-shadow)]">
-              <table className="w-full min-w-[600px] border-collapse text-left text-[15px]">
+            <div
+              className="overflow-x-auto rounded-[var(--radius-panel)] border border-[var(--border-subtle)] bg-[var(--bg-elevated)] shadow-[var(--surface-shadow)]"
+              role="region"
+              aria-label="Таблиця компонентів"
+              tabIndex={0}
+            >
+              <table className="w-full min-w-[560px] table-fixed border-collapse text-left text-[15px]">
+                <colgroup>
+                  <col className="w-[26%]" />
+                  <col className="w-[19%]" />
+                  <col className="w-[16%]" />
+                  <col className="w-[17%]" />
+                  <col className="w-[22%]" />
+                </colgroup>
                 <thead className="sticky top-0 z-10 backdrop-blur-md">
-                  <tr className="border-b border-[var(--border-subtle)] bg-[color-mix(in_srgb,var(--bg-canvas)_92%,transparent)] text-[13px] font-medium tracking-[0.11em] uppercase text-[var(--text-muted)]">
-                    <th className="px-4 py-3">Модель</th>
-                    <th className="px-3.5 py-3">Специфікації</th>
-                    <th className="px-3.5 py-3">Сумісність</th>
-                    <th className="px-3.5 py-3 text-right">Орієнтир (₴)</th>
-                    <th className="px-4 py-3 text-right">Дія</th>
+                  <tr className="border-b border-[var(--border-subtle)] bg-[color-mix(in_srgb,var(--bg-canvas)_92%,transparent)] text-[12px] font-medium tracking-[0.04em] uppercase text-[var(--text-muted)] xl:text-[13px]">
+                    <th scope="col" className="px-2.5 py-3">Модель</th>
+                    <th scope="col" className="px-2.5 py-3">Параметри</th>
+                    <th scope="col" className="px-2.5 py-3">Сумісність</th>
+                    <th scope="col" className="px-2.5 py-3 text-right">Орієнтир (₴)</th>
+                    <th scope="col" className="px-2.5 py-3 text-right">Дія</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[var(--border-subtle)]">
@@ -846,18 +858,18 @@ export const WorkspaceView: React.FC = () => {
                             : 'hover:bg-[var(--bg-surface)]'
                         }`}
                       >
-                        <td className="px-4 py-3.5">
+                        <th scope="row" className="px-2.5 py-3.5 text-left [overflow-wrap:anywhere]">
                           <div className="text-[16px] font-semibold tracking-[-0.005em] text-[var(--text-primary)]">
                             {item.name}
                           </div>
-                          <div className="mt-0.5 text-[14px] text-[var(--text-muted)]">
+                          <div className="mt-0.5 text-[14px] font-normal text-[var(--text-muted)]">
                             {item.tierUk}
                           </div>
-                        </td>
-                        <td className="px-3.5 py-3.5 font-mono text-[14px] leading-relaxed text-[var(--text-secondary)]">
+                        </th>
+                        <td className="px-2.5 py-3.5 font-mono text-[14px] leading-relaxed text-[var(--text-secondary)]">
                           {renderPrimarySpecs(item)}
                         </td>
-                        <td className="px-3.5 py-3.5">
+                        <td className="px-2.5 py-3.5">
                           <span
                             title={
                               compatStatus === 'NO_CONFLICT'
@@ -870,7 +882,7 @@ export const WorkspaceView: React.FC = () => {
                             {badgeStyle.label}
                           </span>
                         </td>
-                        <td className="px-3.5 py-3.5 text-right">
+                        <td className="px-2.5 py-3.5 text-right">
                           <div className="font-mono text-[15.5px] font-semibold text-[var(--text-primary)]">
                             {formatUah(effPrice.unitPriceUah)}
                           </div>
@@ -895,8 +907,8 @@ export const WorkspaceView: React.FC = () => {
                               : ''}
                           </div>
                         </td>
-                        <td className="px-4 py-3.5 text-right">
-                          <div className="inline-flex items-center gap-1.5">
+                        <td className="px-2.5 py-3.5 text-right">
+                          <div className="inline-flex min-w-[84px] flex-wrap items-center justify-end gap-1.5">
                             {effPrice.productUrl && (
                               <button
                                 type="button"
@@ -1042,7 +1054,7 @@ export const WorkspaceView: React.FC = () => {
 
       {/* RIGHT COLUMN: Docked 3D Preview + Editable Build, FR09/FR10 Offline Budget & CSV Prices + Diagnostics */}
       <aside className="flex flex-col overflow-hidden bg-[var(--bg-elevated)]">
-        <div className="relative h-[260px] shrink-0 border-b border-[var(--border-subtle)] bg-[var(--bg-canvas)]">
+        <div className="relative h-[190px] shrink-0 border-b border-[var(--border-subtle)] bg-[var(--bg-canvas)] xl:h-[220px] 2xl:h-[250px]">
           <Suspense
             fallback={
               <div className="flex h-full w-full items-center justify-center text-[15px] text-[var(--text-muted)]">
