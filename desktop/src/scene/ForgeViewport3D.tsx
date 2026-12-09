@@ -20,6 +20,7 @@ import {
   type StudioEnvironmentHandle,
 } from './materials';
 import { buildAssembledPC, type AssembledPCResult } from './components3d';
+import { createStudioReflection } from './studioReflection';
 import {
   advanceStage,
   EXPLODE_DURATION_MS,
@@ -330,7 +331,10 @@ export const ForgeViewport3D: React.FC<ForgeViewport3DProps> = ({
     const floorMesh = new THREE.Mesh(new THREE.PlaneGeometry(1.85, 1.85), floorMat);
     floorMesh.rotation.x = -Math.PI / 2;
     floorMesh.position.y = 0.001;
+    floorMesh.renderOrder = -1;
     scene.add(floorMesh);
+    const floorReflection = compact ? null : createStudioReflection(floorMesh);
+    if (floorReflection) scene.add(floorReflection.mesh);
 
     const raycaster = new THREE.Raycaster();
     const pointer = new THREE.Vector2();
@@ -458,6 +462,8 @@ export const ForgeViewport3D: React.FC<ForgeViewport3DProps> = ({
       controls.update();
 
       if (assembled) {
+        const previousExplode = explodeProgressRef.current;
+        const previousGlass = glassProgressRef.current;
         if (!isReduced) {
           for (const fan of assembled.spinningFans) {
             fan.rotation.z -= dt * 5.6;
@@ -479,6 +485,9 @@ export const ForgeViewport3D: React.FC<ForgeViewport3DProps> = ({
         }
 
         const install = installAnimRef.current;
+        if (previousExplode !== explodePlayhead || previousGlass !== glassProgressRef.current || install) {
+          floorReflection?.invalidate();
+        }
         let travelFraction = 0;
         if (install) {
           travelFraction = 1 - stagePhase(now - install.startMs, 0, INSTALL_DURATION_MS);
@@ -532,6 +541,7 @@ export const ForgeViewport3D: React.FC<ForgeViewport3DProps> = ({
         }
       }
 
+      if (needsRenderRef.current) floorReflection?.invalidate();
       renderer.info.reset();
       composer.render();
       needsRenderRef.current = false;
@@ -577,6 +587,7 @@ export const ForgeViewport3D: React.FC<ForgeViewport3DProps> = ({
       renderer.domElement.removeEventListener('pointerup', onPointerUp);
       renderer.domElement.removeEventListener('pointerleave', onPointerLeave);
       floorTex.dispose();
+      floorReflection?.dispose();
       floorMat.dispose();
       floorMesh.geometry.dispose();
       studioBackdrop?.dispose();

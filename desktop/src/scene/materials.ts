@@ -38,8 +38,8 @@ export const OBSIDIAN_STAGE = {
   interiorTint: 0xf0e6dc,
   accentIntensity: 0.62,
   pumpIntensity: 0.72,
-  interiorIntensity: 0.09,
-  interiorQuietIntensity: 0.03,
+  interiorIntensity: 0.05,
+  interiorQuietIntensity: 0.018,
 } as const;
 
 function createPerforationTexture(): THREE.CanvasTexture {
@@ -314,23 +314,22 @@ export function createFloorTexture(): THREE.CanvasTexture {
   if (ctx) {
     ctx.clearRect(0, 0, 1024, 1024);
 
-    // Baked softbox bounce with a tighter contact shadow under the chassis.
-    // The existing floor plane needs no additional reflection render.
+    // Broad studio bounce and a tight grounding shadow on top of the reflected image.
     const bounce = ctx.createRadialGradient(590, 545, 45, 535, 515, 484);
-    bounce.addColorStop(0, 'rgba(157, 125, 97, 0.29)');
-    bounce.addColorStop(0.49, 'rgba(116, 95, 78, 0.19)');
+    bounce.addColorStop(0, 'rgba(136, 121, 106, 0.19)');
+    bounce.addColorStop(0.49, 'rgba(108, 94, 82, 0.10)');
     bounce.addColorStop(1, 'rgba(96, 77, 64, 0)');
     ctx.fillStyle = bounce;
     ctx.fillRect(0, 0, 1024, 1024);
     ctx.save();
     ctx.translate(512, 512);
-    ctx.scale(1.65, 1);
-    const contact = ctx.createRadialGradient(0, 0, 18, 0, 0, 160);
-    contact.addColorStop(0, 'rgba(12, 9, 8, 0.86)');
-    contact.addColorStop(0.52, 'rgba(12, 9, 8, 0.43)');
+    ctx.scale(1.8, 1);
+    const contact = ctx.createRadialGradient(0, 0, 18, 0, 0, 115);
+    contact.addColorStop(0, 'rgba(10, 9, 9, 0.92)');
+    contact.addColorStop(0.59, 'rgba(10, 9, 9, 0.66)');
     contact.addColorStop(1, 'rgba(12, 9, 8, 0)');
     ctx.fillStyle = contact;
-    ctx.fillRect(-160, -160, 320, 320);
+    ctx.fillRect(-115, -115, 230, 230);
     ctx.restore();
   }
   const tex = new THREE.CanvasTexture(canvas);
@@ -346,8 +345,6 @@ export interface StudioEnvironmentHandle {
 
 export function createStudioEnvironment(renderer: THREE.WebGLRenderer): StudioEnvironmentHandle {
   const pmrem = new THREE.PMREMGenerator(renderer);
-  pmrem.compileEquirectangularShader();
-
   const envScene = new THREE.Scene();
   envScene.background = new THREE.Color(0x0d1018);
 
@@ -369,14 +366,14 @@ export function createStudioEnvironment(renderer: THREE.WebGLRenderer): StudioEn
     envScene.add(mesh);
   };
 
-  makeSoftbox(10, 5.0, 0xfff3e5, 1.55, [0, 6.4, -0.4]);
-  makeSoftbox(4.0, 6.5, 0xf0f3ff, 1.35, [-5.6, 2.4, 3.6]);
+  makeSoftbox(8.5, 4.5, 0xfff3e5, 1.38, [0, 6.4, -0.4]);
+  makeSoftbox(2.6, 6.5, 0xf0f3ff, 1.38, [-5.6, 2.4, 3.6]);
   makeSoftbox(5.0, 3.4, 0xe2e7ee, 0.6, [5.8, 2.8, 3.2]);
-  makeSoftbox(2.4, 6.8, OBSIDIAN_STAGE.rimColor, 1.75, [5.8, 2.0, -2.6]);
+  makeSoftbox(1.8, 6.8, OBSIDIAN_STAGE.rimColor, 1.65, [5.8, 2.0, -2.6]);
   makeSoftbox(2.8, 5.6, 0xeaf0ff, 1.35, [-4.8, 2.8, -5.0]);
   makeSoftbox(9, 9, 0x413b3c, 0.7, [0, -5, 0], [0, 0, 0]);
 
-  const envRT = pmrem.fromScene(envScene, 0.03);
+  const envRT = pmrem.fromScene(envScene, 0.045);
   pmrem.dispose();
 
   envScene.traverse((obj) => {
@@ -447,16 +444,16 @@ export function createForgeMaterialPalette(accentLighting: boolean): ForgeMateri
   const caseGlass = new THREE.MeshPhysicalMaterial({
     color: 0xcbdcf7,
     metalness: 0.02,
-    roughness: 0.08,
-    transmission: 0.88,
+    roughness: 0.12,
+    transmission: 0.86,
     transparent: true,
-    opacity: 0.17,
+    opacity: 0.195,
     ior: 1.48,
     thickness: 0.006,
     reflectivity: 0.32,
     clearcoat: 0.28,
     clearcoatRoughness: 0.12,
-    envMapIntensity: 0.42,
+    envMapIntensity: 0.58,
     depthWrite: false,
   });
 
@@ -483,9 +480,9 @@ export function createForgeMaterialPalette(accentLighting: boolean): ForgeMateri
   const heatsinkDark = new THREE.MeshStandardMaterial({
     color: 0x252a34,
     metalness: 0.88,
-    roughness: 0.47,
+    roughness: 0.61,
     roughnessMap: brushedTex,
-    envMapIntensity: 1.02,
+    envMapIntensity: 0.88,
   });
 
   const heatsinkBrushed = new THREE.MeshStandardMaterial({
@@ -499,8 +496,8 @@ export function createForgeMaterialPalette(accentLighting: boolean): ForgeMateri
   const copperPipe = new THREE.MeshStandardMaterial({
     color: 0xd98a5e,
     metalness: 0.96,
-    roughness: 0.16,
-    envMapIntensity: 1.85,
+    roughness: 0.23,
+    envMapIntensity: 1.58,
   });
 
   const nickelIhs = new THREE.MeshStandardMaterial({
@@ -522,7 +519,7 @@ export function createForgeMaterialPalette(accentLighting: boolean): ForgeMateri
     map: gpuBackTex,
     color: 0x68717d,
     metalness: 0.74,
-    roughness: 0.48,
+    roughness: 0.56,
     roughnessMap: brushedTex,
     envMapIntensity: 0.73,
   });
@@ -552,9 +549,9 @@ export function createForgeMaterialPalette(accentLighting: boolean): ForgeMateri
 
   const fanBlade = new THREE.MeshStandardMaterial({
     color: 0x1b1f28,
-    metalness: 0.35,
-    roughness: 0.36,
-    envMapIntensity: 1.15,
+    metalness: 0.02,
+    roughness: 0.58,
+    envMapIntensity: 0.79,
   });
 
   const braidedCable = new THREE.MeshStandardMaterial({
