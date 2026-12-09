@@ -32,10 +32,10 @@ export interface ForgeMaterialPalette {
 
 export const OBSIDIAN_STAGE = {
   bg: 0x14161b,
-  cycloramaPeak: '#55504d',
+  cycloramaPeak: '#353a46',
   accent: 0xf5a524,
   rimColor: 0xffe4bd,
-  interiorTint: 0xf0e6dc,
+  interiorTint: 0xeef2f8,
   accentIntensity: 0.62,
   pumpIntensity: 0.72,
   interiorIntensity: 0.05,
@@ -274,30 +274,47 @@ export function createBackdropTexture(): THREE.CanvasTexture {
   canvas.height = 1024;
   const ctx = canvas.getContext('2d');
   if (ctx) {
+    // Cool midnight-graphite studio cyclorama matching #14161B UI chrome & studio-cyclorama.webp.
     const wall = ctx.createLinearGradient(0, 0, 0, 1024);
-    wall.addColorStop(0, '#15171b');
-    wall.addColorStop(0.56, '#2b292a');
-    wall.addColorStop(1, '#211e1d');
+    wall.addColorStop(0, '#0d1015');
+    wall.addColorStop(0.45, '#20242e');
+    wall.addColorStop(0.65, '#191d26');
+    wall.addColorStop(0.685, '#272c38');
+    wall.addColorStop(0.76, '#1b1f28');
+    wall.addColorStop(1, '#0b0d12');
     ctx.fillStyle = wall;
     ctx.fillRect(0, 0, 1024, 1024);
 
+    // Sculpted graphite wall softbox behind the black chassis silhouette.
     ctx.save();
-    ctx.translate(594, 480);
-    ctx.rotate(-0.15);
-    ctx.scale(0.96, 1.15);
-    const softbox = ctx.createRadialGradient(0, 0, 40, 0, 0, 480);
-    softbox.addColorStop(0, OBSIDIAN_STAGE.cycloramaPeak);
-    softbox.addColorStop(0.42, 'rgba(116, 100, 87, 0.33)');
-    softbox.addColorStop(1, 'rgba(116, 100, 87, 0)');
+    ctx.translate(512, 450);
+    ctx.scale(1.1, 0.85);
+    const softbox = ctx.createRadialGradient(0, 0, 30, 0, 0, 440);
+    softbox.addColorStop(0, 'rgba(66, 72, 86, 0.52)');
+    softbox.addColorStop(0.48, 'rgba(46, 51, 63, 0.24)');
+    softbox.addColorStop(1, 'rgba(20, 22, 27, 0)');
     ctx.fillStyle = softbox;
-    ctx.fillRect(-490, -490, 980, 980);
+    ctx.fillRect(-450, -450, 900, 900);
     ctx.restore();
 
+    // Subtle satin-graphite floor sheen + restrained warm champagne whisper along horizon cove.
+    ctx.save();
+    ctx.translate(512, 720);
+    ctx.scale(1.25, 0.34);
+    const floorSheen = ctx.createRadialGradient(0, 0, 18, 0, 0, 380);
+    floorSheen.addColorStop(0, 'rgba(130, 140, 162, 0.20)');
+    floorSheen.addColorStop(0.5, 'rgba(72, 78, 94, 0.10)');
+    floorSheen.addColorStop(1, 'rgba(14, 16, 20, 0)');
+    ctx.fillStyle = floorSheen;
+    ctx.fillRect(-400, -400, 800, 800);
+    ctx.restore();
+
+    // Outer vignette framing the 3D hero cleanly against dark graphite UI panels.
     const edge = ctx.createLinearGradient(0, 0, 1024, 0);
-    edge.addColorStop(0, 'rgba(11, 13, 16, 0.68)');
-    edge.addColorStop(0.43, 'rgba(11, 13, 16, 0)');
-    edge.addColorStop(0.78, 'rgba(11, 13, 16, 0.03)');
-    edge.addColorStop(1, 'rgba(11, 13, 16, 0.75)');
+    edge.addColorStop(0, 'rgba(9, 11, 15, 0.72)');
+    edge.addColorStop(0.28, 'rgba(9, 11, 15, 0)');
+    edge.addColorStop(0.72, 'rgba(9, 11, 15, 0)');
+    edge.addColorStop(1, 'rgba(9, 11, 15, 0.72)');
     ctx.fillStyle = edge;
     ctx.fillRect(0, 0, 1024, 1024);
   }
@@ -314,22 +331,26 @@ export function createFloorTexture(): THREE.CanvasTexture {
   if (ctx) {
     ctx.clearRect(0, 0, 1024, 1024);
 
-    // Broad studio bounce and a tight grounding shadow on top of the reflected image.
-    const bounce = ctx.createRadialGradient(590, 545, 45, 535, 515, 484);
-    bounce.addColorStop(0, 'rgba(136, 121, 106, 0.19)');
-    bounce.addColorStop(0.49, 'rgba(108, 94, 82, 0.10)');
-    bounce.addColorStop(1, 'rgba(96, 77, 64, 0)');
-    ctx.fillStyle = bounce;
+    // Pure photographic satin-graphite studio floor pool (no synthetic rings, no muddy brown).
+    const pool = ctx.createRadialGradient(512, 512, 24, 512, 512, 480);
+    pool.addColorStop(0, 'rgba(156, 168, 190, 0.13)');
+    pool.addColorStop(0.36, 'rgba(108, 118, 138, 0.068)');
+    pool.addColorStop(0.70, 'rgba(54, 62, 78, 0.02)');
+    pool.addColorStop(1, 'rgba(14, 16, 20, 0)');
+    ctx.fillStyle = pool;
     ctx.fillRect(0, 0, 1024, 1024);
+
+    // Tight, grounded dark contact shadow directly beneath the chassis footprint so reflection peeks cleanly around edges.
     ctx.save();
     ctx.translate(512, 512);
-    ctx.scale(1.8, 1);
-    const contact = ctx.createRadialGradient(0, 0, 18, 0, 0, 115);
-    contact.addColorStop(0, 'rgba(10, 9, 9, 0.92)');
-    contact.addColorStop(0.59, 'rgba(10, 9, 9, 0.66)');
-    contact.addColorStop(1, 'rgba(12, 9, 8, 0)');
+    ctx.scale(1.42, 0.80);
+    const contact = ctx.createRadialGradient(0, 0, 14, 0, 0, 112);
+    contact.addColorStop(0, 'rgba(4, 6, 10, 0.94)');
+    contact.addColorStop(0.54, 'rgba(5, 7, 11, 0.68)');
+    contact.addColorStop(0.84, 'rgba(6, 8, 12, 0.20)');
+    contact.addColorStop(1, 'rgba(6, 8, 12, 0)');
     ctx.fillStyle = contact;
-    ctx.fillRect(-115, -115, 230, 230);
+    ctx.fillRect(-116, -116, 232, 232);
     ctx.restore();
   }
   const tex = new THREE.CanvasTexture(canvas);
@@ -346,7 +367,25 @@ export interface StudioEnvironmentHandle {
 export function createStudioEnvironment(renderer: THREE.WebGLRenderer): StudioEnvironmentHandle {
   const pmrem = new THREE.PMREMGenerator(renderer);
   const envScene = new THREE.Scene();
-  envScene.background = new THREE.Color(0x0d1018);
+  envScene.background = new THREE.Color(0x0b0e14);
+
+  // Soft-feathered studio softbox texture so solid side/front panels show a broad silky gradient, never a sharp white hotspot.
+  const softboxCanvas = document.createElement('canvas');
+  softboxCanvas.width = 256;
+  softboxCanvas.height = 256;
+  const sctx = softboxCanvas.getContext('2d');
+  if (sctx) {
+    sctx.clearRect(0, 0, 256, 256);
+    const grad = sctx.createRadialGradient(128, 128, 12, 128, 128, 126);
+    grad.addColorStop(0, 'rgba(255, 255, 255, 1.0)');
+    grad.addColorStop(0.45, 'rgba(255, 255, 255, 0.68)');
+    grad.addColorStop(0.78, 'rgba(255, 255, 255, 0.18)');
+    grad.addColorStop(1, 'rgba(255, 255, 255, 0.0)');
+    sctx.fillStyle = grad;
+    sctx.fillRect(0, 0, 256, 256);
+  }
+  const softboxTex = new THREE.CanvasTexture(softboxCanvas);
+  softboxTex.colorSpace = THREE.SRGBColorSpace;
 
   const makeSoftbox = (
     w: number,
@@ -358,6 +397,9 @@ export function createStudioEnvironment(renderer: THREE.WebGLRenderer): StudioEn
   ) => {
     const mat = new THREE.MeshBasicMaterial({
       color: new THREE.Color(colorHex).multiplyScalar(intensity),
+      alphaMap: softboxTex,
+      transparent: true,
+      depthWrite: false,
       side: THREE.DoubleSide,
     });
     const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat);
@@ -366,15 +408,22 @@ export function createStudioEnvironment(renderer: THREE.WebGLRenderer): StudioEn
     envScene.add(mesh);
   };
 
-  makeSoftbox(8.5, 4.5, 0xfff3e5, 1.38, [0, 6.4, -0.4]);
-  makeSoftbox(2.6, 6.5, 0xf0f3ff, 1.38, [-5.6, 2.4, 3.6]);
-  makeSoftbox(5.0, 3.4, 0xe2e7ee, 0.6, [5.8, 2.8, 3.2]);
-  makeSoftbox(1.8, 6.8, OBSIDIAN_STAGE.rimColor, 1.65, [5.8, 2.0, -2.6]);
-  makeSoftbox(2.8, 5.6, 0xeaf0ff, 1.35, [-4.8, 2.8, -5.0]);
-  makeSoftbox(9, 9, 0x413b3c, 0.7, [0, -5, 0], [0, 0, 0]);
+  // Broad, soft overhead studio bank — keeps horizontal PSU shroud dark graphite (no beige tint, no harsh hotspot).
+  makeSoftbox(14.0, 9.0, 0xe8effa, 1.08, [0, 6.8, 0.2]);
+  // Wide front-left cool studio fill bank — smooth gradient across solid side panels & brushed metal.
+  makeSoftbox(8.5, 8.5, 0xe2ebfa, 0.96, [-6.2, 2.2, 4.2]);
+  // Wide front-right neutral studio softbox — broad sheen across Define 7 / Focus 2 / Torrent front faces.
+  makeSoftbox(9.5, 7.5, 0xeef3fa, 0.82, [6.2, 2.2, 4.0]);
+  // Low-elevation warm champagne rim strip (#FFE4BD) — grazes rear-left vertical edges without warming upward PSU shroud.
+  makeSoftbox(3.4, 4.0, OBSIDIAN_STAGE.rimColor, 1.15, [-6.0, 0.55, -4.8]);
+  // Rear-right broad cool rim bank — clean silhouette separation on front-right bezel & intake slats.
+  makeSoftbox(4.8, 7.6, 0xe4edff, 1.55, [6.0, 1.9, -3.6]);
+  // Cool graphite floor bounce.
+  makeSoftbox(12.0, 12.0, 0x1a202c, 0.55, [0, -5, 0], [0, 0, 0]);
 
-  const envRT = pmrem.fromScene(envScene, 0.045);
+  const envRT = pmrem.fromScene(envScene, 0.06);
   pmrem.dispose();
+  softboxTex.dispose();
 
   envScene.traverse((obj) => {
     if (obj instanceof THREE.Mesh) {

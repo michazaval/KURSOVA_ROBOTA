@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { Reflector } from 'three/examples/jsm/objects/Reflector.js';
 
-const reflectionSize = 256;
+const reflectionSize = 512;
 
 export function createStudioReflection(floor: THREE.Mesh) {
   const geometry = new THREE.PlaneGeometry(1.3, 1.3);
@@ -33,19 +33,30 @@ export function createStudioReflection(floor: THREE.Mesh) {
         uniform float texel;
         varying vec4 projected;
         varying vec2 floorUV;
+        vec3 sampleSoft(vec2 uv) {
+          vec3 c = texture2D(tDiffuse, uv).rgb;
+          // Soft knee compresses pinpoint HDR speculars (RAM/edges) so they melt smoothly instead of stamping white dots.
+          return c / (vec3(1.0) + c * 0.85);
+        }
         void main() {
           vec2 uv = projected.xy / projected.w;
           vec2 edge = min(uv, 1.0 - uv);
-          float frameFade = smoothstep(0.0, 0.04, min(edge.x, edge.y));
+          float frameFade = smoothstep(0.0, 0.05, min(edge.x, edge.y));
           float radius = length((floorUV - 0.5) * vec2(0.94, 1.14));
-          float floorFade = 1.0 - smoothstep(0.12, 0.48, radius);
-          vec2 offset = vec2(texel * 3.2, 0.0);
-          vec3 echo = 0.36 * texture2D(tDiffuse, uv).rgb;
-          echo += 0.16 * texture2D(tDiffuse, uv + offset.xy).rgb;
-          echo += 0.16 * texture2D(tDiffuse, uv - offset.xy).rgb;
-          echo += 0.16 * texture2D(tDiffuse, uv + offset.yx).rgb;
-          echo += 0.16 * texture2D(tDiffuse, uv - offset.yx).rgb;
-          gl_FragColor = vec4(echo, 0.14 * frameFade * floorFade);
+          float floorFade = 1.0 - smoothstep(0.10, 0.46, radius);
+          // 9-tap isotropic Gaussian blur (axis + diagonals) removes blocky '+' cross artifacts.
+          float r1 = texel * 1.4;
+          float r2 = texel * 2.2;
+          vec3 echo = 0.24 * sampleSoft(uv);
+          echo += 0.12 * sampleSoft(uv + vec2(r1, 0.0));
+          echo += 0.12 * sampleSoft(uv - vec2(r1, 0.0));
+          echo += 0.12 * sampleSoft(uv + vec2(0.0, r1));
+          echo += 0.12 * sampleSoft(uv - vec2(0.0, r1));
+          echo += 0.07 * sampleSoft(uv + vec2(r2, r2));
+          echo += 0.07 * sampleSoft(uv + vec2(-r2, r2));
+          echo += 0.07 * sampleSoft(uv + vec2(r2, -r2));
+          echo += 0.07 * sampleSoft(uv + vec2(-r2, -r2));
+          gl_FragColor = vec4(echo, 0.15 * frameFade * floorFade);
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
         }

@@ -32,6 +32,8 @@ import {
   installSeatFraction,
   STUDIO_INTRO_DURATION_MS,
   STUDIO_INTRO_FRAME,
+  STUDIO_OVERLAY_ATTR,
+  STUDIO_OVERLAY_ROLE,
   stagePhase,
 } from './studioMotion';
 
@@ -44,15 +46,265 @@ const CAMERA_PRESETS: Record<
   CameraPreset,
   { pos: [number, number, number]; target: [number, number, number] }
 > = {
-  hero: { pos: [0.64, 0.43, 0.76], target: [0.0, 0.26, 0.0] },
-  front: { pos: [0.8, 0.29, 0.3], target: [0.02, 0.26, 0.0] },
-  interior: { pos: [0.04, 0.3, 0.64], target: [-0.04, 0.27, -0.04] },
-  gpu: { pos: [0.16, 0.24, 0.45], target: [-0.02, 0.25, 0.03] },
-  cpu: { pos: [0.04, 0.42, 0.43], target: [-0.06, 0.35, -0.02] },
+  hero: { pos: [0.76, 0.44, 1.04], target: [0.0, 0.24, 0.0] },
+  front: { pos: [0.96, 0.30, 0.56], target: [0.0, 0.24, 0.0] },
+  interior: { pos: [0.05, 0.30, 0.72], target: [-0.03, 0.27, -0.02] },
+  gpu: { pos: [0.16, 0.24, 0.48], target: [-0.02, 0.25, 0.03] },
+  cpu: { pos: [0.05, 0.40, 0.46], target: [-0.05, 0.35, -0.02] },
 };
 
-const STUDIO_EXPOSURE = 1.14;
+const STUDIO_EXPOSURE = 1.16;
 const STUDIO_BACKDROP_URL = new URL('./assets/studio-cyclorama.webp', import.meta.url).href;
+
+export interface SafeStageRect {
+  left: number;
+  right: number;
+  top: number;
+  bottom: number;
+  width: number;
+  height: number;
+  centerX: number;
+  centerY: number;
+}
+
+const WORLD_UP = new THREE.Vector3(0, 1, 0);
+
+const FRAMING_DIRECTIONS: Record<CameraPreset | 'exploded', THREE.Vector3> = {
+  hero: new THREE.Vector3(0.55, 0.24, 0.80).normalize(),
+  front: new THREE.Vector3(0.85, 0.14, 0.51).normalize(),
+  interior: new THREE.Vector3(0.06, 0.08, 0.995).normalize(),
+  gpu: new THREE.Vector3(0.26, 0.08, 0.96).normalize(),
+  cpu: new THREE.Vector3(0.12, 0.20, 0.97).normalize(),
+  exploded: new THREE.Vector3(0.47, 0.26, 0.84).normalize(),
+};
+
+export function measureSafeStageRect(
+  container: HTMLElement,
+  compact: boolean,
+  fullW: number,
+  fullH: number,
+): SafeStageRect {
+  if (compact) {
+    return {
+      left: 0,
+      right: fullW,
+      top: 0,
+      bottom: fullH,
+      width: fullW,
+      height: fullH,
+      centerX: fullW * 0.5,
+      centerY: fullH * 0.5,
+    };
+  }
+  const main = container.closest('main');
+  const canvasRect = container.getBoundingClientRect();
+  let leftInset = 0;
+  let rightInset = 0;
+  let bottomInset = 0;
+
+  if (main && canvasRect.width > 0 && canvasRect.height > 0) {
+    const leftRail = main.querySelector(`[${STUDIO_OVERLAY_ATTR}="${STUDIO_OVERLAY_ROLE.leftRail}"]`);
+    if (leftRail) {
+      const r = leftRail.getBoundingClientRect();
+      if (r.width > 0) leftInset = Math.max(0, r.right - canvasRect.left);
+    }
+    const rightInsp = main.querySelector(`[${STUDIO_OVERLAY_ATTR}="${STUDIO_OVERLAY_ROLE.rightInspector}"]`);
+    if (rightInsp) {
+      const r = rightInsp.getBoundingClientRect();
+      if (r.width > 0) rightInset = Math.max(0, canvasRect.right - r.left);
+    }
+    const dock = main.querySelector(`[${STUDIO_OVERLAY_ATTR}="${STUDIO_OVERLAY_ROLE.bottomDock}"]`);
+    if (dock) {
+      const r = dock.getBoundingClientRect();
+      if (r.height > 0) bottomInset = Math.max(0, canvasRect.bottom - r.top);
+    }
+  }
+
+  const padX = fullW < 1160 ? 14 : 24;
+  const padTop = fullH < 700 ? 14 : 22;
+  const padBottom = 14;
+  const left = Math.min(fullW - 180, leftInset + padX);
+  const right = Math.max(left + 180, fullW - rightInset - padX);
+  const top = Math.min(fullH - 180, padTop);
+  const bottom = Math.max(top + 180, fullH - bottomInset - padBottom);
+  return {
+    left,
+    right,
+    top,
+    bottom,
+    width: right - left,
+    height: bottom - top,
+    centerX: (left + right) * 0.5,
+    centerY: (top + bottom) * 0.5,
+  };
+}
+
+export function applySafeViewOffset(
+  camera: THREE.PerspectiveCamera,
+  fullW: number,
+  fullH: number,
+  safe: SafeStageRect,
+  compact: boolean,
+) {
+  camera.aspect = fullW / fullH;
+  if (compact) {
+    camera.clearViewOffset();
+  } else {
+    const offsetX = fullW * 0.5 - safe.centerX;
+    const offsetY = fullH * 0.5 - safe.centerY;
+    if (Math.abs(offsetX) < 0.5 && Math.abs(offsetY) < 0.5) {
+      camera.clearViewOffset();
+    } else {
+      camera.setViewOffset(fullW, fullH, offsetX, offsetY, fullW, fullH);
+    }
+  }
+  camera.updateProjectionMatrix();
+}
+
+function computeAssemblyBounds(
+  assembled: AssembledPCResult,
+  mode: 'assembled' | 'exploded' | 'interior' | 'gpu' | 'cpu',
+): THREE.Box3 {
+  const box = new THREE.Box3();
+  const meshBox = new THREE.Box3();
+  const relMatrix = new THREE.Matrix4();
+  const invGroup = new THREE.Matrix4();
+  const shift = new THREE.Vector3();
+
+  assembled.root.updateMatrixWorld(true);
+
+  const includeCats: ComponentCategory[] =
+    mode === 'gpu'
+      ? ['GPU']
+      : mode === 'cpu'
+        ? ['CPU', 'MEMORY']
+        : mode === 'interior'
+          ? ['MOTHERBOARD', 'GPU', 'COOLER', 'MEMORY', 'CPU', 'STORAGE']
+          : [...CATEGORY_ORDER];
+
+  const addSlotGroup = (cat: ComponentCategory, applyExplode: boolean) => {
+    const grp = assembled.slotGroups[cat];
+    const base = assembled.basePositions.get(cat);
+    if (!grp || !base) return;
+    invGroup.copy(grp.matrixWorld).invert();
+    const exp = assembled.explodedOffsets[cat];
+    shift.set(
+      base.x + (applyExplode ? exp.x : 0),
+      base.y + (applyExplode ? exp.y : 0),
+      base.z + (applyExplode ? exp.z : 0),
+    );
+    const isInsideGlassPanel = (obj: THREE.Object3D): boolean => {
+      if (!assembled.glassPanel) return false;
+      let cur: THREE.Object3D | null = obj;
+      while (cur && cur !== grp) {
+        if (cur === assembled.glassPanel) return true;
+        cur = cur.parent;
+      }
+      return false;
+    };
+    grp.traverse((child) => {
+      if (!(child instanceof THREE.Mesh)) return;
+      if (mode !== 'assembled' && isInsideGlassPanel(child)) return;
+      if (!child.geometry.boundingBox) child.geometry.computeBoundingBox();
+      if (!child.geometry.boundingBox) return;
+      relMatrix.multiplyMatrices(invGroup, child.matrixWorld);
+      meshBox.copy(child.geometry.boundingBox).applyMatrix4(relMatrix);
+      meshBox.translate(shift);
+      box.union(meshBox);
+    });
+  };
+
+  for (const cat of includeCats) {
+    addSlotGroup(cat, mode === 'exploded');
+  }
+
+  // For GPU / CPU / interior close-ups on sparse builds, fall back gracefully to full chassis.
+  if (box.isEmpty()) {
+    for (const cat of CATEGORY_ORDER) addSlotGroup(cat, false);
+  }
+  if (box.isEmpty()) {
+    box.setFromCenterAndSize(new THREE.Vector3(0, 0.24, 0), new THREE.Vector3(0.46, 0.46, 0.22));
+  }
+  return box;
+}
+
+export function computeFramedPose(
+  preset: CameraPreset,
+  exploded: boolean,
+  assembled: AssembledPCResult | null,
+  camera: THREE.PerspectiveCamera,
+  fullW: number,
+  fullH: number,
+  safe: SafeStageRect,
+  compact: boolean,
+): { pos: THREE.Vector3; target: THREE.Vector3 } {
+  if (!assembled) {
+    const fallback = CAMERA_PRESETS[preset];
+    return {
+      pos: new THREE.Vector3(...fallback.pos),
+      target: new THREE.Vector3(...fallback.target),
+    };
+  }
+
+  const mode = exploded
+    ? 'exploded'
+    : preset === 'interior' || preset === 'gpu' || preset === 'cpu'
+      ? preset
+      : 'assembled';
+  const box = computeAssemblyBounds(assembled, mode);
+  const center = box.getCenter(new THREE.Vector3());
+  const size = box.getSize(new THREE.Vector3());
+
+  // Anchor full-case shots slightly lower visually so the chassis sits solidly on the floor line.
+  if (mode === 'assembled' || mode === 'exploded') {
+    center.y -= size.y * 0.015;
+  }
+
+  const dirKey: CameraPreset | 'exploded' = exploded ? 'exploded' : preset;
+  const forward = FRAMING_DIRECTIONS[dirKey].clone();
+  const right = new THREE.Vector3().crossVectors(WORLD_UP, forward).normalize();
+  const up = new THREE.Vector3().crossVectors(forward, right).normalize();
+
+  const corners = [
+    new THREE.Vector3(box.min.x, box.min.y, box.min.z),
+    new THREE.Vector3(box.min.x, box.min.y, box.max.z),
+    new THREE.Vector3(box.min.x, box.max.y, box.min.z),
+    new THREE.Vector3(box.min.x, box.max.y, box.max.z),
+    new THREE.Vector3(box.max.x, box.min.y, box.min.z),
+    new THREE.Vector3(box.max.x, box.min.y, box.max.z),
+    new THREE.Vector3(box.max.x, box.max.y, box.min.z),
+    new THREE.Vector3(box.max.x, box.max.y, box.max.z),
+  ];
+
+  const vFov = THREE.MathUtils.degToRad(camera.fov);
+  const tanHalfV = Math.tan(vFov * 0.5);
+  const tanHalfH = tanHalfV * (fullW / fullH);
+
+  const fillW = compact ? 0.88 : mode === 'exploded' ? 0.92 : mode === 'interior' ? 0.90 : mode === 'gpu' || mode === 'cpu' ? 0.80 : 0.94;
+  const fillH = compact ? 0.88 : mode === 'exploded' ? 0.89 : mode === 'interior' ? 0.88 : mode === 'gpu' || mode === 'cpu' ? 0.76 : 0.89;
+
+  const availFracW = Math.max(0.18, (safe.width / fullW) * fillW);
+  const availFracH = Math.max(0.18, (safe.height / fullH) * fillH);
+
+  let requiredDist = 0.42;
+  const delta = new THREE.Vector3();
+  for (const c of corners) {
+    delta.subVectors(c, center);
+    const rx = Math.abs(delta.dot(right));
+    const ry = Math.abs(delta.dot(up));
+    const rz = delta.dot(forward);
+    const dx = rz + rx / (tanHalfH * availFracW);
+    const dy = rz + ry / (tanHalfV * availFracH);
+    if (dx > requiredDist) requiredDist = dx;
+    if (dy > requiredDist) requiredDist = dy;
+  }
+
+  const dist = THREE.MathUtils.clamp(requiredDist, 0.38, 2.65);
+  return {
+    pos: center.clone().addScaledVector(forward, dist),
+    target: center,
+  };
+}
 
 type CameraFlight = ReturnType<typeof createCameraFlight>;
 
@@ -119,7 +371,23 @@ export const ForgeViewport3D: React.FC<ForgeViewport3DProps> = ({
   const envHandleRef = useRef<StudioEnvironmentHandle | null>(null);
   const assembledRef = useRef<AssembledPCResult | null>(null);
   const interiorLightRef = useRef<THREE.PointLight | null>(null);
+  const floorMeshRef = useRef<THREE.Mesh | null>(null);
   const needsRenderRef = useRef<boolean>(true);
+  const viewportSizeRef = useRef<{ w: number; h: number }>({ w: 800, h: 600 });
+  const safeRectRef = useRef<SafeStageRect>({
+    left: 0,
+    right: 800,
+    top: 0,
+    bottom: 600,
+    width: 800,
+    height: 600,
+    centerX: 400,
+    centerY: 300,
+  });
+  const userOrbitedRef = useRef<boolean>(false);
+  const hasInitialFramedRef = useRef<boolean>(false);
+  const lastCaseIdRef = useRef<string | null>(null);
+  const syncStageLayoutRef = useRef<((reframe: boolean) => void) | null>(null);
 
   const reducedMotionRef = useRef(reducedMotion);
   const introVisibleRef = useRef(introVisible);
@@ -167,12 +435,32 @@ export const ForgeViewport3D: React.FC<ForgeViewport3DProps> = ({
     handledPresetVersionRef.current = cameraPresetVersion;
     const camera = cameraRef.current;
     const controls = controlsRef.current;
-    if (!camera || !controls) return;
-    const preset = CAMERA_PRESETS[sceneControls.cameraPreset];
-    cameraFlightRef.current = createCameraFlight(camera.position, controls.target,
-      new THREE.Vector3(...preset.pos), new THREE.Vector3(...preset.target), performance.now());
+    const container = containerRef.current;
+    if (!camera || !controls || !container) return;
+    userOrbitedRef.current = false;
+    const { w, h } = viewportSizeRef.current;
+    const safe = measureSafeStageRect(container, compact, w, h);
+    safeRectRef.current = safe;
+    applySafeViewOffset(camera, w, h, safe, compact);
+    const pose = computeFramedPose(
+      sceneControls.cameraPreset,
+      false,
+      assembledRef.current,
+      camera,
+      w,
+      h,
+      safe,
+      compact,
+    );
+    cameraFlightRef.current = createCameraFlight(
+      camera.position,
+      controls.target,
+      pose.pos,
+      pose.target,
+      performance.now(),
+    );
     needsRenderRef.current = true;
-  }, [cameraPresetVersion, sceneControls.cameraPreset]);
+  }, [cameraPresetVersion, compact, sceneControls.cameraPreset]);
 
   useEffect(() => {
     if (!lastInstalledSlot) return;
@@ -246,6 +534,9 @@ export const ForgeViewport3D: React.FC<ForgeViewport3DProps> = ({
     sceneRef.current = scene;
 
     const camera = new THREE.PerspectiveCamera(compact ? 38 : 34, initW / initH, 0.04, 18);
+    viewportSizeRef.current = { w: initW, h: initH };
+    safeRectRef.current = measureSafeStageRect(container, compact, initW, initH);
+    applySafeViewOffset(camera, initW, initH, safeRectRef.current, compact);
     const restored = savedCameraRef.current;
     const initialPreset = CAMERA_PRESETS[controlsStateRef.current.cameraPreset];
     camera.position.set(...(restored ? restored.pos : initialPreset.pos));
@@ -257,7 +548,10 @@ export const ForgeViewport3D: React.FC<ForgeViewport3DProps> = ({
       const scaleX = Math.min(1, camera.aspect / imageAspect);
       const scaleY = Math.min(1, imageAspect / camera.aspect);
       texture.repeat.set(scaleX, scaleY);
-      texture.offset.set((1 - scaleX) * 0.5, 0); // Keep the photographic floor visible in wide windows.
+      const { w } = viewportSizeRef.current;
+      const shiftX = compact ? 0 : (safeRectRef.current.centerX - w * 0.5) / Math.max(w, 1);
+      const offsetX = THREE.MathUtils.clamp((1 - scaleX) * 0.5 - shiftX * scaleX, 0, Math.max(0, 1 - scaleX));
+      texture.offset.set(offsetX, 0); // Keep the photographic floor visible and aligned to clear stage center.
     };
     let disposed = false;
     const studioBackdrop = compact ? null : new THREE.TextureLoader().load(STUDIO_BACKDROP_URL, (texture) => {
@@ -276,9 +570,9 @@ export const ForgeViewport3D: React.FC<ForgeViewport3DProps> = ({
     const renderPass = new RenderPass(scene, camera);
     const bloomPass = new UnrealBloomPass(
       new THREE.Vector2(initW * dpr, initH * dpr),
-      0.10,
-      0.38,
-      1.28,
+      0.08,
+      0.34,
+      1.32,
     );
     const outputPass = new OutputPass();
     composer.addPass(renderPass);
@@ -293,7 +587,7 @@ export const ForgeViewport3D: React.FC<ForgeViewport3DProps> = ({
     controls.enableDamping = true;
     controls.dampingFactor = 0.06;
     controls.minDistance = 0.34;
-    controls.maxDistance = 1.65;
+    controls.maxDistance = 2.8;
     controls.maxPolarAngle = Math.PI * 0.495;
     controls.minPolarAngle = 0.16;
     controls.enablePan = false;
@@ -302,6 +596,8 @@ export const ForgeViewport3D: React.FC<ForgeViewport3DProps> = ({
     let introPending = !compact && !restored && introVisibleRef.current;
     let introStartedAt: number | null = null;
     let hasRenderedAssembly = false;
+    hasInitialFramedRef.current = Boolean(restored);
+    userOrbitedRef.current = Boolean(restored);
 
     const saveCameraState = () => {
       // StrictMode can clean up the initial viewport before it has presented a frame.
@@ -314,6 +610,7 @@ export const ForgeViewport3D: React.FC<ForgeViewport3DProps> = ({
 
     const onControlStart = () => {
       cameraFlightRef.current = null;
+      userOrbitedRef.current = true;
       introPending = false;
       introStartedAt = null;
       renderer.toneMappingExposure = STUDIO_EXPOSURE;
@@ -327,31 +624,38 @@ export const ForgeViewport3D: React.FC<ForgeViewport3DProps> = ({
     controls.addEventListener('start', onControlStart);
     controls.addEventListener('change', onControlChange);
 
-    // Cinema 4-Point Studio Rig
-    const hemi = new THREE.HemisphereLight(0xf3eee8, 0x383036, 0.82);
+    // Cinema Studio Rig: neutral-cool daylight key/fill + low grazing warm rim + cool right kicker
+    const hemi = new THREE.HemisphereLight(0xeaf0f8, 0x1a202c, 0.72);
     scene.add(hemi);
 
-    const keyLight = new THREE.DirectionalLight(0xfff1de, 1.55);
-    keyLight.position.set(1.4, 2.8, 1.7);
+    const keyLight = new THREE.DirectionalLight(0xf2f5fa, 1.42);
+    keyLight.position.set(1.45, 2.55, 1.95);
     keyLight.castShadow = true;
     keyLight.shadow.mapSize.set(2048, 2048);
     keyLight.shadow.camera.near = 0.5;
-    keyLight.shadow.camera.far = 7;
-    keyLight.shadow.camera.left = -0.85;
-    keyLight.shadow.camera.right = 0.85;
-    keyLight.shadow.camera.top = 0.85;
-    keyLight.shadow.camera.bottom = -0.85;
+    keyLight.shadow.camera.far = 7.5;
+    keyLight.shadow.camera.left = -0.95;
+    keyLight.shadow.camera.right = 0.95;
+    keyLight.shadow.camera.top = 0.95;
+    keyLight.shadow.camera.bottom = -0.95;
     keyLight.shadow.bias = -0.00035;
     keyLight.shadow.normalBias = 0.01;
+    keyLight.shadow.radius = 2.5;
     scene.add(keyLight);
 
-    const fillLight = new THREE.DirectionalLight(0xe7edf6, 0.84);
-    fillLight.position.set(-1.9, 1.2, 1.5);
+    const fillLight = new THREE.DirectionalLight(0xdbe5f7, 0.78);
+    fillLight.position.set(-1.9, 1.15, 1.65);
     scene.add(fillLight);
 
-    const rimLight = new THREE.DirectionalLight(OBSIDIAN_STAGE.rimColor, 1.34);
-    rimLight.position.set(1.3, 1.1, -1.7);
+    // Low-elevation warm champagne rim (#FFE4BD) grazing rear-left vertical edges without warming horizontal PSU shroud
+    const rimLight = new THREE.DirectionalLight(OBSIDIAN_STAGE.rimColor, 1.05);
+    rimLight.position.set(-2.1, 0.28, -1.8);
     scene.add(rimLight);
+
+    // Crisp cool rim kicker behind right to separate front bezel & intake slats cleanly from dark graphite
+    const backRimLight = new THREE.DirectionalLight(0xe4edff, 1.22);
+    backRimLight.position.set(1.95, 0.95, -1.65);
+    scene.add(backRimLight);
 
     const interiorLight = new THREE.PointLight(
       OBSIDIAN_STAGE.interiorTint,
@@ -369,13 +673,31 @@ export const ForgeViewport3D: React.FC<ForgeViewport3DProps> = ({
       transparent: true,
       depthWrite: false,
     });
-    const floorMesh = new THREE.Mesh(new THREE.PlaneGeometry(1.85, 1.85), floorMat);
+    const floorMesh = new THREE.Mesh(new THREE.PlaneGeometry(2.35, 2.35), floorMat);
     floorMesh.rotation.x = -Math.PI / 2;
     floorMesh.position.y = 0.001;
-    floorMesh.renderOrder = -1;
+    floorMesh.renderOrder = -2;
     scene.add(floorMesh);
+    floorMeshRef.current = floorMesh;
+
+    const shadowCatcherGeo = new THREE.PlaneGeometry(2.6, 2.6);
+    const shadowCatcherMat = new THREE.ShadowMaterial({
+      color: 0x05070c,
+      opacity: 0.36,
+      depthWrite: false,
+    });
+    const shadowCatcher = new THREE.Mesh(shadowCatcherGeo, shadowCatcherMat);
+    shadowCatcher.rotation.x = -Math.PI / 2;
+    shadowCatcher.position.y = 0.0014;
+    shadowCatcher.receiveShadow = true;
+    shadowCatcher.renderOrder = -1;
+    scene.add(shadowCatcher);
+
     const floorReflection = compact ? null : createStudioReflection(floorMesh);
-    if (floorReflection) scene.add(floorReflection.mesh);
+    if (floorReflection) {
+      floorReflection.mesh.renderOrder = -3;
+      scene.add(floorReflection.mesh);
+    }
 
     const raycaster = new THREE.Raycaster();
     const pointer = new THREE.Vector2();
@@ -446,19 +768,57 @@ export const ForgeViewport3D: React.FC<ForgeViewport3DProps> = ({
     renderer.domElement.addEventListener('pointerup', onPointerUp);
     renderer.domElement.addEventListener('pointerleave', onPointerLeave);
 
-    const resizeObserver = new ResizeObserver((entries) => {
-      for (const entry of entries) {
-        const w = Math.max(Math.floor(entry.contentRect.width), 100);
-        const h = Math.max(Math.floor(entry.contentRect.height), 100);
-        camera.aspect = w / h;
-        if (studioBackdrop && scene.background === studioBackdrop) fitBackdrop(studioBackdrop);
-        camera.updateProjectionMatrix();
-        renderer.setSize(w, h, false);
-        composer.setSize(w, h);
-        needsRenderRef.current = true;
+    const syncStageLayout = (reframe: boolean) => {
+      const w = Math.max(Math.floor(container.clientWidth), 100);
+      const h = Math.max(Math.floor(container.clientHeight), 100);
+      viewportSizeRef.current = { w, h };
+      const safe = measureSafeStageRect(container, compact, w, h);
+      const prevSafe = safeRectRef.current;
+      safeRectRef.current = safe;
+      applySafeViewOffset(camera, w, h, safe, compact);
+      if (studioBackdrop && scene.background === studioBackdrop) fitBackdrop(studioBackdrop);
+      renderer.setSize(w, h, false);
+      composer.setSize(w, h);
+      const safeChanged =
+        Math.abs(prevSafe.width - safe.width) > 2 ||
+        Math.abs(prevSafe.height - safe.height) > 2 ||
+        Math.abs(prevSafe.centerX - safe.centerX) > 2;
+      if ((reframe || safeChanged) && !userOrbitedRef.current && assembledRef.current) {
+        const sc = controlsStateRef.current;
+        const pose = computeFramedPose(
+          sc.cameraPreset,
+          sc.exploded,
+          assembledRef.current,
+          camera,
+          w,
+          h,
+          safe,
+          compact,
+        );
+        cameraFlightRef.current = null;
+        camera.position.copy(pose.pos);
+        controls.target.copy(pose.target);
+        controls.update();
       }
+      needsRenderRef.current = true;
+    };
+    syncStageLayoutRef.current = syncStageLayout;
+
+    const resizeObserver = new ResizeObserver(() => {
+      syncStageLayout(true);
     });
     resizeObserver.observe(container);
+
+    // Watch Studio overlay panels (e.g. right inspector open/close) so clear stage stays centered
+    const mainParent = compact ? null : container.closest('main');
+    const layoutMutationObserver = mainParent
+      ? new MutationObserver(() => {
+          syncStageLayout(false);
+        })
+      : null;
+    if (mainParent && layoutMutationObserver) {
+      layoutMutationObserver.observe(mainParent, { childList: true });
+    }
 
     let rafId = 0;
     let lastFrameTime = performance.now();
@@ -493,7 +853,8 @@ export const ForgeViewport3D: React.FC<ForgeViewport3DProps> = ({
         if (canPlayIntro && !cameraFlightRef.current && !sc.exploded) {
           const endPosition = camera.position.clone();
           const endTarget = controls.target.clone();
-          camera.position.set(0.82, 0.48, 0.84);
+          const offsetFromTarget = endPosition.clone().sub(endTarget);
+          camera.position.copy(endTarget).addScaledVector(offsetFromTarget, 1.18).add(new THREE.Vector3(0.08, 0.05, 0));
           cameraFlightRef.current = createCameraFlight(camera.position, controls.target,
             endPosition, endTarget, now, STUDIO_INTRO_DURATION_MS);
           introStartedAt = now;
@@ -645,6 +1006,8 @@ export const ForgeViewport3D: React.FC<ForgeViewport3DProps> = ({
       saveCameraState();
       cancelAnimationFrame(rafId);
       resizeObserver.disconnect();
+      layoutMutationObserver?.disconnect();
+      syncStageLayoutRef.current = null;
       controls.removeEventListener('start', onControlStart);
       controls.removeEventListener('change', onControlChange);
       controls.dispose();
@@ -656,6 +1019,9 @@ export const ForgeViewport3D: React.FC<ForgeViewport3DProps> = ({
       floorReflection?.dispose();
       floorMat.dispose();
       floorMesh.geometry.dispose();
+      floorMeshRef.current = null;
+      shadowCatcherMat.dispose();
+      shadowCatcherGeo.dispose();
       studioBackdrop?.dispose();
       fallbackBackdrop.dispose();
       assembledRef.current?.dispose();
@@ -684,15 +1050,40 @@ export const ForgeViewport3D: React.FC<ForgeViewport3DProps> = ({
   useEffect(() => {
     const camera = cameraRef.current;
     const controls = controlsRef.current;
-    if (compact || !camera || !controls) return;
+    const container = containerRef.current;
+    if (compact || !camera || !controls || !container) return;
+    const { w, h } = viewportSizeRef.current;
+    const safe = measureSafeStageRect(container, compact, w, h);
+    safeRectRef.current = safe;
+    applySafeViewOffset(camera, w, h, safe, compact);
     let destination: { pos: THREE.Vector3; target: THREE.Vector3 };
     if (sceneControls.exploded) {
       assembledCameraRef.current ??= { pos: camera.position.clone(), target: controls.target.clone() };
-      destination = { pos: new THREE.Vector3(0.78, 0.59, 1.3), target: new THREE.Vector3(0, 0.28, 0.07) };
+      destination = computeFramedPose(
+        controlsStateRef.current.cameraPreset,
+        true,
+        assembledRef.current,
+        camera,
+        w,
+        h,
+        safe,
+        compact,
+      );
     } else {
       const previous = assembledCameraRef.current;
       if (!previous) return;
-      destination = previous;
+      destination = userOrbitedRef.current
+        ? previous
+        : computeFramedPose(
+            controlsStateRef.current.cameraPreset,
+            false,
+            assembledRef.current,
+            camera,
+            w,
+            h,
+            safe,
+            compact,
+          );
       assembledCameraRef.current = null;
     }
     cameraFlightRef.current = createCameraFlight(camera.position, controls.target,
@@ -763,6 +1154,49 @@ export const ForgeViewport3D: React.FC<ForgeViewport3DProps> = ({
 
     assembledRef.current = assembled;
     scene.add(assembled.root);
+
+    // Scale studio floor contact shadow cleanly to match the active chassis footprint (Define 7 vs Torrent).
+    const caseBox = computeAssemblyBounds(assembled, 'assembled');
+    const caseSize = caseBox.getSize(new THREE.Vector3());
+    if (floorMeshRef.current) {
+      const scaleX = THREE.MathUtils.clamp(caseSize.x / 0.44, 0.92, 1.42);
+      const scaleZ = THREE.MathUtils.clamp(caseSize.z / 0.23, 0.92, 1.42);
+      floorMeshRef.current.scale.set(scaleX, scaleZ, 1);
+    }
+
+    // Frame camera on initial assembly load and whenever the active case changes (unless user manually orbited).
+    const nextCaseId = resolvedComponents.CASE?.id ?? null;
+    const caseChanged = lastCaseIdRef.current !== null && lastCaseIdRef.current !== nextCaseId;
+    lastCaseIdRef.current = nextCaseId;
+
+    const camera = cameraRef.current;
+    const controls = controlsRef.current;
+    const container = containerRef.current;
+    if (camera && controls && container) {
+      const { w, h } = viewportSizeRef.current;
+      const safe = measureSafeStageRect(container, compact, w, h);
+      safeRectRef.current = safe;
+      applySafeViewOffset(camera, w, h, safe, compact);
+      if (!hasInitialFramedRef.current) {
+        hasInitialFramedRef.current = true;
+        const sc = controlsStateRef.current;
+        const pose = computeFramedPose(sc.cameraPreset, sc.exploded, assembled, camera, w, h, safe, compact);
+        camera.position.copy(pose.pos);
+        controls.target.copy(pose.target);
+        controls.update();
+      } else if (caseChanged && !userOrbitedRef.current) {
+        const sc = controlsStateRef.current;
+        const pose = computeFramedPose(sc.cameraPreset, sc.exploded, assembled, camera, w, h, safe, compact);
+        cameraFlightRef.current = createCameraFlight(
+          camera.position,
+          controls.target,
+          pose.pos,
+          pose.target,
+          performance.now(),
+        );
+      }
+    }
+
     needsRenderRef.current = true;
 
     return () => {

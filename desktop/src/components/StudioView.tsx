@@ -37,6 +37,7 @@ import { openSafeExternalUrl } from '../data/apiClient';
 import { CategoryIcon } from './Icons';
 import { DiagnosticsPanel, SEVERITY_STYLE, SeverityIcon } from './DiagnosticsPanel';
 import { UpgradePanel } from './UpgradePanel';
+import { STUDIO_OVERLAY_ROLE } from '../scene/studioMotion';
 
 const ForgeViewport3D = lazy(() => import('../scene/ForgeViewport3D'));
 
@@ -233,6 +234,7 @@ export const StudioView: React.FC = () => {
       {/* Left Architectural Build Rail */}
       <aside
         aria-label="Склад збірки ПК"
+        data-studio-overlay={STUDIO_OVERLAY_ROLE.leftRail}
         className="forge-panel forge-enter forge-panel-enter-left absolute top-4 bottom-16 left-4 z-20 flex w-[300px] flex-col overflow-hidden xl:bottom-4 xl:w-[332px]"
       >
         <div className="border-b border-[var(--border-subtle)] px-4 py-3.5">
@@ -470,6 +472,7 @@ export const StudioView: React.FC = () => {
       <div
         role="toolbar"
         aria-label="Керування 3D-сценою"
+        data-studio-overlay={STUDIO_OVERLAY_ROLE.bottomDock}
         className="forge-panel forge-enter absolute bottom-4 left-1/2 z-30 flex w-max max-w-[calc(100vw-32px)] -translate-x-1/2 items-center gap-1.5 overflow-x-auto whitespace-nowrap px-2.5 py-1.5"
       >
         <div
@@ -574,6 +577,7 @@ export const StudioView: React.FC = () => {
       ) : (
         <aside
           aria-label="Інспектор компонента та діагностика"
+          data-studio-overlay={STUDIO_OVERLAY_ROLE.rightInspector}
           className="forge-panel forge-enter forge-panel-enter-right absolute top-4 right-4 bottom-16 z-20 flex w-[328px] flex-col overflow-hidden xl:bottom-4 xl:w-[376px]"
         >
           <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-1.5 border-b border-[var(--border-subtle)] px-3 py-3">

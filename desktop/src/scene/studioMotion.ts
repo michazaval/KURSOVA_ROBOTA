@@ -8,6 +8,14 @@ export const CAMERA_DURATION_MS = 460;
 export const STUDIO_INTRO_DURATION_MS = 880;
 export const STUDIO_INTRO_FRAME = 'forge:studio-intro-frame';
 
+/** Shared DOM contract between StudioView overlay panels and ForgeViewport3D safe-area camera framing. */
+export const STUDIO_OVERLAY_ATTR = 'data-studio-overlay';
+export const STUDIO_OVERLAY_ROLE = {
+  leftRail: 'left-rail',
+  rightInspector: 'right-inspector',
+  bottomDock: 'bottom-dock',
+} as const;
+
 // Elapsed time drives one reversible playhead so reversing a command preserves the current pose.
 export function advanceStage(progress: number, active: boolean, elapsedMs: number, durationMs: number) {
   const step = Math.max(0, elapsedMs) / durationMs;
