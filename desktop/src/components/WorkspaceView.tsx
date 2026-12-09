@@ -204,7 +204,7 @@ export const WorkspaceView: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => updateFilters({ category: cat })}
-                  className={`forge-pressable flex min-w-0 flex-1 items-center justify-between gap-1.5 rounded-[var(--radius-control)] border px-2 py-2 text-left text-[13.5px] xl:px-3 xl:text-[14.5px] ${
+                  className={`forge-pressable flex min-w-0 flex-1 items-center justify-between gap-1.5 rounded-[var(--radius-control)] border px-2 py-2 text-left text-[14px] xl:px-3 xl:text-[15px] ${
                     active
                       ? 'border-[var(--accent-border)] bg-[var(--accent-muted)] text-[var(--text-primary)] shadow-[inset_3px_0_0_var(--accent)]'
                       : 'border-transparent text-[var(--text-secondary)] hover:bg-[var(--bg-surface)] hover:text-[var(--text-primary)]'
@@ -240,7 +240,7 @@ export const WorkspaceView: React.FC = () => {
                         aria-hidden="true"
                       />
                     ) : (
-                      <span className="font-mono text-[12.5px] text-[var(--text-muted)]">—</span>
+                      <span className="font-mono text-[13px] text-[var(--text-muted)]">—</span>
                     )}
                   </span>
                 </button>
@@ -250,7 +250,7 @@ export const WorkspaceView: React.FC = () => {
                     onClick={() => selectComponent(cat, null)}
                     aria-label={`Очистити слот ${CATEGORY_META[cat].labelUk}`}
                     title="Прибрати зі збірки"
-                    className="forge-pressable shrink-0 rounded-[8px] p-1.5 text-[var(--text-muted)] hover:bg-[var(--bg-surface)] hover:text-[var(--status-conflict)]"
+                    className="forge-pressable shrink-0 rounded-[var(--radius-control)] p-1.5 text-[var(--text-muted)] hover:bg-[var(--bg-surface)] hover:text-[var(--status-conflict)]"
                   >
                     <Trash2 className="h-3.5 w-3.5" />
                   </button>
@@ -263,14 +263,14 @@ export const WorkspaceView: React.FC = () => {
         <div className="my-4 h-px bg-[var(--border-subtle)]" />
 
         <div className="flex flex-wrap items-center justify-between gap-1.5">
-          <span className="flex items-center gap-1.5 text-[11.5px] font-semibold tracking-[0.06em] uppercase text-[var(--text-muted)]">
+          <span className="flex items-center gap-1.5 text-[12px] font-semibold tracking-[0.06em] uppercase text-[var(--text-muted)]">
             <Filter className="h-3 w-3 shrink-0" aria-hidden="true" />
             <span>Технічні фільтри</span>
           </span>
           <button
             type="button"
             onClick={resetFilters}
-            className="forge-pressable flex items-center gap-1 rounded-[8px] px-1.5 py-0.5 text-[12.5px] text-[var(--text-muted)] hover:bg-[var(--bg-surface)] hover:text-[var(--text-primary)]"
+            className="forge-pressable flex items-center gap-1 rounded-[var(--radius-control)] px-1.5 py-0.5 text-[13px] text-[var(--text-muted)] hover:bg-[var(--bg-surface)] hover:text-[var(--text-primary)]"
           >
             <RotateCcw className="h-3 w-3" aria-hidden="true" />
             <span>Скинути</span>
@@ -304,7 +304,7 @@ export const WorkspaceView: React.FC = () => {
                       key={sock}
                       type="button"
                       onClick={() => updateFilters({ socketFilter: sock })}
-                      className={`rounded-[8px] border py-1.5 font-mono text-[13.5px] transition-colors ${
+                      className={`rounded-[var(--radius-control)] border py-1.5 font-mono text-[14px] transition-colors ${
                         filters.socketFilter === sock
                           ? 'border-[var(--accent-border)] bg-[var(--accent-muted)] text-[var(--text-primary)]'
                           : 'border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
@@ -352,7 +352,7 @@ export const WorkspaceView: React.FC = () => {
                       key={sock}
                       type="button"
                       onClick={() => updateFilters({ socketFilter: sock })}
-                      className={`rounded-[8px] border py-1.5 font-mono text-[13.5px] transition-colors ${
+                      className={`rounded-[var(--radius-control)] border py-1.5 font-mono text-[14px] transition-colors ${
                         filters.socketFilter === sock
                           ? 'border-[var(--accent-border)] bg-[var(--accent-muted)] text-[var(--text-primary)]'
                           : 'border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
@@ -373,7 +373,7 @@ export const WorkspaceView: React.FC = () => {
                       key={String(cnt)}
                       type="button"
                       onClick={() => updateFilters({ minM2Slots: cnt })}
-                      className={`rounded-[8px] border py-1.5 font-mono text-[13.5px] transition-colors ${
+                      className={`rounded-[var(--radius-control)] border py-1.5 font-mono text-[14px] transition-colors ${
                         filters.minM2Slots === cnt
                           ? 'border-[var(--accent-border)] bg-[var(--accent-muted)] text-[var(--text-primary)]'
                           : 'border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
@@ -421,7 +421,7 @@ export const WorkspaceView: React.FC = () => {
                       key={String(gb)}
                       type="button"
                       onClick={() => updateFilters({ minVramGb: gb })}
-                      className={`rounded-[8px] border py-1.5 font-mono text-[13.5px] transition-colors ${
+                      className={`rounded-[var(--radius-control)] border py-1.5 font-mono text-[14px] transition-colors ${
                         filters.minVramGb === gb
                           ? 'border-[var(--accent-border)] bg-[var(--accent-muted)] text-[var(--text-primary)]'
                           : 'border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
@@ -448,7 +448,7 @@ export const WorkspaceView: React.FC = () => {
                       key={mem}
                       type="button"
                       onClick={() => updateFilters({ memoryTypeFilter: mem })}
-                      className={`rounded-[8px] border py-1.5 font-mono text-[14px] transition-colors ${
+                      className={`rounded-[var(--radius-control)] border py-1.5 font-mono text-[14px] transition-colors ${
                         filters.memoryTypeFilter === mem
                           ? 'border-[var(--accent-border)] bg-[var(--accent-muted)] text-[var(--text-primary)]'
                           : 'border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
@@ -469,7 +469,7 @@ export const WorkspaceView: React.FC = () => {
                       key={String(gb)}
                       type="button"
                       onClick={() => updateFilters({ minRamCapacityGb: gb })}
-                      className={`rounded-[8px] border py-1.5 font-mono text-[14px] transition-colors ${
+                      className={`rounded-[var(--radius-control)] border py-1.5 font-mono text-[14px] transition-colors ${
                         filters.minRamCapacityGb === gb
                           ? 'border-[var(--accent-border)] bg-[var(--accent-muted)] text-[var(--text-primary)]'
                           : 'border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
@@ -496,7 +496,7 @@ export const WorkspaceView: React.FC = () => {
                       key={String(gb)}
                       type="button"
                       onClick={() => updateFilters({ minStorageCapacityGb: gb })}
-                      className={`rounded-[8px] border py-1.5 font-mono text-[13.5px] transition-colors ${
+                      className={`rounded-[var(--radius-control)] border py-1.5 font-mono text-[14px] transition-colors ${
                         filters.minStorageCapacityGb === gb
                           ? 'border-[var(--accent-border)] bg-[var(--accent-muted)] text-[var(--text-primary)]'
                           : 'border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
@@ -525,7 +525,7 @@ export const WorkspaceView: React.FC = () => {
                       key={val}
                       type="button"
                       onClick={() => updateFilters({ storageInterfaceFilter: val })}
-                      className={`rounded-[8px] border py-1.5 font-mono text-[13.5px] transition-colors ${
+                      className={`rounded-[var(--radius-control)] border py-1.5 font-mono text-[14px] transition-colors ${
                         filters.storageInterfaceFilter === val
                           ? 'border-[var(--accent-border)] bg-[var(--accent-muted)] text-[var(--text-primary)]'
                           : 'border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
@@ -609,7 +609,7 @@ export const WorkspaceView: React.FC = () => {
                       key={String(rad)}
                       type="button"
                       onClick={() => updateFilters({ minRadiatorMm: rad })}
-                      className={`rounded-[8px] border py-1.5 font-mono text-[13.5px] transition-colors ${
+                      className={`rounded-[var(--radius-control)] border py-1.5 font-mono text-[14px] transition-colors ${
                         filters.minRadiatorMm === rad
                           ? 'border-[var(--accent-border)] bg-[var(--accent-muted)] text-[var(--text-primary)]'
                           : 'border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
@@ -642,7 +642,7 @@ export const WorkspaceView: React.FC = () => {
                       key={val}
                       type="button"
                       onClick={() => updateFilters({ coolerTypeFilter: val })}
-                      className={`rounded-[8px] border py-1.5 font-mono text-[13.5px] transition-colors ${
+                      className={`rounded-[var(--radius-control)] border py-1.5 font-mono text-[14px] transition-colors ${
                         filters.coolerTypeFilter === val
                           ? 'border-[var(--accent-border)] bg-[var(--accent-muted)] text-[var(--text-primary)]'
                           : 'border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
@@ -678,7 +678,7 @@ export const WorkspaceView: React.FC = () => {
           )}
 
           {experience === 'beginner' && (
-            <div className="rounded-[var(--radius-control)] border border-[var(--accent-border)] bg-[var(--accent-muted)] p-3 text-[14.5px] leading-relaxed text-[var(--text-secondary)]">
+            <div className="rounded-[var(--radius-control)] border border-[var(--accent-border)] bg-[var(--accent-muted)] p-3 text-[15px] leading-relaxed text-[var(--text-secondary)]">
               <strong className="text-[var(--text-primary)]">Порада:</strong> увімкніть «Приховати
               CONFLICT», щоб бачити лише моделі без критичних конфліктів.
             </div>
@@ -724,19 +724,19 @@ export const WorkspaceView: React.FC = () => {
         <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4 xl:px-5 2xl:px-6">
           <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-3">
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[12px] border border-[var(--accent-border)] bg-[var(--accent-muted)] text-[var(--accent)]">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[var(--radius-control)] border border-[var(--accent-border)] bg-[var(--accent-muted)] text-[var(--accent)]">
                 <CategoryIcon category={filters.category} className="h-5 w-5" />
               </div>
               <div>
                 <div className="flex items-center gap-2">
-                  <h1 className="forge-display text-[21px] font-bold tracking-[-0.015em] text-[var(--text-primary)]">
+                  <h1 className="forge-display text-[22px] font-bold tracking-[-0.015em] text-[var(--text-primary)]">
                     {CATEGORY_META[filters.category].labelUk}
                   </h1>
-                  <span className="rounded-full border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 py-0.5 font-mono text-[12.5px] text-[var(--text-secondary)]">
+                  <span className="rounded-full border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 py-0.5 font-mono text-[13px] text-[var(--text-secondary)]">
                     {filteredCatalog.length}
                   </span>
                 </div>
-                <p className="mt-0.5 text-[13.5px] text-[var(--text-muted)]">
+                <p className="mt-0.5 text-[14px] text-[var(--text-muted)]">
                   Знайдено {filteredCatalog.length} позицій · Джерело: локальний Java Core API
                 </p>
               </div>
@@ -778,10 +778,10 @@ export const WorkspaceView: React.FC = () => {
                   <div className="flex h-12 w-12 items-center justify-center rounded-full border border-[var(--border-strong)] bg-[var(--bg-elevated)] text-[var(--accent)]">
                     <PackageOpen className="h-6 w-6" aria-hidden="true" />
                   </div>
-                  <p className="forge-display text-[17px] font-semibold text-[var(--text-primary)]">
+                  <p className="forge-display text-[18px] font-semibold text-[var(--text-primary)]">
                     У категорії «{CATEGORY_META[filters.category].labelUk}» ще немає компонентів
                   </p>
-                  <p className="max-w-[440px] text-[14.5px] leading-relaxed text-[var(--text-muted)]">
+                  <p className="max-w-[440px] text-[15px] leading-relaxed text-[var(--text-muted)]">
                     Локальний каталог порожній для цієї категорії — додайте модель вручну або
                     імпортуйте каталог JSON.
                   </p>
@@ -811,12 +811,12 @@ export const WorkspaceView: React.FC = () => {
                   <div className="flex h-12 w-12 items-center justify-center rounded-full border border-[var(--border-strong)] bg-[var(--bg-elevated)] text-[var(--text-secondary)]">
                     <SearchX className="h-6 w-6" aria-hidden="true" />
                   </div>
-                  <p className="forge-display text-[17px] font-semibold text-[var(--text-primary)]">
+                  <p className="forge-display text-[18px] font-semibold text-[var(--text-primary)]">
                     {filters.query.trim()
                       ? `За запитом «${filters.query.trim()}» нічого не знайдено`
                       : 'За заданими фільтрами нічого не знайдено'}
                   </p>
-                  <p className="max-w-[460px] text-[14.5px] leading-relaxed text-[var(--text-muted)]">
+                  <p className="max-w-[460px] text-[15px] leading-relaxed text-[var(--text-muted)]">
                     {filters.compatibleOnly
                       ? `Увімкнено «Приховати CONFLICT»: серед моделей категорії (${categoryTotalCount} поз.) можуть бути приховані несумісні з поточною збіркою. Вимкніть цей перемикач або скиньте фільтри.`
                       : `У категорії доступно ${categoryTotalCount} поз. Спробуйте очистити пошуковий запит або послабити технічні обмеження.`}
@@ -880,6 +880,7 @@ export const WorkspaceView: React.FC = () => {
                 return (
                   <article
                     key={item.id}
+                    data-component-id={item.id}
                     className={`forge-surface forge-interactive flex flex-col gap-3 p-4 ${
                       isSelected
                         ? 'border-[var(--accent-border)] bg-[color-mix(in_srgb,var(--accent)_9%,var(--bg-surface))] shadow-[inset_3px_0_0_var(--accent)]'
@@ -890,17 +891,17 @@ export const WorkspaceView: React.FC = () => {
                     <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
                       <div className="min-w-0 flex-1">
                         <div className="flex flex-wrap items-center gap-2">
-                          <h2 className="forge-display text-[16.5px] font-semibold tracking-[-0.01em] text-[var(--text-primary)] [overflow-wrap:anywhere]">
+                          <h2 className="forge-display text-[16px] font-semibold tracking-[-0.01em] text-[var(--text-primary)] [overflow-wrap:anywhere]">
                             {item.name}
                           </h2>
                           {isSelected && (
-                            <span className="inline-flex items-center gap-1 rounded-full border border-[var(--accent-border)] bg-[var(--accent-muted)] px-2 py-0.5 font-mono text-[11.5px] font-medium text-[var(--accent)]">
+                            <span className="inline-flex items-center gap-1 rounded-full border border-[var(--accent-border)] bg-[var(--accent-muted)] px-2 py-0.5 font-mono text-[12px] font-medium text-[var(--accent)]">
                               <Check className="h-3 w-3" aria-hidden="true" />
                               У збірці
                             </span>
                           )}
                         </div>
-                        <p className="mt-0.5 text-[13.5px] text-[var(--text-muted)]">
+                        <p className="mt-0.5 text-[14px] text-[var(--text-muted)]">
                           {item.tierUk}
                         </p>
                       </div>
@@ -920,7 +921,7 @@ export const WorkspaceView: React.FC = () => {
                                   ? 'Немає ціни'
                                   : `${effPrice.seller ?? 'Ринок'} · ${formatObservedAt(effPrice.timestamp)}`}
                           </span>
-                          <span className="rounded-[6px] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-1.5 py-0.5 text-[11px] text-[var(--text-secondary)]">
+                          <span className="rounded-[var(--radius-xs)] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-1.5 py-0.5 text-[12px] text-[var(--text-secondary)]">
                             {effPrice.source}
                             {effPrice.source === 'LIVE' && effPrice.availabilityNoteUk
                               ? ` · ${effPrice.availabilityNoteUk}`
@@ -942,7 +943,7 @@ export const WorkspaceView: React.FC = () => {
                         {specChips.map((chip) => (
                           <span
                             key={chip}
-                            className="rounded-[8px] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2 py-0.5 font-mono text-[12.5px] text-[var(--text-secondary)]"
+                            className="rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2 py-0.5 font-mono text-[13px] text-[var(--text-secondary)]"
                           >
                             {chip}
                           </span>
@@ -957,7 +958,7 @@ export const WorkspaceView: React.FC = () => {
                               ? 'Java What-If: додавання цієї моделі створює критичний конфлікт сумісності.'
                               : 'Сумісність іще не перевірена або бракує даних.'
                         }
-                        className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[var(--radius-pill)] border px-2.5 py-1 font-mono text-[12.5px] font-semibold ${badgeStyle.bgClass}`}
+                        className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[var(--radius-pill)] border px-2.5 py-1 font-mono text-[13px] font-semibold ${badgeStyle.bgClass}`}
                         style={{ color: badgeStyle.colorVar }}
                       >
                         <StatusIndicatorIcon status={compatStatus} className="h-3.5 w-3.5 shrink-0" />
@@ -1063,7 +1064,7 @@ export const WorkspaceView: React.FC = () => {
                           type="button"
                           onClick={() => toggleCompare(item.id)}
                           aria-label={`Прибрати ${item.name} із порівняння`}
-                          className="forge-pressable rounded-[6px] p-0.5 text-[var(--text-muted)] hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)]"
+                          className="forge-pressable rounded-[var(--radius-xs)] p-0.5 text-[var(--text-muted)] hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)]"
                         >
                           <X className="h-3.5 w-3.5" />
                         </button>
@@ -1090,13 +1091,13 @@ export const WorkspaceView: React.FC = () => {
                         {getPrimarySpecChips(item).map((chip) => (
                           <span
                             key={chip}
-                            className="rounded-[6px] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-1.5 py-0.5 font-mono text-[12px] text-[var(--text-secondary)]"
+                            className="rounded-[var(--radius-xs)] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-1.5 py-0.5 font-mono text-[12px] text-[var(--text-secondary)]"
                           >
                             {chip}
                           </span>
                         ))}
                       </div>
-                      <p className="text-[13.5px] leading-relaxed text-[var(--text-muted)]">
+                      <p className="text-[14px] leading-relaxed text-[var(--text-muted)]">
                         {item.summaryUk}
                       </p>
                     </div>
@@ -1164,7 +1165,7 @@ export const WorkspaceView: React.FC = () => {
                   e.currentTarget.blur();
                 }
               }}
-              className="forge-display w-full truncate rounded-[6px] border border-transparent bg-transparent text-[16px] font-semibold tracking-[-0.015em] text-[var(--text-primary)] hover:border-[var(--border-subtle)] focus:border-[var(--accent-border)] focus:px-1.5"
+              className="forge-display w-full truncate rounded-[var(--radius-xs)] border border-transparent bg-transparent text-[18px] font-bold tracking-[-0.015em] text-[var(--text-primary)] hover:border-[var(--border-subtle)] focus:border-[var(--accent-border)] focus:px-1.5"
             />
             <span
               title="3D-модель є орієнтовною візуалізацією габаритів (FR07)"
@@ -1191,7 +1192,7 @@ export const WorkspaceView: React.FC = () => {
                 placeholder="Напр. 90000"
                 value={build.budgetUah ?? ''}
                 onChange={(e) => setBudgetUah(e.target.value ? Number(e.target.value) : null)}
-                className="w-full rounded-[8px] border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 py-1.5 font-mono text-[14px] text-[var(--text-primary)]"
+                className="w-full rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 py-1.5 font-mono text-[14px] text-[var(--text-primary)]"
               />
             </div>
 
@@ -1242,7 +1243,7 @@ export const WorkspaceView: React.FC = () => {
                     }
                     setManualDraft(savedManualPrice !== undefined ? String(savedManualPrice) : '');
                   }}
-                  className="w-full rounded-[8px] border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 py-1.5 font-mono text-[14px] text-[var(--text-primary)]"
+                  className="w-full rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 py-1.5 font-mono text-[14px] text-[var(--text-primary)]"
                   title="Внести ручну ціну (FR09: до 2 знаків після коми, переважає локальний файл цін)"
                 />
               </div>
@@ -1255,9 +1256,9 @@ export const WorkspaceView: React.FC = () => {
 
           {/* FR10 Zero-price state CTA or Budget Verdict (non-color-only with StatusIndicatorIcon) */}
           {!budgetEvaluation.pricesAvailable ? (
-            <div className="forge-panel-enter mt-2.5 flex flex-col gap-1.5 rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-3 py-2">
+            <div className="forge-panel-enter mt-2.5 flex flex-col gap-1.5 rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-3 py-2">
               <div className="flex items-center justify-between gap-2">
-                <span className="inline-flex items-center gap-1.5 font-mono text-[12.5px] font-medium text-[var(--status-unknown)]">
+                <span className="inline-flex items-center gap-1.5 font-mono text-[13px] font-medium text-[var(--status-unknown)]">
                   <StatusIndicatorIcon status="UNKNOWN" className="h-3.5 w-3.5 shrink-0" />
                   <span>бюджет не перевірено — немає цін</span>
                 </span>
@@ -1270,7 +1271,7 @@ export const WorkspaceView: React.FC = () => {
                   <span>Імпорт CSV</span>
                 </button>
               </div>
-              <span className="text-[12.5px] leading-snug text-[var(--text-muted)]">
+              <span className="text-[13px] leading-snug text-[var(--text-muted)]">
                 {NO_PRICES_NEXT_ACTION_UK}
               </span>
             </div>
@@ -1278,7 +1279,7 @@ export const WorkspaceView: React.FC = () => {
             <>
               {budgetEvaluation.fitStatus !== 'NO_BUDGET' && (
                 <div
-                  className={`forge-panel-enter mt-2.5 flex flex-col gap-1 rounded-[10px] border px-3 py-2 ${
+                  className={`forge-panel-enter mt-2.5 flex flex-col gap-1 rounded-[var(--radius-control)] border px-3 py-2 ${
                     budgetEvaluation.fitStatus === 'FITS'
                       ? 'border-emerald-400/30 bg-emerald-500/8'
                       : budgetEvaluation.fitStatus === 'OVER'
@@ -1286,7 +1287,7 @@ export const WorkspaceView: React.FC = () => {
                         : 'border-[var(--border-subtle)] bg-[var(--bg-elevated)]'
                   }`}
                 >
-                  <div className="flex items-center justify-between gap-2 font-mono text-[12.5px]">
+                  <div className="flex items-center justify-between gap-2 font-mono text-[13px]">
                     <span
                       className={`inline-flex items-center gap-1.5 font-medium ${
                         budgetEvaluation.fitStatus === 'FITS'
@@ -1308,7 +1309,7 @@ export const WorkspaceView: React.FC = () => {
                   </div>
                   {budgetEvaluation.fitStatus === 'UNKNOWN' &&
                     budgetEvaluation.unpricedLineCount > 0 && (
-                      <span className="text-[12.5px] leading-snug text-[var(--text-muted)]">
+                      <span className="text-[13px] leading-snug text-[var(--text-muted)]">
                         {PARTIAL_PRICES_NEXT_ACTION_UK}
                       </span>
                     )}
@@ -1327,7 +1328,7 @@ export const WorkspaceView: React.FC = () => {
           {csvImportErrorUk && (
             <div
               role="alert"
-              className="forge-panel-enter mt-2.5 flex flex-col gap-1.5 rounded-[10px] border border-red-500/35 bg-red-500/10 px-3 py-2 text-[13px] leading-snug text-[var(--status-conflict)]"
+              className="forge-panel-enter mt-2.5 flex flex-col gap-1.5 rounded-[var(--radius-control)] border border-red-500/35 bg-red-500/10 px-3 py-2 text-[13px] leading-snug text-[var(--status-conflict)]"
             >
               <div className="flex items-start justify-between gap-2">
                 <span className="inline-flex min-w-0 items-start gap-1.5 break-words font-mono">
@@ -1338,12 +1339,12 @@ export const WorkspaceView: React.FC = () => {
                   type="button"
                   onClick={clearCsvImportError}
                   aria-label="Закрити помилку імпорту CSV"
-                  className="shrink-0 rounded-[4px] p-0.5 text-[var(--status-conflict)] opacity-80 transition-opacity hover:opacity-100"
+                  className="shrink-0 rounded-[var(--radius-xs)] p-0.5 text-[var(--status-conflict)] opacity-80 transition-opacity hover:opacity-100"
                 >
                   <X className="h-3.5 w-3.5" aria-hidden="true" />
                 </button>
               </div>
-              <span className="text-[12.5px] text-[var(--text-secondary)]">
+              <span className="text-[13px] text-[var(--text-secondary)]">
                 {CSV_IMPORT_NEXT_ACTION_UK}
               </span>
               <button
@@ -1356,7 +1357,7 @@ export const WorkspaceView: React.FC = () => {
             </div>
           )}
 
-          <div className="mt-2.5 flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-[12.5px] text-[var(--text-muted)]">
+          <div className="mt-2.5 flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-[13px] text-[var(--text-muted)]">
             <span className="font-mono">
               Локальних цін: {localPrices.length}
               {budgetEvaluation.authority === 'JAVA_API' ? ' · Java FR09' : ''}
@@ -1364,7 +1365,7 @@ export const WorkspaceView: React.FC = () => {
             <button
               type="button"
               onClick={() => csvInputRef.current?.click()}
-              className="forge-pressable shrink-0 rounded-[6px] px-1.5 py-0.5 font-medium text-[var(--text-secondary)] underline-offset-2 hover:bg-[var(--bg-surface)] hover:text-[var(--text-primary)] hover:underline"
+              className="forge-pressable shrink-0 rounded-[var(--radius-xs)] px-1.5 py-0.5 font-medium text-[var(--text-secondary)] underline-offset-2 hover:bg-[var(--bg-surface)] hover:text-[var(--text-primary)] hover:underline"
             >
               Імпорт CSV
             </button>
@@ -1385,13 +1386,13 @@ export const WorkspaceView: React.FC = () => {
             <div className="text-[12px] font-semibold tracking-[0.08em] uppercase text-[var(--text-muted)]">
               Відома сума
             </div>
-            <div className="mt-1 font-mono text-[17px] font-semibold leading-tight tracking-tight text-[var(--text-primary)]">
+            <div className="mt-1 font-mono text-[18px] font-semibold leading-tight tracking-tight text-[var(--text-primary)]">
               {budgetEvaluation.pricesAvailable && budgetEvaluation.knownTotalUah > 0
                 ? formatUah(budgetEvaluation.knownTotalUah)
                 : 'Ціна невідома'}
             </div>
             {budgetEvaluation.pricesAvailable && budgetEvaluation.knownTotalUah > 0 && (
-              <div className="mt-1 font-mono text-[11.5px] leading-snug text-[var(--text-muted)]">
+              <div className="mt-1 font-mono text-[12px] leading-snug text-[var(--text-muted)]">
                 {budgetEvaluation.weakestSource === 'LOCAL'
                   ? `ціна станом на ${formatIsoDateShortUk(budgetEvaluation.oldestObservedAt)}`
                   : budgetEvaluation.weakestSource === 'MANUAL'
@@ -1409,7 +1410,7 @@ export const WorkspaceView: React.FC = () => {
             </div>
             {validation && validation.estimatedPowerW !== null && validation.recommendedPsuW !== null ? (
               <>
-                <div className="mt-1 font-mono text-[17px] font-semibold leading-tight tracking-tight text-[var(--text-primary)]">
+                <div className="mt-1 font-mono text-[18px] font-semibold leading-tight tracking-tight text-[var(--text-primary)]">
                   {validation.estimatedPowerW} Вт
                 </div>
                 <div className="mt-1 font-mono text-[12px] leading-snug text-[var(--text-secondary)]">
@@ -1429,7 +1430,7 @@ export const WorkspaceView: React.FC = () => {
             type="button"
             onClick={() => setRightPanelTab('diagnostics')}
             aria-pressed={rightPanelTab === 'diagnostics'}
-            className={`forge-pressable rounded-[8px] border px-3 py-1.5 text-[14px] font-medium transition-colors ${
+            className={`forge-pressable rounded-[var(--radius-control)] border px-3 py-1.5 text-[14px] font-medium transition-colors ${
               rightPanelTab === 'diagnostics'
                 ? 'border-[var(--accent-border)] bg-[var(--accent-muted)] text-[var(--text-primary)]'
                 : 'border-transparent text-[var(--text-secondary)] hover:bg-[var(--bg-surface)] hover:text-[var(--text-primary)]'
@@ -1441,7 +1442,7 @@ export const WorkspaceView: React.FC = () => {
             type="button"
             onClick={() => setRightPanelTab('upgrades')}
             aria-pressed={rightPanelTab === 'upgrades'}
-            className={`forge-pressable rounded-[8px] border px-3 py-1.5 text-[14px] font-medium transition-colors ${
+            className={`forge-pressable rounded-[var(--radius-control)] border px-3 py-1.5 text-[14px] font-medium transition-colors ${
               rightPanelTab === 'upgrades'
                 ? 'border-[var(--accent-border)] bg-[var(--accent-muted)] text-[var(--text-primary)]'
                 : 'border-transparent text-[var(--text-secondary)] hover:bg-[var(--bg-surface)] hover:text-[var(--text-primary)]'

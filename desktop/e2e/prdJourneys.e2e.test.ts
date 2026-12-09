@@ -508,7 +508,7 @@ describe('FORGE Electron + Java Real E2E — PRD v1.2 Critical User Journeys', (
       `Boolean(document.querySelector('aside[aria-label="Категорії та фільтри каталогу"]'))`,
     );
 
-    // 4. Select the CPU in Workspace catalog table (exact model name cell match)
+    // 4. Select the CPU in Workspace catalog cards (exact model name heading match)
     await session.evaluate(`(() => {
       const catBtn = Array.from(document.querySelectorAll('aside[aria-label="Категорії та фільтри каталогу"] button'))
         .find((b) => /^Процесор/i.test((b.textContent || '').trim()));
@@ -517,17 +517,19 @@ describe('FORGE Electron + Java Real E2E — PRD v1.2 Critical User Journeys', (
     })()`);
 
     await session.waitFor(
-      `CPU ${pair.cpu.name} visible in Workspace table`,
-      `Array.from(document.querySelectorAll('tbody tr')).some((tr) => tr.querySelector('th[scope="row"] > div:first-child')?.textContent?.trim() === ${JSON.stringify(pair.cpu.name)})`,
+      `CPU ${pair.cpu.name} visible in Workspace catalog cards`,
+      `Array.from(document.querySelectorAll('[role="region"][aria-label="Каталог компонентів"] article')).some((card) => card.querySelector('h2')?.textContent?.trim() === ${JSON.stringify(pair.cpu.name)})`,
     );
 
     await session.evaluate(`(() => {
-      const row = Array.from(document.querySelectorAll('tbody tr')).find(
-        (tr) => tr.querySelector('th[scope="row"] > div:first-child')?.textContent?.trim() === ${JSON.stringify(pair.cpu.name)},
+      const card = Array.from(document.querySelectorAll('[role="region"][aria-label="Каталог компонентів"] article')).find(
+        (el) => el.querySelector('h2')?.textContent?.trim() === ${JSON.stringify(pair.cpu.name)},
       );
-      const actionBtn = Array.from(row.querySelectorAll('button')).find((b) =>
+      if (!card) throw new Error('CPU catalog card missing');
+      const actionBtn = Array.from(card.querySelectorAll('button')).find((b) =>
         /У збірку|Обрано/i.test(b.textContent || ''),
       );
+      if (!actionBtn) throw new Error('CPU action button missing');
       actionBtn.click();
     })()`);
 
@@ -540,17 +542,19 @@ describe('FORGE Electron + Java Real E2E — PRD v1.2 Critical User Journeys', (
     })()`);
 
     await session.waitFor(
-      `Incompatible motherboard ${pair.incompatibleBoard.name} visible in Workspace table`,
-      `Array.from(document.querySelectorAll('tbody tr')).some((tr) => tr.querySelector('th[scope="row"] > div:first-child')?.textContent?.trim() === ${JSON.stringify(pair.incompatibleBoard.name)})`,
+      `Incompatible motherboard ${pair.incompatibleBoard.name} visible in Workspace catalog cards`,
+      `Array.from(document.querySelectorAll('[role="region"][aria-label="Каталог компонентів"] article')).some((card) => card.querySelector('h2')?.textContent?.trim() === ${JSON.stringify(pair.incompatibleBoard.name)})`,
     );
 
     await session.evaluate(`(() => {
-      const row = Array.from(document.querySelectorAll('tbody tr')).find(
-        (tr) => tr.querySelector('th[scope="row"] > div:first-child')?.textContent?.trim() === ${JSON.stringify(pair.incompatibleBoard.name)},
+      const card = Array.from(document.querySelectorAll('[role="region"][aria-label="Каталог компонентів"] article')).find(
+        (el) => el.querySelector('h2')?.textContent?.trim() === ${JSON.stringify(pair.incompatibleBoard.name)},
       );
-      const actionBtn = Array.from(row.querySelectorAll('button')).find((b) =>
+      if (!card) throw new Error('Incompatible motherboard catalog card missing');
+      const actionBtn = Array.from(card.querySelectorAll('button')).find((b) =>
         /У збірку|Обрано/i.test(b.textContent || ''),
       );
+      if (!actionBtn) throw new Error('Incompatible motherboard action button missing');
       actionBtn.click();
     })()`);
 
@@ -598,18 +602,18 @@ describe('FORGE Electron + Java Real E2E — PRD v1.2 Critical User Journeys', (
     }>(
       'Java compatibleWith filter hides conflicting board and shows compatible alternative',
       `(() => {
-        const rows = Array.from(document.querySelectorAll('tbody tr'));
-        const compatibleRow = rows.find(
-          (tr) => tr.querySelector('th[scope="row"] > div:first-child')?.textContent?.trim() === ${JSON.stringify(pair.compatibleBoard.name)},
+        const cards = Array.from(document.querySelectorAll('[role="region"][aria-label="Каталог компонентів"] article'));
+        const compatibleCard = cards.find(
+          (el) => el.querySelector('h2')?.textContent?.trim() === ${JSON.stringify(pair.compatibleBoard.name)},
         );
-        const incompatibleRow = rows.find(
-          (tr) => tr.querySelector('th[scope="row"] > div:first-child')?.textContent?.trim() === ${JSON.stringify(pair.incompatibleBoard.name)},
+        const incompatibleCard = cards.find(
+          (el) => el.querySelector('h2')?.textContent?.trim() === ${JSON.stringify(pair.incompatibleBoard.name)},
         );
-        if (!compatibleRow || incompatibleRow) return null;
+        if (!compatibleCard || incompatibleCard) return null;
         return {
           compatibleVisible: true,
           incompatibleHidden: true,
-          compatibleRowText: compatibleRow.textContent || '',
+          compatibleRowText: compatibleCard.textContent || '',
         };
       })()`,
     );
@@ -663,11 +667,11 @@ describe('FORGE Electron + Java Real E2E — PRD v1.2 Critical User Journeys', (
         const label = Array.from(document.querySelectorAll('aside[aria-label="Категорії та фільтри каталогу"] label'))
           .find((l) => /Приховати CONFLICT/i.test(l.textContent || ''));
         const checkbox = label?.querySelector('input[type="checkbox"]');
-        const rows = Array.from(document.querySelectorAll('tbody tr'));
+        const cards = Array.from(document.querySelectorAll('[role="region"][aria-label="Каталог компонентів"] article'));
         return Boolean(
           checkbox?.checked &&
-          rows.some(
-            (tr) => tr.querySelector('th[scope="row"] > div:first-child')?.textContent?.trim() === ${JSON.stringify(pair.compatibleBoard.name)},
+          cards.some(
+            (el) => el.querySelector('h2')?.textContent?.trim() === ${JSON.stringify(pair.compatibleBoard.name)},
           ),
         );
       })()`,
@@ -676,12 +680,14 @@ describe('FORGE Electron + Java Real E2E — PRD v1.2 Critical User Journeys', (
 
     // Apply the compatible alternative -> socket conflict disappears in Java diagnostics
     await session.evaluate(`(() => {
-      const row = Array.from(document.querySelectorAll('tbody tr')).find(
-        (tr) => tr.querySelector('th[scope="row"] > div:first-child')?.textContent?.trim() === ${JSON.stringify(pair.compatibleBoard.name)},
+      const card = Array.from(document.querySelectorAll('[role="region"][aria-label="Каталог компонентів"] article')).find(
+        (el) => el.querySelector('h2')?.textContent?.trim() === ${JSON.stringify(pair.compatibleBoard.name)},
       );
-      const actionBtn = Array.from(row.querySelectorAll('button')).find((b) =>
+      if (!card) throw new Error('Compatible motherboard catalog card missing');
+      const actionBtn = Array.from(card.querySelectorAll('button')).find((b) =>
         /У збірку|Обрано/i.test(b.textContent || ''),
       );
+      if (!actionBtn) throw new Error('Compatible motherboard action button missing');
       actionBtn.click();
     })()`);
 

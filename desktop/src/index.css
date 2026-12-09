@@ -20,6 +20,7 @@
   --accent-border: rgba(245, 165, 36, 0.55);
   --radius-panel: 20px;
   --radius-control: 12px;
+  --radius-xs: 6px;
   --radius-pill: 9999px;
   --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
   --font-display: 'Manrope', 'Inter', -apple-system, 'Segoe UI', sans-serif;
@@ -92,11 +93,18 @@ body,
   }
 
   .forge-kicker {
-    font-size: 12.5px;
+    font-size: 12px;
     font-weight: 600;
-    letter-spacing: 0.1em;
+    letter-spacing: 0.08em;
     text-transform: uppercase;
     color: var(--text-muted);
+  }
+
+  .forge-skeleton {
+    border-radius: var(--radius-control);
+    background: var(--bg-surface);
+    border: 1px solid var(--border-subtle);
+    animation: forgeSkeletonPulse 1.4s var(--ease-editorial) infinite;
   }
 
   .forge-metric {
@@ -328,6 +336,15 @@ summary:focus-visible,
   }
 }
 
+@keyframes forgeSkeletonPulse {
+  0%, 100% {
+    opacity: 0.55;
+  }
+  50% {
+    opacity: 0.9;
+  }
+}
+
 .forge-enter {
   animation: forgeFadeIn 220ms var(--ease-editorial) both;
 }
@@ -346,11 +363,11 @@ summary:focus-visible,
 
 .forge-menu-enter {
   transform-origin: top right;
-  animation: forgeMenuEnter 160ms var(--ease-editorial) both;
+  animation: forgeMenuEnter 200ms var(--ease-editorial) both;
 }
 
 .forge-backdrop-enter {
-  animation: forgeBackdropEnter 180ms var(--ease-editorial) both;
+  animation: forgeBackdropEnter 200ms var(--ease-editorial) both;
 }
 
 .forge-modal-enter {
@@ -358,7 +375,7 @@ summary:focus-visible,
 }
 
 .forge-tab-enter {
-  animation: forgeTabEnter 180ms var(--ease-editorial) both;
+  animation: forgeTabEnter 200ms var(--ease-editorial) both;
 }
 
 .forge-step-enter {
@@ -369,14 +386,14 @@ summary:focus-visible,
   animation: forgeToastEnter 200ms var(--ease-editorial) both;
 }
 
-/* Card & button hover / press micro-interactions */
+/* Card & button hover / press micro-interactions (150 ms per DESIGN.md) */
 @layer components {
   .forge-interactive {
     transition:
-      background-color 160ms var(--ease-editorial),
-      border-color 160ms var(--ease-editorial),
-      color 160ms var(--ease-editorial),
-      box-shadow 160ms var(--ease-editorial),
+      background-color 150ms var(--ease-editorial),
+      border-color 150ms var(--ease-editorial),
+      color 150ms var(--ease-editorial),
+      box-shadow 150ms var(--ease-editorial),
       transform 150ms var(--ease-editorial);
   }
 
