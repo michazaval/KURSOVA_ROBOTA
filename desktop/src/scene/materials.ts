@@ -26,6 +26,7 @@ export interface ForgeMaterialPalette {
   accentEmissive: THREE.MeshStandardMaterial;
   statusEmissiveConflict: THREE.MeshStandardMaterial;
   labels: Map<string, THREE.MeshStandardMaterial>;
+  pruneLabels: (root: THREE.Object3D) => void;
   dispose: () => void;
 }
 
@@ -616,6 +617,12 @@ export function createForgeMaterialPalette(accentLighting: boolean): ForgeMateri
     statusEmissiveConflict,
   ];
 
+  const releaseLabel = (label: THREE.MeshStandardMaterial) => {
+    // The color and emissive maps share a single texture.
+    label.map?.dispose();
+    label.dispose();
+  };
+
   return {
     caseChassis,
     caseTrim,
@@ -641,12 +648,22 @@ export function createForgeMaterialPalette(accentLighting: boolean): ForgeMateri
     accentEmissive,
     statusEmissiveConflict,
     labels,
-    dispose: () => {
-      for (const label of labels.values()) {
-        // The color and emissive maps share a single texture.
-        label.map?.dispose();
-        label.dispose();
+    pruneLabels: (root) => {
+      // The batched meshes keep their material, including when source mesh metadata is gone.
+      const usedMaterials = new Set<THREE.Material>();
+      root.traverse((child) => {
+        if (!(child instanceof THREE.Mesh)) return;
+        if (Array.isArray(child.material)) child.material.forEach((material) => usedMaterials.add(material));
+        else usedMaterials.add(child.material);
+      });
+      for (const [key, label] of labels) {
+        if (usedMaterials.has(label)) continue;
+        releaseLabel(label);
+        labels.delete(key);
       }
+    },
+    dispose: () => {
+      labels.forEach(releaseLabel);
       labels.clear();
       allMaterials.forEach((m) => m.dispose());
       textures.forEach((t) => t.dispose());

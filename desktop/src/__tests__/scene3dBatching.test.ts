@@ -106,6 +106,46 @@ describe('FR13 / NFR01 Ultra 3D Static Draw-Call Batching & Scene Integrity (#32
     }
   });
 
+  it('keeps the batched DIMM label and releases the old GPU label when that card changes', () => {
+    const components = Object.fromEntries(CATEGORY_ORDER.map(category => [category, null])) as Record<ComponentCategory, ComponentDto | null>;
+    const memory = TEST_CATALOG.find(component => component.category === 'MEMORY')!;
+    const [gpu, replacement] = TEST_CATALOG.filter(component => component.category === 'GPU');
+    components.MEMORY = { ...memory, specs: { ...memory.specs, memorySticks: 2 } };
+    components.GPU = gpu;
+    const palette = createForgeMaterialPalette(true);
+    const before = buildAssembledPC(components, palette);
+    const after = buildAssembledPC({ ...components, GPU: replacement }, palette);
+    try {
+      const printedMeshes = (group: THREE.Group) => {
+        const labels = new Set(palette.labels.values());
+        const meshes: THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>[] = [];
+        group.traverse(object => {
+          if (object instanceof THREE.Mesh && labels.has(object.material)) meshes.push(object);
+        });
+        expect(meshes).toHaveLength(1);
+        return meshes[0];
+      };
+      const dimm = printedMeshes(after.slotGroups.MEMORY!);
+      expect(dimm.userData.surfacePrint).toBeUndefined();
+      expect(dimm.material).toBe(printedMeshes(before.slotGroups.MEMORY!).material);
+      const oldGpuLabel = printedMeshes(before.slotGroups.GPU!).material;
+      const newGpuLabel = printedMeshes(after.slotGroups.GPU!).material;
+      const released: string[] = [];
+      dimm.material.map!.addEventListener('dispose', () => released.push('DIMM texture'));
+      oldGpuLabel.map!.addEventListener('dispose', () => released.push('old GPU texture'));
+      oldGpuLabel.addEventListener('dispose', () => released.push('old GPU material'));
+
+      palette.pruneLabels(after.root);
+
+      expect(released).toEqual(['old GPU texture', 'old GPU material']);
+      expect(new Set(palette.labels.values())).toEqual(new Set([dimm.material, newGpuLabel]));
+    } finally {
+      before.dispose();
+      after.dispose();
+      palette.dispose();
+    }
+  });
+
   it.each([
     ['arctic-acfre00134a', 240, 2, false],
     ['arctic-acfre00135a', 280, 2, true],

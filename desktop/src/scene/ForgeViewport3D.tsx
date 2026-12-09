@@ -623,16 +623,7 @@ export const ForgeViewport3D: React.FC<ForgeViewport3DProps> = ({
     // that no longer appears in the rebuilt assembly should release its texture.
     const palette = paletteRef.current ??= createForgeMaterialPalette(controlsStateRef.current.accentLighting);
     const assembled = buildAssembledPC(resolvedComponents, palette);
-    const printedMaterials = new Set<THREE.Material>();
-    assembled.root.traverse((child) => {
-      if (child instanceof THREE.Mesh && child.userData.surfacePrint) printedMaterials.add(child.material);
-    });
-    for (const [key, material] of palette.labels) {
-      if (printedMaterials.has(material)) continue;
-      material.map?.dispose();
-      material.dispose();
-      palette.labels.delete(key);
-    }
+    palette.pruneLabels(assembled.root);
 
     const clonedForCleanup: THREE.MeshStandardMaterial[] = [];
     for (const cat of CATEGORY_ORDER) {
