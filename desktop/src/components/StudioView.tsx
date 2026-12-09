@@ -47,6 +47,17 @@ const CAMERA_OPTIONS: Array<{ id: CameraPreset; labelUk: string }> = [
 const INSPECTOR_TABS = ['swap', 'diagnostics', 'upgrades'] as const;
 type InspectorTabId = (typeof INSPECTOR_TABS)[number];
 
+const SLOT_ACCUSATIVE_UK: Record<ComponentCategory, string> = {
+  CPU: 'процесор',
+  MOTHERBOARD: 'материнську плату',
+  GPU: 'відеокарту',
+  MEMORY: 'оперативну памʼять',
+  STORAGE: 'накопичувач',
+  PSU: 'блок живлення',
+  CASE: 'корпус',
+  COOLER: 'охолодження',
+};
+
 /** Isolated subscriber so 500ms telemetry updates NEVER re-render StudioView or WorkspaceView */
 const StudioTelemetryHud: React.FC = () => {
   const telemetry = useTelemetryValue();
@@ -212,11 +223,11 @@ export const StudioView: React.FC = () => {
       {/* Left Architectural Build Rail */}
       <aside
         aria-label="Склад збірки ПК"
-        className="forge-panel forge-enter forge-panel-enter-left absolute top-4 bottom-16 left-4 z-20 flex w-[296px] flex-col overflow-hidden xl:bottom-4 xl:w-[328px]"
+        className="forge-panel forge-enter forge-panel-enter-left absolute top-4 bottom-16 left-4 z-20 flex w-[300px] flex-col overflow-hidden xl:bottom-4 xl:w-[332px]"
       >
         <div className="border-b border-[var(--border-subtle)] px-4 py-3.5">
           <div className="flex items-center justify-between gap-2">
-            <span className="text-[12.5px] font-semibold tracking-[0.12em] uppercase text-[var(--text-muted)]">
+            <span className="text-[12px] font-semibold tracking-[0.12em] uppercase text-[var(--text-muted)]">
               Конфігурація
             </span>
             <span className="rounded-[var(--radius-pill)] border border-[var(--accent-border)] bg-[var(--accent-muted)] px-2 py-0.5 font-mono text-[13px] font-semibold text-[var(--accent)]">
@@ -244,7 +255,7 @@ export const StudioView: React.FC = () => {
                   e.currentTarget.blur();
                 }
               }}
-              className="w-full truncate rounded-[8px] border border-transparent bg-transparent py-0.5 pr-7 text-[17px] font-semibold tracking-[-0.015em] text-[var(--text-primary)] transition-colors duration-150 hover:border-[var(--border-subtle)] hover:bg-white/[0.03] hover:px-2 focus:border-[var(--accent-border)] focus:bg-[var(--bg-canvas)] focus:px-2"
+              className="w-full truncate rounded-[var(--radius-control)] border border-transparent bg-transparent py-0.5 pr-7 text-[18px] font-semibold tracking-[-0.015em] text-[var(--text-primary)] transition-colors duration-150 hover:border-[var(--border-subtle)] hover:bg-white/[0.03] hover:px-2 focus:border-[var(--accent-border)] focus:bg-[var(--bg-canvas)] focus:px-2"
             />
             <Pencil
               className="pointer-events-none absolute right-2 h-3.5 w-3.5 text-[var(--text-muted)] opacity-0 transition-opacity duration-150 group-hover/title:opacity-75"
@@ -255,13 +266,13 @@ export const StudioView: React.FC = () => {
 
           <div className="mt-2 flex items-baseline justify-between gap-2">
             <div className="min-w-0">
-              <span className="font-mono text-[17px] font-semibold tracking-[-0.02em] text-[var(--text-primary)]">
+              <span className="font-mono text-[22px] font-bold tracking-[-0.02em] text-[var(--text-primary)]">
                 {budgetEvaluation.pricesAvailable && budgetEvaluation.knownTotalUah > 0
                   ? formatUah(budgetEvaluation.knownTotalUah)
                   : 'Ціна невідома'}
               </span>
               {budgetEvaluation.pricesAvailable && budgetEvaluation.knownTotalUah > 0 && (
-                <div className="mt-0.5 font-mono text-[12.5px] text-[var(--text-muted)]">
+                <div className="mt-0.5 font-mono text-[12px] text-[var(--text-muted)]">
                   {budgetEvaluation.weakestSource === 'LOCAL'
                     ? `ціна станом на ${formatIsoDateShortUk(budgetEvaluation.oldestObservedAt)}`
                     : budgetEvaluation.weakestSource === 'MANUAL'
@@ -273,7 +284,7 @@ export const StudioView: React.FC = () => {
                 </div>
               )}
               {budgetEvaluation.hasAgedLocalPrices && (
-                <div className="mt-0.5 font-mono text-[12.5px] text-amber-300">
+                <div className="mt-0.5 font-mono text-[12px] text-amber-300">
                   може бути неактуальною (&gt;30 дн.)
                 </div>
               )}
@@ -291,7 +302,7 @@ export const StudioView: React.FC = () => {
           </div>
 
           {budgetEvaluation.fitStatus !== 'NO_BUDGET' && (
-            <div className="mt-2 rounded-[8px] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 py-1.5 font-mono text-[13px] leading-snug">
+            <div className="mt-2 rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 py-1.5 font-mono text-[13px] leading-snug">
               <span
                 className={
                   budgetEvaluation.fitStatus === 'FITS'
@@ -348,12 +359,14 @@ export const StudioView: React.FC = () => {
                   className={`forge-pressable group flex w-full items-center justify-between gap-2.5 rounded-[var(--radius-control)] border px-2.5 py-1.5 text-left transition-colors duration-150 xl:py-2 ${
                     isSelected
                       ? 'border-[var(--accent-border)] bg-[var(--accent-muted)] shadow-[inset_0_1px_0_rgba(245,165,36,0.18)]'
-                      : 'border-transparent hover:border-[var(--border-subtle)] hover:bg-[var(--bg-surface)]'
+                      : !comp && !build.slots[cat]
+                        ? 'border-dashed border-[var(--border-strong)] hover:border-[var(--accent-border)] hover:bg-[var(--bg-surface)]'
+                        : 'border-transparent hover:border-[var(--border-subtle)] hover:bg-[var(--bg-surface)]'
                   }`}
                 >
                   <div className="flex min-w-0 items-center gap-2.5">
                     <div
-                      className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-[8px] border transition-colors duration-150 ${
+                      className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-[6px] border transition-colors duration-150 ${
                         isSelected
                           ? 'border-[var(--accent-border)] bg-[var(--bg-canvas)] text-[var(--accent)]'
                           : 'border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] group-hover:text-[var(--text-primary)]'
@@ -364,14 +377,14 @@ export const StudioView: React.FC = () => {
                     <div className="min-w-0">
                       <div className="flex items-center gap-1.5">
                         <span
-                          className={`text-[12.5px] font-medium tracking-[0.06em] uppercase ${
+                          className={`text-[12px] font-medium tracking-[0.08em] uppercase ${
                             isSelected ? 'text-[var(--accent)]' : 'text-[var(--text-muted)]'
                           }`}
                         >
                           {CATEGORY_META[cat].labelUk}
                         </span>
                         {catQty > 1 && (
-                          <span className="rounded-[5px] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-1 font-mono text-[12px] text-[var(--accent)]">
+                          <span className="rounded-[6px] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-1 font-mono text-[12px] text-[var(--accent)]">
                             ×{catQty}
                           </span>
                         )}
@@ -399,7 +412,11 @@ export const StudioView: React.FC = () => {
                             : 'font-normal text-[var(--text-secondary)]'
                         }`}
                       >
-                        {comp ? comp.name : build.slots[cat] ? `ID: ${build.slots[cat]}` : 'Не обрано'}
+                        {comp
+                          ? comp.name
+                          : build.slots[cat]
+                            ? `ID: ${build.slots[cat]}`
+                            : `Обрати ${SLOT_ACCUSATIVE_UK[cat]}`}
                       </div>
                     </div>
                   </div>
@@ -448,7 +465,7 @@ export const StudioView: React.FC = () => {
                 type="button"
                 onClick={() => updateSceneControls({ cameraPreset: cam.id })}
                 aria-pressed={active}
-                className={`forge-pressable shrink-0 whitespace-nowrap rounded-[8px] px-2.5 py-1 text-[14px] font-medium transition-colors duration-150 ${
+                className={`forge-pressable shrink-0 whitespace-nowrap rounded-[var(--radius-control)] px-2.5 py-1 text-[14px] font-medium transition-colors duration-150 ${
                   active
                     ? 'bg-[var(--bg-surface-hover)] text-[var(--text-primary)] shadow-[inset_0_0_0_1px_var(--border-strong)]'
                     : 'text-[var(--text-secondary)] hover:bg-white/[0.04] hover:text-[var(--text-primary)]'
@@ -559,7 +576,7 @@ export const StudioView: React.FC = () => {
                 onKeyDown={(e) => handleInspectorTabKeyDown(e, 'swap')}
                 aria-label={CATEGORY_META[selectedSlot].labelUk}
                 title={CATEGORY_META[selectedSlot].labelUk}
-                className={`forge-pressable min-w-0 flex-1 overflow-hidden text-ellipsis whitespace-nowrap rounded-[8px] px-2 py-1 text-[14.5px] font-medium transition-colors duration-150 xl:text-[15px] ${
+                className={`forge-pressable min-w-0 flex-1 overflow-hidden text-ellipsis whitespace-nowrap rounded-[var(--radius-control)] px-2 py-1 text-[15px] font-medium transition-colors duration-150 xl:text-[15px] ${
                   studioInspectorTab === 'swap'
                     ? 'bg-[var(--bg-surface-hover)] text-[var(--text-primary)] shadow-[inset_0_0_0_1px_var(--border-strong)]'
                     : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
@@ -580,7 +597,7 @@ export const StudioView: React.FC = () => {
                 tabIndex={studioInspectorTab === 'diagnostics' ? 0 : -1}
                 onClick={() => setStudioInspectorTab('diagnostics')}
                 onKeyDown={(e) => handleInspectorTabKeyDown(e, 'diagnostics')}
-                className={`forge-pressable flex shrink-0 items-center gap-1.5 rounded-[8px] px-2 py-1 text-[14.5px] font-medium transition-colors duration-150 xl:text-[15px] ${
+                className={`forge-pressable flex shrink-0 items-center gap-1.5 rounded-[var(--radius-control)] px-2 py-1 text-[15px] font-medium transition-colors duration-150 xl:text-[15px] ${
                   studioInspectorTab === 'diagnostics'
                     ? 'bg-[var(--bg-surface-hover)] text-[var(--text-primary)] shadow-[inset_0_0_0_1px_var(--border-strong)]'
                     : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
@@ -618,7 +635,7 @@ export const StudioView: React.FC = () => {
                 tabIndex={studioInspectorTab === 'upgrades' ? 0 : -1}
                 onClick={() => setStudioInspectorTab('upgrades')}
                 onKeyDown={(e) => handleInspectorTabKeyDown(e, 'upgrades')}
-                className={`forge-pressable shrink-0 rounded-[8px] px-2 py-1 text-[14.5px] font-medium transition-colors duration-150 xl:text-[15px] ${
+                className={`forge-pressable shrink-0 rounded-[var(--radius-control)] px-2 py-1 text-[15px] font-medium transition-colors duration-150 xl:text-[15px] ${
                   studioInspectorTab === 'upgrades'
                     ? 'bg-[var(--bg-surface-hover)] text-[var(--text-primary)] shadow-[inset_0_0_0_1px_var(--border-strong)]'
                     : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
@@ -631,7 +648,7 @@ export const StudioView: React.FC = () => {
               type="button"
               onClick={() => setStudioInspectorOpen(false)}
               aria-label="Згорнути інспектор"
-              className="forge-pressable flex h-8 w-8 items-center justify-center rounded-[8px] text-[var(--text-secondary)] transition-colors duration-150 hover:bg-[var(--bg-surface)] hover:text-[var(--text-primary)]"
+              className="forge-pressable flex h-8 w-8 items-center justify-center rounded-[var(--radius-control)] text-[var(--text-secondary)] transition-colors duration-150 hover:bg-[var(--bg-surface)] hover:text-[var(--text-primary)]"
               title="Згорнути інспектор"
             >
               <PanelRightClose className="h-4 w-4" aria-hidden="true" />
@@ -648,8 +665,8 @@ export const StudioView: React.FC = () => {
               {studioInspectorTab === 'swap' ? (
                 <div className="flex flex-col gap-3.5">
                   {experience === 'beginner' && (
-                    <div className="rounded-[var(--radius-control)] border border-[var(--accent-border)] bg-[var(--accent-muted)] p-3 text-[14.5px] leading-relaxed text-[var(--text-primary)]">
-                      <div className="text-[12.5px] font-semibold tracking-[0.1em] uppercase text-[var(--accent)]">
+                    <div className="rounded-[var(--radius-control)] border border-[var(--accent-border)] bg-[var(--accent-muted)] p-3 text-[15px] leading-relaxed text-[var(--text-primary)]">
+                      <div className="text-[12px] font-semibold tracking-[0.1em] uppercase text-[var(--accent)]">
                         Підказка новачку
                       </div>
                       <p className="mt-1">{CATEGORY_META[selectedSlot].descriptionUk}</p>
@@ -659,7 +676,7 @@ export const StudioView: React.FC = () => {
                   {currentComponent && currentPrice ? (
                     <div className="forge-surface p-3.5">
                       <div className="flex items-center justify-between gap-2">
-                        <span className="text-[12.5px] font-semibold tracking-[0.1em] uppercase text-[var(--accent)]">
+                        <span className="text-[12px] font-semibold tracking-[0.1em] uppercase text-[var(--accent)]">
                           Обраний компонент
                         </span>
                         <div className="flex items-center gap-1.5">
@@ -689,7 +706,7 @@ export const StudioView: React.FC = () => {
                         </div>
                       </div>
 
-                      <div className="mt-1.5 text-[16.5px] font-semibold tracking-[-0.01em] text-[var(--text-primary)]">
+                      <div className="mt-1.5 text-[18px] font-semibold tracking-[-0.01em] text-[var(--text-primary)]">
                         {currentComponent.name}
                       </div>
                       <p className="mt-1 text-[14px] leading-relaxed text-[var(--text-secondary)]">
@@ -698,10 +715,10 @@ export const StudioView: React.FC = () => {
 
                       <div className="mt-3 flex items-center justify-between gap-2 border-t border-[var(--border-subtle)] pt-2.5">
                         <div className="min-w-0">
-                          <span className="font-mono text-[17px] font-semibold text-[var(--text-primary)]">
+                          <span className="font-mono text-[18px] font-semibold text-[var(--text-primary)]">
                             {formatUah(currentPrice.unitPriceUah)}
                           </span>
-                          <div className="mt-0.5 font-mono text-[12.5px] text-[var(--text-muted)]">
+                          <div className="mt-0.5 font-mono text-[12px] text-[var(--text-muted)]">
                             {currentPrice.source === 'MANUAL'
                               ? `Вручну · ${formatObservedAt(currentPrice.timestamp)}`
                               : currentPrice.source === 'LOCAL'
@@ -711,12 +728,12 @@ export const StudioView: React.FC = () => {
                                   : `${currentPrice.seller ?? 'Ринок'} · ${formatObservedAt(currentPrice.timestamp)}`}
                           </div>
                           {currentPrice.isAgedOver30Days && (
-                            <div className="mt-0.5 font-mono text-[12.5px] text-amber-300">
+                            <div className="mt-0.5 font-mono text-[12px] text-amber-300">
                               може бути неактуальною
                             </div>
                           )}
                           {currentPrice.source === 'LIVE' && currentPrice.availabilityNoteUk && (
-                            <div className="font-mono text-[12.5px] text-[var(--text-secondary)]">
+                            <div className="font-mono text-[12px] text-[var(--text-secondary)]">
                               {currentPrice.availabilityNoteUk}
                             </div>
                           )}
@@ -737,7 +754,7 @@ export const StudioView: React.FC = () => {
                       <div className="mt-3 flex items-center gap-2 border-t border-[var(--border-subtle)] pt-2.5">
                         <label
                           htmlFor="forge-studio-manual-price"
-                          className="shrink-0 text-[12.5px] font-medium tracking-[0.06em] uppercase text-[var(--text-muted)]"
+                          className="shrink-0 text-[12px] font-medium tracking-[0.06em] uppercase text-[var(--text-muted)]"
                         >
                           Ручна ціна (₴)
                         </label>
@@ -782,7 +799,7 @@ export const StudioView: React.FC = () => {
                               savedManualPrice !== undefined ? String(savedManualPrice) : '',
                             );
                           }}
-                          className="min-w-0 flex-1 rounded-[8px] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 py-1.5 font-mono text-[14px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent-border)]"
+                          className="min-h-[40px] min-w-0 flex-1 rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2 font-mono text-[15px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent-border)]"
                         />
                         {savedManualPrice !== undefined && (
                           <button
@@ -813,7 +830,7 @@ export const StudioView: React.FC = () => {
                               return (
                                 <div
                                   key={`${row.seller}-${row.observedAt}-${row.priceUah}`}
-                                  className="flex items-center justify-between gap-2 rounded-[8px] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 py-1.5"
+                                  className="flex items-center justify-between gap-2 rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 py-1.5"
                                 >
                                   <div className="min-w-0">
                                     <div className="truncate text-[14px] font-medium text-[var(--text-primary)]">
@@ -825,7 +842,7 @@ export const StudioView: React.FC = () => {
                                     </div>
                                   </div>
                                   <div className="flex shrink-0 items-center gap-1.5">
-                                    <span className="font-mono text-[14.5px] font-semibold text-[var(--text-primary)]">
+                                    <span className="font-mono text-[15px] font-semibold text-[var(--text-primary)]">
                                       {formatUah(row.priceUah)}
                                     </span>
                                     {row.url && (
@@ -852,7 +869,7 @@ export const StudioView: React.FC = () => {
                         <div className="font-medium text-amber-200">
                           Незнайдений у каталозі компонент
                         </div>
-                        <div className="mt-0.5 truncate font-mono text-[13.5px] text-[var(--text-muted)]">
+                        <div className="mt-0.5 truncate font-mono text-[14px] text-[var(--text-muted)]">
                           ID: {build.slots[selectedSlot]}
                         </div>
                       </div>
@@ -861,21 +878,21 @@ export const StudioView: React.FC = () => {
                         onClick={() => selectComponent(selectedSlot, null)}
                         aria-label={`Очистити слот ${CATEGORY_META[selectedSlot].labelUk}`}
                         title="Прибрати компонент зі слота"
-                        className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[8px] text-[var(--text-muted)] transition-colors hover:bg-[var(--bg-canvas)] hover:text-red-300"
+                        className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[var(--radius-control)] text-[var(--text-muted)] transition-colors hover:bg-[var(--bg-canvas)] hover:text-red-300"
                       >
                         <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                       </button>
                     </div>
                   ) : (
-                    <div className="forge-surface flex items-start gap-2.5 p-3.5 text-[14.5px] leading-relaxed text-[var(--text-secondary)]">
-                      <div className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-[8px] border border-[var(--accent-border)] bg-[var(--accent-muted)] text-[var(--accent)]">
+                    <div className="forge-surface flex items-start gap-2.5 p-3.5 text-[15px] leading-relaxed text-[var(--text-secondary)]">
+                      <div className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-[var(--radius-control)] border border-[var(--accent-border)] bg-[var(--accent-muted)] text-[var(--accent)]">
                         <CategoryIcon category={selectedSlot} />
                       </div>
                       <div>
                         <div className="font-medium text-[var(--text-primary)]">
                           Слот «{CATEGORY_META[selectedSlot].labelUk}» порожній
                         </div>
-                        <p className="mt-0.5 text-[13.5px] text-[var(--text-muted)]">
+                        <p className="mt-0.5 text-[14px] text-[var(--text-muted)]">
                           Оберіть модель нижче, щоб встановити її в 3D-збірку.
                         </p>
                       </div>
@@ -883,7 +900,7 @@ export const StudioView: React.FC = () => {
                   )}
 
                   <div className="flex items-center justify-between gap-2 pt-0.5">
-                    <span className="whitespace-nowrap text-[12.5px] font-semibold tracking-[0.1em] uppercase text-[var(--text-muted)]">
+                    <span className="whitespace-nowrap text-[12px] font-semibold tracking-[0.1em] uppercase text-[var(--text-muted)]">
                       <span className="xl:hidden">Моделі ({slotCandidates.length})</span>
                       <span className="hidden xl:inline">
                         Моделі в категорії ({slotCandidates.length})
@@ -937,10 +954,10 @@ export const StudioView: React.FC = () => {
                         >
                           <div className="flex items-start justify-between gap-2">
                             <div className="min-w-0">
-                              <div className="text-[15.5px] font-semibold leading-snug tracking-[-0.005em] text-[var(--text-primary)]">
+                              <div className="text-[15px] font-semibold leading-snug tracking-[-0.005em] text-[var(--text-primary)]">
                                 {item.name}
                               </div>
-                              <div className="mt-0.5 text-[13.5px] text-[var(--text-secondary)]">
+                              <div className="mt-0.5 text-[14px] text-[var(--text-secondary)]">
                                 {item.tierUk}
                               </div>
                             </div>
@@ -953,7 +970,7 @@ export const StudioView: React.FC = () => {
                               </span>
                             )}
                           </div>
-                          <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1 border-t border-[var(--border-subtle)] pt-2 font-mono text-[13.5px]">
+                          <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1 border-t border-[var(--border-subtle)] pt-2 font-mono text-[14px]">
                             <span className="text-[var(--text-muted)]">{specSummary}</span>
                             <span className="shrink-0 whitespace-nowrap text-right">
                               <span className="font-semibold text-[var(--text-primary)]">
@@ -989,7 +1006,7 @@ export const StudioView: React.FC = () => {
               {nextEmptySlot ? (
                 <button
                   type="button"
-                  className="forge-btn forge-btn-accent forge-pressable w-full !min-h-[44px] !text-[15.5px]"
+                  className="forge-btn forge-btn-accent forge-pressable w-full !min-h-[44px] !text-[15px]"
                   onClick={() => focusSlotIn3D(nextEmptySlot)}
                 >
                   <span>Далі: {CATEGORY_META[nextEmptySlot].labelUk}</span>
@@ -999,7 +1016,7 @@ export const StudioView: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setStudioInspectorTab('diagnostics')}
-                  className="forge-pressable flex w-full items-center justify-center gap-2 rounded-[var(--radius-control)] border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-center text-[14.5px] font-medium text-emerald-300 transition-colors duration-150 hover:border-emerald-500/45 hover:bg-emerald-500/15"
+                  className="forge-pressable flex w-full items-center justify-center gap-2 rounded-[var(--radius-control)] border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-center text-[15px] font-medium text-emerald-300 transition-colors duration-150 hover:border-emerald-500/45 hover:bg-emerald-500/15"
                 >
                   <Check className="h-4 w-4 shrink-0" aria-hidden="true" />
                   <span>Усі компоненти обрано — перевірте «Діагностику»</span>
@@ -1021,7 +1038,7 @@ export const StudioView: React.FC = () => {
               type="button"
               onClick={() => setLayout('workspace')}
               title="Перейти до Робочої області (Alt+2)"
-              className="shrink-0 rounded-[6px] px-1.5 py-0.5 font-mono text-[12.5px] text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-surface)] hover:text-[var(--text-primary)]"
+              className="shrink-0 rounded-[6px] px-1.5 py-0.5 font-mono text-[12px] text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-surface)] hover:text-[var(--text-primary)]"
             >
               <span className="hidden xl:inline">Каталог · </span>Alt+2
             </button>

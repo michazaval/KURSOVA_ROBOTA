@@ -130,7 +130,7 @@ const CATEGORY_PLACEHOLDERS: Record<
 const FORM_ID = 'forge-catalog-component-form';
 
 const BASE_INPUT_CLASS =
-  'w-full rounded-[9px] border bg-[var(--bg-canvas)] px-3 py-2 font-mono text-[14.5px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-60';
+  'min-h-[40px] w-full rounded-[var(--radius-control)] border bg-[var(--bg-canvas)] px-3 py-2 font-mono text-[15px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-60';
 
 function inputClass(hasError?: boolean): string {
   return `${BASE_INPUT_CLASS} ${
@@ -141,13 +141,13 @@ function inputClass(hasError?: boolean): string {
 }
 
 const LABEL_CLASS =
-  'text-[12.5px] font-medium tracking-[0.06em] uppercase text-[var(--text-secondary)]';
+  'text-[12px] font-medium tracking-[0.06em] uppercase text-[var(--text-secondary)]';
 
 const SECTION_HEADING_CLASS =
   'text-[13px] font-semibold tracking-[0.08em] uppercase text-[var(--accent)]';
 
 const SUBGROUP_LABEL_CLASS =
-  'text-[12.5px] font-medium text-[var(--text-muted)]';
+  'text-[12px] font-medium text-[var(--text-muted)]';
 
 const FOCUSABLE_SELECTOR =
   'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
@@ -469,8 +469,9 @@ function mapApiErrorToField(
 
 const FieldErrorText: React.FC<{ id: string; message?: string }> = ({ id, message }) =>
   message ? (
-    <p id={id} role="alert" className="text-[13px] leading-snug text-red-300">
-      {message}
+    <p id={id} role="alert" className="flex items-start gap-1.5 text-[13px] leading-snug text-red-300">
+      <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+      <span>{message}</span>
     </p>
   ) : null;
 
@@ -479,14 +480,14 @@ const InlineProblemBanner: React.FC<{
 }> = ({ error }) => (
   <div
     role="alert"
-    className="flex flex-col gap-1.5 rounded-[var(--radius-control)] border border-red-400/40 bg-red-500/12 p-3.5 text-[14.5px] text-[var(--text-primary)]"
+    className="flex flex-col gap-1.5 rounded-[var(--radius-control)] border border-red-400/40 bg-red-500/12 p-3.5 text-[15px] text-[var(--text-primary)]"
   >
     <div className="flex flex-wrap items-center gap-2">
       <AlertCircle className="h-4 w-4 shrink-0 text-red-300" aria-hidden="true" />
       <span className="font-semibold text-red-200">Не вдалося зберегти</span>
       <span
         data-testid="rfc9457-error-code"
-        className="rounded-[6px] border border-red-400/40 bg-red-500/15 px-1.5 py-0.5 font-mono text-[12.5px] text-red-200"
+        className="rounded-[6px] border border-red-400/40 bg-red-500/15 px-1.5 py-0.5 font-mono text-[12px] text-red-200"
       >
         {error.code}
       </span>
@@ -914,7 +915,7 @@ export const CatalogCrudModal: React.FC<CatalogCrudModalProps> = ({
             onClick={onClose}
             aria-label="Закрити вікно каталогу"
             title="Закрити (Esc)"
-            className="forge-pressable flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] border border-transparent text-[var(--text-secondary)] transition-colors duration-150 hover:border-[var(--border-subtle)] hover:bg-[var(--bg-surface)] hover:text-[var(--text-primary)] disabled:cursor-not-allowed disabled:opacity-45"
+            className="forge-pressable flex h-9 w-9 shrink-0 items-center justify-center rounded-[var(--radius-control)] border border-transparent text-[var(--text-secondary)] transition-colors duration-150 hover:border-[var(--border-subtle)] hover:bg-[var(--bg-surface)] hover:text-[var(--text-primary)] disabled:cursor-not-allowed disabled:opacity-45"
           >
             <X className="h-4 w-4" aria-hidden="true" />
           </button>
@@ -959,7 +960,7 @@ export const CatalogCrudModal: React.FC<CatalogCrudModalProps> = ({
           )}
 
           {pendingRefresh && (
-            <div className="forge-surface flex flex-col items-start gap-3 p-4 text-[14.5px] text-[var(--text-secondary)]">
+            <div className="forge-surface flex flex-col items-start gap-3 p-4 text-[15px] text-[var(--text-secondary)]">
               <p>Натисніть кнопку нижче, щоб синхронізувати оновлений список каталогу.</p>
               <button
                 type="button"
@@ -988,7 +989,7 @@ export const CatalogCrudModal: React.FC<CatalogCrudModalProps> = ({
                     {CATEGORY_META[modal.component.category].labelUk}) з локального каталогу?
                   </p>
                   {modal.usedInBuild && (
-                    <p className="mt-3 rounded-[9px] border border-amber-400/40 bg-amber-500/12 p-3 text-[14px] text-amber-200">
+                    <p className="mt-3 rounded-[var(--radius-control)] border border-amber-400/40 bg-amber-500/12 p-3 text-[14px] text-amber-200">
                       Увага: цей компонент зараз обраний у поточній збірці. Після видалення його
                       потрібно прибрати зі слота або замінити на іншу модель.
                     </p>
@@ -1003,7 +1004,7 @@ export const CatalogCrudModal: React.FC<CatalogCrudModalProps> = ({
               {importSuccessUk && (
                 <div
                   role="status"
-                  className="forge-enter flex items-center gap-2 rounded-[var(--radius-control)] border border-emerald-500/35 bg-emerald-500/12 p-3 text-[14.5px] text-emerald-200"
+                  className="forge-enter flex items-center gap-2 rounded-[var(--radius-control)] border border-emerald-500/35 bg-emerald-500/12 p-3 text-[15px] text-emerald-200"
                 >
                   <CheckCircle2
                     className="h-4 w-4 shrink-0 text-[var(--status-pass)]"
@@ -1015,7 +1016,7 @@ export const CatalogCrudModal: React.FC<CatalogCrudModalProps> = ({
 
               <div className="forge-surface flex flex-wrap items-center justify-between gap-3 p-4">
                 <div className="min-w-0 flex-1">
-                  <div className="text-[15.5px] font-semibold text-[var(--text-primary)]">
+                  <div className="text-[15px] font-semibold text-[var(--text-primary)]">
                     Експорт поточного каталогу
                   </div>
                   <p className="mt-0.5 text-[14px] text-[var(--text-muted)]">
@@ -1041,7 +1042,7 @@ export const CatalogCrudModal: React.FC<CatalogCrudModalProps> = ({
               <div className="forge-surface flex flex-col gap-3.5 p-4">
                 <div className="flex flex-wrap items-center justify-between gap-2.5">
                   <div className="min-w-0 flex-1">
-                    <div className="text-[15.5px] font-semibold text-[var(--text-primary)]">
+                    <div className="text-[15px] font-semibold text-[var(--text-primary)]">
                       Атомарний імпорт каталогу JSON
                     </div>
                     <p className="mt-0.5 text-[14px] text-[var(--text-muted)]">
@@ -1074,14 +1075,14 @@ export const CatalogCrudModal: React.FC<CatalogCrudModalProps> = ({
                       type="button"
                       aria-pressed={importMode === 'ADD_ONLY'}
                       onClick={() => setImportMode('ADD_ONLY')}
-                      className={`forge-interactive rounded-[10px] border px-3 py-2.5 text-left transition-colors ${
+                      className={`forge-interactive rounded-[var(--radius-control)] border px-3 py-2.5 text-left transition-colors ${
                         importMode === 'ADD_ONLY'
                           ? 'border-[var(--accent-border)] bg-[var(--accent-muted)] text-[var(--text-primary)]'
                           : 'border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] hover:border-[var(--border-strong)]'
                       }`}
                     >
                       <div className="flex items-center justify-between gap-2">
-                        <span className="text-[14.5px] font-semibold text-[var(--text-primary)]">
+                        <span className="text-[15px] font-semibold text-[var(--text-primary)]">
                           Лише нові
                         </span>
                         <span className="font-mono text-[12px] text-[var(--text-muted)]">
@@ -1096,14 +1097,14 @@ export const CatalogCrudModal: React.FC<CatalogCrudModalProps> = ({
                       type="button"
                       aria-pressed={importMode === 'UPSERT'}
                       onClick={() => setImportMode('UPSERT')}
-                      className={`forge-interactive rounded-[10px] border px-3 py-2.5 text-left transition-colors ${
+                      className={`forge-interactive rounded-[var(--radius-control)] border px-3 py-2.5 text-left transition-colors ${
                         importMode === 'UPSERT'
                           ? 'border-[var(--accent-border)] bg-[var(--accent-muted)] text-[var(--text-primary)]'
                           : 'border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] hover:border-[var(--border-strong)]'
                       }`}
                     >
                       <div className="flex items-center justify-between gap-2">
-                        <span className="text-[14.5px] font-semibold text-[var(--text-primary)]">
+                        <span className="text-[15px] font-semibold text-[var(--text-primary)]">
                           Додати й оновити
                         </span>
                         <span className="font-mono text-[12px] text-[var(--text-muted)]">
@@ -1151,16 +1152,23 @@ export const CatalogCrudModal: React.FC<CatalogCrudModalProps> = ({
               <div
                 role="status"
                 aria-busy="true"
-                className="forge-surface flex items-center justify-center gap-2.5 py-12 text-[15px] text-[var(--text-secondary)]"
+                className="flex flex-col gap-4"
               >
-                <Loader2
-                  className="h-4 w-4 animate-spin text-[var(--accent)]"
-                  aria-hidden="true"
-                />
-                <span>Завантаження повних специфікацій із Java Core…</span>
+                <div className="flex items-center gap-2 text-[14px] text-[var(--text-secondary)]">
+                  <Loader2
+                    className="h-4 w-4 animate-spin text-[var(--accent)]"
+                    aria-hidden="true"
+                  />
+                  <span>Завантаження повних специфікацій із Java Core…</span>
+                </div>
+                <div className="forge-surface grid grid-cols-2 gap-3 p-4" aria-hidden="true">
+                  <div className="h-10 animate-pulse rounded-[var(--radius-control)] bg-white/[0.06] motion-reduce:animate-none" />
+                  <div className="h-10 animate-pulse rounded-[var(--radius-control)] bg-white/[0.06] motion-reduce:animate-none" />
+                  <div className="col-span-2 h-10 animate-pulse rounded-[var(--radius-control)] bg-white/[0.06] motion-reduce:animate-none" />
+                </div>
               </div>
             ) : editLoadFailed ? (
-              <div className="forge-surface flex flex-col items-start gap-3 p-4 text-[14.5px] text-[var(--text-secondary)]">
+              <div className="forge-surface flex flex-col items-start gap-3 p-4 text-[15px] text-[var(--text-secondary)]">
                 <p>Не вдалося завантажити поточні характеристики компонента для редагування.</p>
                 <button
                   type="button"
@@ -1182,7 +1190,7 @@ export const CatalogCrudModal: React.FC<CatalogCrudModalProps> = ({
                   <legend className="sr-only">Основна інформація</legend>
                   <div className="flex items-center justify-between gap-2">
                     <span className={SECTION_HEADING_CLASS}>Основна інформація</span>
-                    <span className="text-[12.5px] text-[var(--text-muted)]">
+                    <span className="text-[12px] text-[var(--text-muted)]">
                       * обов’язкові поля
                     </span>
                   </div>
@@ -1481,7 +1489,7 @@ export const CatalogCrudModal: React.FC<CatalogCrudModalProps> = ({
                               {MEMORY_TYPES.map((mt) => (
                                 <label
                                   key={mt}
-                                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-[7px] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 py-1.5 font-mono text-[13px] transition-colors hover:border-[var(--border-strong)]"
+                                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-[6px] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 py-1.5 font-mono text-[13px] transition-colors hover:border-[var(--border-strong)]"
                                 >
                                   <input
                                     type="checkbox"
@@ -2297,7 +2305,7 @@ export const CatalogCrudModal: React.FC<CatalogCrudModalProps> = ({
                             {FORM_FACTORS.map((ff) => (
                               <label
                                 key={ff}
-                                className="inline-flex cursor-pointer items-center gap-1.5 rounded-[7px] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 py-1.5 font-mono text-[13px] transition-colors hover:border-[var(--border-strong)]"
+                                className="inline-flex cursor-pointer items-center gap-1.5 rounded-[6px] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 py-1.5 font-mono text-[13px] transition-colors hover:border-[var(--border-strong)]"
                               >
                                 <input
                                   type="checkbox"
@@ -2323,7 +2331,7 @@ export const CatalogCrudModal: React.FC<CatalogCrudModalProps> = ({
                             {PSU_FORM_FACTORS.map((ff) => (
                               <label
                                 key={ff}
-                                className="inline-flex cursor-pointer items-center gap-1.5 rounded-[7px] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 py-1.5 font-mono text-[13px] transition-colors hover:border-[var(--border-strong)]"
+                                className="inline-flex cursor-pointer items-center gap-1.5 rounded-[6px] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 py-1.5 font-mono text-[13px] transition-colors hover:border-[var(--border-strong)]"
                               >
                                 <input
                                   type="checkbox"
@@ -2484,7 +2492,7 @@ export const CatalogCrudModal: React.FC<CatalogCrudModalProps> = ({
                         message={fieldErrors.sourceUrl?.messageUk}
                       />
                       {!fieldErrors.sourceUrl && form.verification === 'VERIFIED' && (
-                        <p id="cc-source-url-hint" className="text-[12.5px] text-amber-200">
+                        <p id="cc-source-url-hint" className="text-[12px] text-amber-200">
                           Для статусу «Перевірено» обов’язково вкажіть посилання на офіційну
                           специфікацію.
                         </p>

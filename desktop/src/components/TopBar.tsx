@@ -196,7 +196,7 @@ export const TopBar: React.FC = () => {
             onClick={() => setLayout('studio')}
             aria-pressed={layout === 'studio'}
             title="Студія (Alt+1)"
-            className={`forge-pressable flex items-center gap-1.5 rounded-[var(--radius-pill)] px-3 py-1 text-[14.5px] font-medium tracking-[-0.005em] transition-colors duration-150 xl:px-3.5 xl:text-[15px] ${
+            className={`forge-pressable flex items-center gap-1.5 rounded-[var(--radius-pill)] px-3 py-1 text-[15px] font-medium tracking-[-0.005em] transition-colors duration-150 xl:px-3.5 xl:text-[15px] ${
               layout === 'studio'
                 ? 'bg-[var(--bg-surface-hover)] text-[var(--text-primary)] shadow-[inset_0_0_0_1px_var(--border-strong),0_2px_8px_rgba(0,0,0,0.35)]'
                 : 'text-[var(--text-secondary)] hover:bg-white/[0.04] hover:text-[var(--text-primary)]'
@@ -210,7 +210,7 @@ export const TopBar: React.FC = () => {
             onClick={() => setLayout('workspace')}
             aria-pressed={layout === 'workspace'}
             title="Робоча область (Alt+2)"
-            className={`forge-pressable flex items-center gap-1.5 rounded-[var(--radius-pill)] px-3 py-1 text-[14.5px] font-medium tracking-[-0.005em] transition-colors duration-150 xl:px-3.5 xl:text-[15px] ${
+            className={`forge-pressable flex items-center gap-1.5 rounded-[var(--radius-pill)] px-3 py-1 text-[15px] font-medium tracking-[-0.005em] transition-colors duration-150 xl:px-3.5 xl:text-[15px] ${
               layout === 'workspace'
                 ? 'bg-[var(--bg-surface-hover)] text-[var(--text-primary)] shadow-[inset_0_0_0_1px_var(--border-strong),0_2px_8px_rgba(0,0,0,0.35)]'
                 : 'text-[var(--text-secondary)] hover:bg-white/[0.04] hover:text-[var(--text-primary)]'
@@ -234,7 +234,7 @@ export const TopBar: React.FC = () => {
             aria-label="Перемкнути режим Новачок / Експерт"
             aria-controls={guideOpen ? 'forge-beginner-guide' : undefined}
             aria-pressed={experience === 'beginner'}
-            className={`forge-btn forge-pressable hidden !min-h-[38px] !px-2.5 !py-1.5 text-[14.5px] lg:inline-flex xl:!px-3 ${
+            className={`forge-btn forge-pressable hidden !min-h-[38px] !px-2.5 !py-1.5 text-[15px] lg:inline-flex xl:!px-3 ${
               experience === 'beginner'
                 ? '!border-[var(--accent-border)] !bg-[var(--accent-muted)] !text-[var(--accent)] hover:!bg-[rgba(245,165,36,0.2)]'
                 : '!bg-transparent !border-transparent hover:!border-[var(--border-subtle)] hover:!bg-[var(--bg-surface)]'
@@ -262,7 +262,7 @@ export const TopBar: React.FC = () => {
             aria-label="Відкрити офлайн-гід та глосарій"
             aria-controls={guideOpen ? 'forge-beginner-guide' : undefined}
             aria-pressed={guideOpen}
-            className={`forge-btn forge-pressable !min-h-[38px] !px-2.5 !py-1.5 text-[14.5px] xl:!px-3 ${
+            className={`forge-btn forge-pressable !min-h-[38px] !px-2.5 !py-1.5 text-[15px] xl:!px-3 ${
               guideOpen
                 ? 'forge-btn-accent'
                 : '!bg-transparent !border-transparent hover:!border-[var(--border-subtle)] hover:!bg-[var(--bg-surface)]'
@@ -283,7 +283,7 @@ export const TopBar: React.FC = () => {
             disabled={!isReady}
             onClick={() => setBuildLibraryOpen(true)}
             aria-label="Мої збірки"
-            className="forge-btn forge-pressable !min-h-[38px] !px-3 !py-1.5 text-[14.5px] xl:!px-3.5"
+            className="forge-btn forge-pressable !min-h-[38px] !px-3 !py-1.5 text-[15px] xl:!px-3.5"
             title="Збережені збірки: відкрити, дублювати, видалити"
           >
             <FolderOpen
@@ -324,7 +324,7 @@ export const TopBar: React.FC = () => {
               aria-haspopup="menu"
               aria-expanded={moreOpen}
               aria-controls={moreOpen ? 'forge-more-actions' : undefined}
-              className={`forge-btn forge-pressable !min-h-[38px] !px-2.5 !py-1.5 text-[14.5px] xl:!px-3 ${
+              className={`forge-btn forge-pressable !min-h-[38px] !px-2.5 !py-1.5 text-[15px] xl:!px-3 ${
                 moreOpen
                   ? '!border-[var(--accent-border)] !bg-[var(--accent-muted)] !text-[var(--accent)]'
                   : ''
@@ -355,14 +355,14 @@ export const TopBar: React.FC = () => {
                   aria-label="Додаткові дії"
                   className="forge-enter forge-menu-enter absolute right-0 top-[calc(100%+8px)] z-50 flex w-[288px] flex-col rounded-[var(--radius-panel)] border border-[var(--border-strong)] bg-[var(--bg-elevated)] p-1.5 shadow-[var(--panel-shadow)] outline-none"
                 >
-                  <div className="px-2.5 pt-1.5 pb-1 text-[11.5px] font-semibold tracking-[0.1em] uppercase text-[var(--text-muted)]">
+                  <div className="px-2.5 pt-1.5 pb-1 text-[12px] font-semibold tracking-[0.1em] uppercase text-[var(--text-muted)]">
                     Файли та дані
                   </div>
                   <button
                     type="button"
                     role="menuitem"
                     disabled={!isReady}
-                    className="flex min-h-[38px] w-full items-center gap-2.5 rounded-[10px] px-2.5 py-2 text-left text-[14.5px] font-medium text-[var(--text-primary)] transition-colors duration-150 hover:bg-[var(--bg-surface-hover)] disabled:cursor-not-allowed disabled:opacity-45"
+                    className="flex min-h-[38px] w-full items-center gap-2.5 rounded-[var(--radius-control)] px-2.5 py-2 text-left text-[15px] font-medium text-[var(--text-primary)] transition-colors duration-150 hover:bg-[var(--bg-surface-hover)] disabled:cursor-not-allowed disabled:opacity-45"
                     onClick={() => {
                       closeMoreActions(false);
                       jsonInputRef.current?.click();
@@ -379,7 +379,7 @@ export const TopBar: React.FC = () => {
                     type="button"
                     role="menuitem"
                     disabled={!isReady}
-                    className="flex min-h-[38px] w-full items-center gap-2.5 rounded-[10px] px-2.5 py-2 text-left text-[14.5px] font-medium text-[var(--text-primary)] transition-colors duration-150 hover:bg-[var(--bg-surface-hover)] disabled:cursor-not-allowed disabled:opacity-45"
+                    className="flex min-h-[38px] w-full items-center gap-2.5 rounded-[var(--radius-control)] px-2.5 py-2 text-left text-[15px] font-medium text-[var(--text-primary)] transition-colors duration-150 hover:bg-[var(--bg-surface-hover)] disabled:cursor-not-allowed disabled:opacity-45"
                     onClick={() => {
                       closeMoreActions(false);
                       handleExport();
@@ -396,7 +396,7 @@ export const TopBar: React.FC = () => {
                     type="button"
                     role="menuitem"
                     disabled={!isReady}
-                    className="flex min-h-[38px] w-full items-center gap-2.5 rounded-[10px] px-2.5 py-2 text-left text-[14.5px] font-medium text-[var(--text-primary)] transition-colors duration-150 hover:bg-[var(--bg-surface-hover)] disabled:cursor-not-allowed disabled:opacity-45"
+                    className="flex min-h-[38px] w-full items-center gap-2.5 rounded-[var(--radius-control)] px-2.5 py-2 text-left text-[15px] font-medium text-[var(--text-primary)] transition-colors duration-150 hover:bg-[var(--bg-surface-hover)] disabled:cursor-not-allowed disabled:opacity-45"
                     onClick={() => {
                       closeMoreActions(false);
                       csvInputRef.current?.click();
@@ -413,7 +413,7 @@ export const TopBar: React.FC = () => {
 
                   <div className="my-1.5 h-px bg-[var(--border-subtle)]" role="separator" />
 
-                  <div className="px-2.5 pt-0.5 pb-1 text-[11.5px] font-semibold tracking-[0.1em] uppercase text-[var(--text-muted)]">
+                  <div className="px-2.5 pt-0.5 pb-1 text-[12px] font-semibold tracking-[0.1em] uppercase text-[var(--text-muted)]">
                     Доступність і режим
                   </div>
                   <button
@@ -421,7 +421,7 @@ export const TopBar: React.FC = () => {
                     role="menuitemcheckbox"
                     aria-checked={experience === 'beginner'}
                     disabled={!isReady}
-                    className="flex min-h-[38px] w-full items-center justify-between gap-2 rounded-[10px] px-2.5 py-2 text-left text-[14.5px] font-medium text-[var(--text-primary)] transition-colors duration-150 hover:bg-[var(--bg-surface-hover)] disabled:cursor-not-allowed disabled:opacity-45 lg:hidden"
+                    className="flex min-h-[38px] w-full items-center justify-between gap-2 rounded-[var(--radius-control)] px-2.5 py-2 text-left text-[15px] font-medium text-[var(--text-primary)] transition-colors duration-150 hover:bg-[var(--bg-surface-hover)] disabled:cursor-not-allowed disabled:opacity-45 lg:hidden"
                     onClick={() => {
                       handleToggleExperience();
                       closeMoreActions(false);
@@ -457,7 +457,7 @@ export const TopBar: React.FC = () => {
                     type="button"
                     role="menuitemcheckbox"
                     aria-checked={reducedMotion}
-                    className="flex min-h-[38px] w-full items-center justify-between gap-2 rounded-[10px] px-2.5 py-2 text-left text-[14.5px] font-medium text-[var(--text-primary)] transition-colors duration-150 hover:bg-[var(--bg-surface-hover)]"
+                    className="flex min-h-[38px] w-full items-center justify-between gap-2 rounded-[var(--radius-control)] px-2.5 py-2 text-left text-[15px] font-medium text-[var(--text-primary)] transition-colors duration-150 hover:bg-[var(--bg-surface-hover)]"
                     onClick={() => setReducedMotion(!reducedMotion)}
                     title="Доступність; якість 3D не знижується"
                   >
@@ -542,7 +542,7 @@ export const TopBar: React.FC = () => {
               type="button"
               onClick={clearBuildImportError}
               aria-label="Закрити помилку імпорту збірки"
-              className="flex h-8 w-8 items-center justify-center rounded-[8px] text-[var(--text-secondary)] transition-colors hover:bg-white/10 hover:text-[var(--text-primary)]"
+              className="flex h-8 w-8 items-center justify-center rounded-[var(--radius-control)] text-[var(--text-secondary)] transition-colors hover:bg-white/10 hover:text-[var(--text-primary)]"
             >
               <X className="h-4 w-4" aria-hidden="true" />
             </button>
@@ -584,7 +584,7 @@ export const TopBar: React.FC = () => {
               type="button"
               onClick={clearCsvImportError}
               aria-label="Закрити помилку імпорту CSV"
-              className="flex h-8 w-8 items-center justify-center rounded-[8px] text-[var(--text-secondary)] transition-colors hover:bg-white/10 hover:text-[var(--text-primary)]"
+              className="flex h-8 w-8 items-center justify-center rounded-[var(--radius-control)] text-[var(--text-secondary)] transition-colors hover:bg-white/10 hover:text-[var(--text-primary)]"
             >
               <X className="h-4 w-4" aria-hidden="true" />
             </button>

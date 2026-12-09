@@ -123,7 +123,7 @@ export function BuildLibraryDialog({ onClose }: { onClose: () => void }) {
             aria-label="Закрити"
             disabled={pending}
             onClick={close}
-            className="forge-pressable flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] border border-transparent text-[var(--text-secondary)] transition-colors duration-150 hover:border-[var(--border-subtle)] hover:bg-[var(--bg-surface)] hover:text-[var(--text-primary)] disabled:cursor-not-allowed disabled:opacity-45"
+            className="forge-pressable flex h-9 w-9 shrink-0 items-center justify-center rounded-[var(--radius-control)] border border-transparent text-[var(--text-secondary)] transition-colors duration-150 hover:border-[var(--border-subtle)] hover:bg-[var(--bg-surface)] hover:text-[var(--text-primary)] disabled:cursor-not-allowed disabled:opacity-45"
             title="Закрити (Esc)"
           >
             <X className="h-4 w-4" aria-hidden="true" />
@@ -135,7 +135,7 @@ export function BuildLibraryDialog({ onClose }: { onClose: () => void }) {
           {error && (
             <div
               role="alert"
-              className="mb-4 flex items-start justify-between gap-3 rounded-[var(--radius-control)] border border-red-400/40 bg-red-500/12 p-3.5 text-[14.5px] leading-relaxed"
+              className="mb-4 flex items-start justify-between gap-3 rounded-[var(--radius-control)] border border-red-400/40 bg-red-500/12 p-3.5 text-[15px] leading-relaxed"
             >
               <div className="flex items-start gap-2.5">
                 <AlertCircle
@@ -146,7 +146,7 @@ export function BuildLibraryDialog({ onClose }: { onClose: () => void }) {
               </div>
               <button
                 type="button"
-                className="forge-btn forge-pressable shrink-0 !min-h-[34px] !px-3 !py-1 text-[13.5px]"
+                className="forge-btn forge-pressable shrink-0 !min-h-[34px] !px-3 !py-1 text-[14px]"
                 disabled={pending}
                 onClick={() => {
                   setError('');
@@ -162,7 +162,7 @@ export function BuildLibraryDialog({ onClose }: { onClose: () => void }) {
           {notice && (
             <div
               role="status"
-              className="forge-enter mb-4 flex items-center gap-2 rounded-[var(--radius-control)] border border-emerald-500/35 bg-emerald-500/12 px-3.5 py-2.5 text-[14.5px] text-emerald-200"
+              className="forge-enter mb-4 flex items-center gap-2 rounded-[var(--radius-control)] border border-emerald-500/35 bg-emerald-500/12 px-3.5 py-2.5 text-[15px] text-emerald-200"
             >
               <CheckCircle2
                 className="h-4 w-4 shrink-0 text-[var(--status-pass)]"
@@ -219,13 +219,19 @@ export function BuildLibraryDialog({ onClose }: { onClose: () => void }) {
                 <div
                   role="status"
                   aria-busy="true"
-                  className="forge-surface flex items-center justify-center gap-2.5 py-10 text-[15px] text-[var(--text-secondary)]"
+                  className="flex flex-col gap-3"
                 >
-                  <Loader2
-                    className="h-4 w-4 animate-spin text-[var(--accent)]"
-                    aria-hidden="true"
-                  />
-                  <span>Завантаження збірок…</span>
+                  <div className="flex items-center gap-2 text-[14px] text-[var(--text-secondary)]">
+                    <Loader2
+                      className="h-4 w-4 animate-spin text-[var(--accent)]"
+                      aria-hidden="true"
+                    />
+                    <span>Завантаження збірок…</span>
+                  </div>
+                  <div className="flex flex-col gap-2" aria-hidden="true">
+                    <div className="forge-surface h-16 animate-pulse motion-reduce:animate-none" />
+                    <div className="forge-surface h-16 animate-pulse opacity-70 motion-reduce:animate-none" />
+                  </div>
                 </div>
               )}
 
@@ -260,7 +266,7 @@ export function BuildLibraryDialog({ onClose }: { onClose: () => void }) {
                       >
                         <div className="flex min-w-0 flex-1 items-start gap-3">
                           <div
-                            className={`mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] border ${
+                            className={`mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-[var(--radius-control)] border ${
                               isActive
                                 ? 'border-[var(--accent-border)] bg-[var(--bg-canvas)] text-[var(--accent)]'
                                 : 'border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-secondary)]'
@@ -272,7 +278,7 @@ export function BuildLibraryDialog({ onClose }: { onClose: () => void }) {
                             <div className="flex flex-wrap items-center gap-2">
                               <span
                                 id={rowTitleId}
-                                className="break-words text-[15.5px] font-semibold text-[var(--text-primary)]"
+                                className="break-words text-[15px] font-semibold text-[var(--text-primary)]"
                               >
                                 {row.name}
                               </span>
@@ -282,7 +288,7 @@ export function BuildLibraryDialog({ onClose }: { onClose: () => void }) {
                                 </span>
                               )}
                             </div>
-                            <div className="mt-0.5 font-mono text-[13.5px] text-[var(--text-secondary)]">
+                            <div className="mt-0.5 font-mono text-[14px] text-[var(--text-secondary)]">
                               Деталей: {row.itemCount}
                             </div>
                           </div>

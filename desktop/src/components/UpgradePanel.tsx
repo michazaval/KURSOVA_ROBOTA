@@ -134,7 +134,7 @@ export const UpgradePanel: React.FC = () => {
                 const check = validateBudgetInput(extraBudgetDraft);
                 setLocalInputError(check.ok ? null : check.errorUk);
               }}
-              className={`w-full rounded-[9px] border bg-[var(--bg-canvas)] px-3 py-2 font-mono text-[14.5px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] transition-colors duration-150 ${
+              className={`min-h-[40px] w-full rounded-[var(--radius-control)] border bg-[var(--bg-canvas)] px-3 py-2 font-mono text-[15px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] transition-colors duration-150 ${
                 localInputError
                   ? 'border-red-400/70 pr-9'
                   : 'border-[var(--border-subtle)] focus:border-[var(--accent-border)]'
@@ -158,9 +158,10 @@ export const UpgradePanel: React.FC = () => {
             <p
               id="forge-upgrade-budget-error"
               role="alert"
-              className="text-[13.5px] leading-snug text-red-300"
+              className="flex items-start gap-1.5 text-[13px] leading-snug text-red-300"
             >
-              {localInputError}
+              <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <span>{localInputError}</span>
             </p>
           )}
         </div>
@@ -169,7 +170,7 @@ export const UpgradePanel: React.FC = () => {
           <button
             type="submit"
             disabled={upgradeLoading}
-            className="forge-btn forge-btn-accent forge-pressable flex-1 whitespace-nowrap !min-h-[38px] !px-3 !py-1.5 text-[14.5px]"
+            className="forge-btn forge-btn-accent forge-pressable flex-1 whitespace-nowrap !min-h-[38px] !px-3 !py-1.5 text-[15px]"
           >
             {upgradeLoading ? (
               <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" aria-hidden="true" />
@@ -183,7 +184,7 @@ export const UpgradePanel: React.FC = () => {
               type="button"
               onClick={handleCancel}
               aria-label="Скасувати перегляд апгрейдів"
-              className="forge-btn forge-pressable shrink-0 whitespace-nowrap !min-h-[38px] !px-2.5 !py-1.5 text-[14.5px]"
+              className="forge-btn forge-pressable shrink-0 whitespace-nowrap !min-h-[38px] !px-2.5 !py-1.5 text-[15px]"
             >
               <X className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
               <span>Скасувати</span>
@@ -204,7 +205,7 @@ export const UpgradePanel: React.FC = () => {
           <button
             type="button"
             onClick={() => void handleFindUpgrades()}
-            className="forge-btn forge-pressable self-start !min-h-[34px] !px-3 !py-1 text-[13.5px]"
+            className="forge-btn forge-pressable self-start !min-h-[34px] !px-3 !py-1 text-[14px]"
           >
             Спробувати знову
           </button>
@@ -226,7 +227,7 @@ export const UpgradePanel: React.FC = () => {
           <button
             type="button"
             onClick={undoLastUpgrade}
-            className="forge-btn forge-pressable shrink-0 !min-h-[34px] !px-2.5 !py-1 text-[13.5px]"
+            className="forge-btn forge-pressable shrink-0 !min-h-[34px] !px-2.5 !py-1 text-[14px]"
           >
             <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
             <span>Повернути</span>
@@ -238,13 +239,19 @@ export const UpgradePanel: React.FC = () => {
         <div
           role="status"
           aria-busy="true"
-          className="forge-surface flex items-center gap-2.5 p-4 text-[14.5px] text-[var(--text-secondary)]"
+          className="forge-surface flex flex-col gap-3 p-4 text-[14px] text-[var(--text-secondary)]"
         >
-          <Loader2
-            className="h-4 w-4 shrink-0 animate-spin text-[var(--accent)]"
-            aria-hidden="true"
-          />
-          <span>Перевіряємо сумісні покращення для поточної збірки…</span>
+          <div className="flex items-center gap-2">
+            <Loader2
+              className="h-4 w-4 shrink-0 animate-spin text-[var(--accent)]"
+              aria-hidden="true"
+            />
+            <span>Перевіряємо сумісні покращення для поточної збірки…</span>
+          </div>
+          <div className="flex flex-col gap-2" aria-hidden="true">
+            <div className="h-4 w-2/3 animate-pulse rounded-[6px] bg-white/[0.08] motion-reduce:animate-none" />
+            <div className="h-12 w-full animate-pulse rounded-[var(--radius-control)] bg-white/[0.05] motion-reduce:animate-none" />
+          </div>
         </div>
       )}
 
@@ -266,7 +273,7 @@ export const UpgradePanel: React.FC = () => {
             upgradeResult.notes.map((note, idx) => (
               <div
                 key={idx}
-                className="rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2 text-[13.5px] leading-relaxed text-[var(--text-secondary)]"
+                className="rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2 text-[14px] leading-relaxed text-[var(--text-secondary)]"
               >
                 {note}
               </div>
@@ -279,18 +286,18 @@ export const UpgradePanel: React.FC = () => {
           )}
 
           {upgradeResult.proposals.length === 0 ? (
-            <div className="forge-surface flex flex-col gap-2.5 p-4 text-[14.5px] leading-relaxed">
+            <div className="forge-surface flex flex-col gap-2.5 p-4 text-[15px] leading-relaxed">
               <div className="font-medium text-[var(--text-primary)]">
                 Пропозицій апгрейду для поточної конфігурації не знайдено
               </div>
               {emptyNotes.length > 0 && (
-                <div className="flex flex-col gap-1 text-[13.5px] text-[var(--text-secondary)]">
+                <div className="flex flex-col gap-1 text-[14px] text-[var(--text-secondary)]">
                   {emptyNotes.map((note, idx) => (
                     <p key={idx}>{note}</p>
                   ))}
                 </div>
               )}
-              <p className="text-[13.5px] text-[var(--text-muted)]">
+              <p className="text-[14px] text-[var(--text-muted)]">
                 {hasBudgetFilter
                   ? 'Спробуйте збільшити ліміт вартості або шукати без обмеження бюджету.'
                   : 'Переконайтеся, що імпортовані локальні ціни актуальні, або заповніть порожні слоти.'}
@@ -318,7 +325,7 @@ export const UpgradePanel: React.FC = () => {
                 >
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-1.5">
-                      <span className="rounded-[6px] border border-[var(--accent-border)] bg-[var(--accent-muted)] px-1.5 py-0.5 font-mono text-[12.5px] font-semibold text-[var(--accent)]">
+                      <span className="rounded-[6px] border border-[var(--accent-border)] bg-[var(--accent-muted)] px-1.5 py-0.5 font-mono text-[12px] font-semibold text-[var(--accent)]">
                         #{prop.rank}
                       </span>
                       <span className="text-[13px] font-medium tracking-[0.06em] uppercase text-[var(--text-muted)]">
@@ -335,8 +342,8 @@ export const UpgradePanel: React.FC = () => {
                   </div>
 
                   {/* What changes: From -> To */}
-                  <div className="rounded-[9px] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2">
-                    <div className="truncate text-[13.5px] text-[var(--text-muted)]">
+                  <div className="rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2">
+                    <div className="truncate text-[14px] text-[var(--text-muted)]">
                       {fromComp ? fromComp.name : 'Порожній слот'}
                     </div>
                     <div className="mt-1 flex items-center gap-1.5 text-[15px] font-semibold text-[var(--text-primary)]">
@@ -359,7 +366,7 @@ export const UpgradePanel: React.FC = () => {
                           ? formatDeltaUah(prop.priceDeltaUah)
                           : 'Ціна невідома'}
                     </span>
-                    <span className="text-[12.5px] text-[var(--text-muted)]">
+                    <span className="text-[12px] text-[var(--text-muted)]">
                       {prop.priceSource === 'LOCAL'
                         ? `ціна станом на ${formatIsoDateShortUk(prop.priceAsOf)}`
                         : prop.priceSource === 'MANUAL'
@@ -371,7 +378,7 @@ export const UpgradePanel: React.FC = () => {
                   </div>
 
                   {prop.possiblyOutdated && (
-                    <div className="font-mono text-[12.5px] text-amber-300">
+                    <div className="font-mono text-[12px] text-amber-300">
                       може бути неактуальною (&gt;30 дн.)
                     </div>
                   )}
@@ -381,7 +388,7 @@ export const UpgradePanel: React.FC = () => {
                       {prop.gains.map((g) => (
                         <span
                           key={g.attribute}
-                          className="rounded-[6px] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2 py-0.5 font-mono text-[12.5px] text-[var(--text-secondary)]"
+                          className="rounded-[6px] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2 py-0.5 font-mono text-[12px] text-[var(--text-secondary)]"
                         >
                           {g.labelUk}: {g.from} → {g.to} (+{g.percent}%)
                         </span>

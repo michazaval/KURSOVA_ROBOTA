@@ -128,12 +128,12 @@ export const DiagnosticsPanel: React.FC<{ compact?: boolean }> = ({ compact = fa
           <span className="text-[13px] font-semibold tracking-[0.1em] uppercase text-[var(--text-muted)]">
             Діагностика
           </span>
-          <span className="rounded-[var(--radius-pill)] border border-zinc-500/25 bg-zinc-500/12 px-2.5 py-0.5 font-mono text-[12.5px] font-semibold text-zinc-300">
+          <span className="rounded-[var(--radius-pill)] border border-zinc-500/25 bg-zinc-500/12 px-2.5 py-0.5 font-mono text-[12px] font-semibold text-zinc-300">
             {isIdleEmpty ? 'ПОРОЖНЯ' : 'ОЧІКУВАННЯ'}
           </span>
         </div>
         {isIdleEmpty ? (
-          <div className="forge-surface flex flex-col gap-3 p-3.5 text-[14.5px] leading-relaxed text-[var(--text-secondary)]">
+          <div className="forge-surface flex flex-col gap-3 p-3.5 text-[15px] leading-relaxed text-[var(--text-secondary)]">
             <div className="flex items-start gap-2.5">
               <Layers
                 className="mt-0.5 h-4 w-4 shrink-0 text-[var(--accent)]"
@@ -166,7 +166,7 @@ export const DiagnosticsPanel: React.FC<{ compact?: boolean }> = ({ compact = fa
         ) : validationErrorUk ? (
           <div
             role="alert"
-            className="flex flex-col gap-2.5 rounded-[var(--radius-control)] border border-red-400/40 bg-red-500/12 p-3.5 text-[14.5px] leading-relaxed"
+            className="flex flex-col gap-2.5 rounded-[var(--radius-control)] border border-red-400/40 bg-red-500/12 p-3.5 text-[15px] leading-relaxed"
           >
             <div className="flex items-start gap-2">
               <XCircle
@@ -176,7 +176,7 @@ export const DiagnosticsPanel: React.FC<{ compact?: boolean }> = ({ compact = fa
               />
               <span className="font-medium text-red-200">{validationErrorUk}</span>
             </div>
-            <span className="text-[13.5px] text-[var(--text-secondary)]">
+            <span className="text-[14px] text-[var(--text-secondary)]">
               Локальні зміни збірки збережено — натисніть кнопку нижче, щоб відновити перевірку
               сумісності.
             </span>
@@ -193,13 +193,19 @@ export const DiagnosticsPanel: React.FC<{ compact?: boolean }> = ({ compact = fa
           <div
             role="status"
             aria-busy="true"
-            className="forge-surface flex items-center gap-2.5 p-3.5 text-[14.5px] text-[var(--text-secondary)]"
+            className="forge-surface flex flex-col gap-3 p-4 text-[14px] text-[var(--text-secondary)]"
           >
-            <Loader2
-              className="h-4 w-4 shrink-0 animate-spin text-[var(--accent)]"
-              aria-hidden="true"
-            />
-            <span>Синхронізація збірки з локальним Java Core…</span>
+            <div className="flex items-center gap-2">
+              <Loader2
+                className="h-4 w-4 shrink-0 animate-spin text-[var(--accent)]"
+                aria-hidden="true"
+              />
+              <span>Синхронізація збірки з локальним Java Core…</span>
+            </div>
+            <div className="flex flex-col gap-2" aria-hidden="true">
+              <div className="h-3.5 w-3/4 animate-pulse rounded-[6px] bg-white/[0.08] motion-reduce:animate-none" />
+              <div className="h-3.5 w-1/2 animate-pulse rounded-[6px] bg-white/[0.06] motion-reduce:animate-none" />
+            </div>
           </div>
         )}
       </section>
@@ -224,7 +230,7 @@ export const DiagnosticsPanel: React.FC<{ compact?: boolean }> = ({ compact = fa
             Діагностика
           </span>
           <span
-            className={`rounded-[var(--radius-pill)] border px-2.5 py-0.5 font-mono text-[12.5px] font-semibold ${overall.badgeClass}`}
+            className={`rounded-[var(--radius-pill)] border px-2.5 py-0.5 font-mono text-[12px] font-semibold ${overall.badgeClass}`}
             title={overall.labelUk}
           >
             {overall.label}
@@ -260,7 +266,7 @@ export const DiagnosticsPanel: React.FC<{ compact?: boolean }> = ({ compact = fa
 
       <div className="flex flex-col gap-2">
         {build.entries.length === 0 ? (
-          <div className="forge-surface flex flex-col gap-3 p-3.5 text-[14.5px] leading-relaxed text-[var(--text-secondary)]">
+          <div className="forge-surface flex flex-col gap-3 p-3.5 text-[15px] leading-relaxed text-[var(--text-secondary)]">
             <div className="flex items-start gap-2.5">
               <Layers
                 className="mt-0.5 h-4 w-4 shrink-0 text-[var(--accent)]"
@@ -341,7 +347,7 @@ export const DiagnosticsPanel: React.FC<{ compact?: boolean }> = ({ compact = fa
                       type="button"
                       onClick={() => handleInspect(issue)}
                       aria-label={`Показати вузол ${CATEGORY_META[issue.affectedSlots[0]].labelUk} у 3D`}
-                      className="forge-pressable flex h-8 w-8 shrink-0 items-center justify-center rounded-[8px] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] transition-colors duration-150 hover:border-[var(--border-strong)] hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)]"
+                      className="forge-pressable flex h-8 w-8 shrink-0 items-center justify-center rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] transition-colors duration-150 hover:border-[var(--border-strong)] hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)]"
                       title="Фокус на вузол у 3D"
                     >
                       <Eye className="h-3.5 w-3.5" strokeWidth={1.7} aria-hidden="true" />
