@@ -369,6 +369,24 @@ export function createStudioEnvironment(renderer: THREE.WebGLRenderer): StudioEn
   const envScene = new THREE.Scene();
   envScene.background = new THREE.Color(0x0b0e14);
 
+  // Soft-feathered studio softbox texture so solid side/front panels show a broad silky gradient, never a sharp white hotspot.
+  const softboxCanvas = document.createElement('canvas');
+  softboxCanvas.width = 256;
+  softboxCanvas.height = 256;
+  const sctx = softboxCanvas.getContext('2d');
+  if (sctx) {
+    sctx.clearRect(0, 0, 256, 256);
+    const grad = sctx.createRadialGradient(128, 128, 12, 128, 128, 126);
+    grad.addColorStop(0, 'rgba(255, 255, 255, 1.0)');
+    grad.addColorStop(0.45, 'rgba(255, 255, 255, 0.68)');
+    grad.addColorStop(0.78, 'rgba(255, 255, 255, 0.18)');
+    grad.addColorStop(1, 'rgba(255, 255, 255, 0.0)');
+    sctx.fillStyle = grad;
+    sctx.fillRect(0, 0, 256, 256);
+  }
+  const softboxTex = new THREE.CanvasTexture(softboxCanvas);
+  softboxTex.colorSpace = THREE.SRGBColorSpace;
+
   const makeSoftbox = (
     w: number,
     h: number,
@@ -379,6 +397,9 @@ export function createStudioEnvironment(renderer: THREE.WebGLRenderer): StudioEn
   ) => {
     const mat = new THREE.MeshBasicMaterial({
       color: new THREE.Color(colorHex).multiplyScalar(intensity),
+      alphaMap: softboxTex,
+      transparent: true,
+      depthWrite: false,
       side: THREE.DoubleSide,
     });
     const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat);
@@ -387,21 +408,22 @@ export function createStudioEnvironment(renderer: THREE.WebGLRenderer): StudioEn
     envScene.add(mesh);
   };
 
-  // Overhead sleek studio bank light — carves clean top-edge specular along chassis & GPU backplate.
-  makeSoftbox(9.0, 2.8, 0xf4f7fc, 1.55, [0, 6.2, -0.5]);
-  // Front-left cool studio fill strip — reveals metal & interior hardware without blowing out RAM.
-  makeSoftbox(3.2, 6.4, 0xe6eefb, 1.15, [-5.8, 2.4, 3.8]);
-  // Front-right neutral studio key fill.
-  makeSoftbox(4.6, 3.2, 0xf7f5f2, 0.78, [5.6, 2.8, 3.4]);
-  // Rear-left warm champagne rim strip (#FFE4BD) — restrained edge accent so dark steel stays graphite, not tan.
-  makeSoftbox(2.0, 7.2, OBSIDIAN_STAGE.rimColor, 1.75, [-5.4, 1.5, -4.8]);
-  // Rear-right cool rim strip — sharpens front-right bezel and Torrent intake slats.
-  makeSoftbox(2.2, 7.4, 0xe8f0ff, 2.35, [5.8, 2.1, -3.2]);
-  // Cool graphite floor bounce (replaces warm brown bounce).
-  makeSoftbox(9.5, 9.5, 0x1e2430, 0.62, [0, -5, 0], [0, 0, 0]);
+  // Broad, soft overhead studio bank — keeps horizontal PSU shroud dark graphite (no beige tint, no harsh hotspot).
+  makeSoftbox(14.0, 9.0, 0xe8effa, 1.08, [0, 6.8, 0.2]);
+  // Wide front-left cool studio fill bank — smooth gradient across solid side panels & brushed metal.
+  makeSoftbox(8.5, 8.5, 0xe2ebfa, 0.96, [-6.2, 2.2, 4.2]);
+  // Wide front-right neutral studio softbox — broad sheen across Define 7 / Focus 2 / Torrent front faces.
+  makeSoftbox(9.5, 7.5, 0xeef3fa, 0.82, [6.2, 2.2, 4.0]);
+  // Low-elevation warm champagne rim strip (#FFE4BD) — grazes rear-left vertical edges without warming upward PSU shroud.
+  makeSoftbox(3.4, 4.0, OBSIDIAN_STAGE.rimColor, 1.15, [-6.0, 0.55, -4.8]);
+  // Rear-right broad cool rim bank — clean silhouette separation on front-right bezel & intake slats.
+  makeSoftbox(4.8, 7.6, 0xe4edff, 1.55, [6.0, 1.9, -3.6]);
+  // Cool graphite floor bounce.
+  makeSoftbox(12.0, 12.0, 0x1a202c, 0.55, [0, -5, 0], [0, 0, 0]);
 
-  const envRT = pmrem.fromScene(envScene, 0.045);
+  const envRT = pmrem.fromScene(envScene, 0.06);
   pmrem.dispose();
+  softboxTex.dispose();
 
   envScene.traverse((obj) => {
     if (obj instanceof THREE.Mesh) {

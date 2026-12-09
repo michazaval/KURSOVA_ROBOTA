@@ -32,6 +32,8 @@ import {
   installSeatFraction,
   STUDIO_INTRO_DURATION_MS,
   STUDIO_INTRO_FRAME,
+  STUDIO_OVERLAY_ATTR,
+  STUDIO_OVERLAY_ROLE,
   stagePhase,
 } from './studioMotion';
 
@@ -54,7 +56,7 @@ const CAMERA_PRESETS: Record<
 const STUDIO_EXPOSURE = 1.16;
 const STUDIO_BACKDROP_URL = new URL('./assets/studio-cyclorama.webp', import.meta.url).href;
 
-interface SafeStageRect {
+export interface SafeStageRect {
   left: number;
   right: number;
   top: number;
@@ -76,7 +78,7 @@ const FRAMING_DIRECTIONS: Record<CameraPreset | 'exploded', THREE.Vector3> = {
   exploded: new THREE.Vector3(0.47, 0.26, 0.84).normalize(),
 };
 
-function measureSafeStageRect(
+export function measureSafeStageRect(
   container: HTMLElement,
   compact: boolean,
   fullW: number,
@@ -101,17 +103,17 @@ function measureSafeStageRect(
   let bottomInset = 0;
 
   if (main && canvasRect.width > 0 && canvasRect.height > 0) {
-    const leftRail = main.querySelector('aside[aria-label="Склад збірки ПК"]');
+    const leftRail = main.querySelector(`[${STUDIO_OVERLAY_ATTR}="${STUDIO_OVERLAY_ROLE.leftRail}"]`);
     if (leftRail) {
       const r = leftRail.getBoundingClientRect();
       if (r.width > 0) leftInset = Math.max(0, r.right - canvasRect.left);
     }
-    const rightInsp = main.querySelector('aside[aria-label="Інспектор компонента та діагностика"]');
+    const rightInsp = main.querySelector(`[${STUDIO_OVERLAY_ATTR}="${STUDIO_OVERLAY_ROLE.rightInspector}"]`);
     if (rightInsp) {
       const r = rightInsp.getBoundingClientRect();
       if (r.width > 0) rightInset = Math.max(0, canvasRect.right - r.left);
     }
-    const dock = main.querySelector('[role="toolbar"][aria-label="Керування 3D-сценою"]');
+    const dock = main.querySelector(`[${STUDIO_OVERLAY_ATTR}="${STUDIO_OVERLAY_ROLE.bottomDock}"]`);
     if (dock) {
       const r = dock.getBoundingClientRect();
       if (r.height > 0) bottomInset = Math.max(0, canvasRect.bottom - r.top);
@@ -137,7 +139,7 @@ function measureSafeStageRect(
   };
 }
 
-function applySafeViewOffset(
+export function applySafeViewOffset(
   camera: THREE.PerspectiveCamera,
   fullW: number,
   fullH: number,
@@ -226,7 +228,7 @@ function computeAssemblyBounds(
   return box;
 }
 
-function computeFramedPose(
+export function computeFramedPose(
   preset: CameraPreset,
   exploded: boolean,
   assembled: AssembledPCResult | null,
@@ -622,12 +624,12 @@ export const ForgeViewport3D: React.FC<ForgeViewport3DProps> = ({
     controls.addEventListener('start', onControlStart);
     controls.addEventListener('change', onControlChange);
 
-    // Cinema Studio Rig: neutral-cool key/fill + dual rim separation for dark chassis
-    const hemi = new THREE.HemisphereLight(0xeef3fa, 0x1e2430, 0.74);
+    // Cinema Studio Rig: neutral-cool daylight key/fill + low grazing warm rim + cool right kicker
+    const hemi = new THREE.HemisphereLight(0xeaf0f8, 0x1a202c, 0.72);
     scene.add(hemi);
 
-    const keyLight = new THREE.DirectionalLight(0xf8f6f2, 1.60);
-    keyLight.position.set(1.25, 2.75, 1.85);
+    const keyLight = new THREE.DirectionalLight(0xf2f5fa, 1.42);
+    keyLight.position.set(1.45, 2.55, 1.95);
     keyLight.castShadow = true;
     keyLight.shadow.mapSize.set(2048, 2048);
     keyLight.shadow.camera.near = 0.5;
@@ -641,18 +643,18 @@ export const ForgeViewport3D: React.FC<ForgeViewport3DProps> = ({
     keyLight.shadow.radius = 2.5;
     scene.add(keyLight);
 
-    const fillLight = new THREE.DirectionalLight(0xdce6f7, 0.76);
+    const fillLight = new THREE.DirectionalLight(0xdbe5f7, 0.78);
     fillLight.position.set(-1.9, 1.15, 1.65);
     scene.add(fillLight);
 
-    // Restrained warm champagne rim grazing rear-left edges without washing the horizontal PSU shroud in yellow
-    const rimLight = new THREE.DirectionalLight(OBSIDIAN_STAGE.rimColor, 1.32);
-    rimLight.position.set(-1.85, 0.92, -1.75);
+    // Low-elevation warm champagne rim (#FFE4BD) grazing rear-left vertical edges without warming horizontal PSU shroud
+    const rimLight = new THREE.DirectionalLight(OBSIDIAN_STAGE.rimColor, 1.05);
+    rimLight.position.set(-2.1, 0.28, -1.8);
     scene.add(rimLight);
 
     // Crisp cool rim kicker behind right to separate front bezel & intake slats cleanly from dark graphite
-    const backRimLight = new THREE.DirectionalLight(0xe2ecff, 1.32);
-    backRimLight.position.set(1.85, 1.05, -1.55);
+    const backRimLight = new THREE.DirectionalLight(0xe4edff, 1.22);
+    backRimLight.position.set(1.95, 0.95, -1.65);
     scene.add(backRimLight);
 
     const interiorLight = new THREE.PointLight(
