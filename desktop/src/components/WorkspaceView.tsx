@@ -1,7 +1,9 @@
 import React, { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  AlertTriangle,
   ArrowUpDown,
   Check,
+  CheckCircle2,
   ExternalLink,
   FileJson,
   FileSpreadsheet,
@@ -9,10 +11,12 @@ import {
   GitCompare,
   Info,
   Maximize2,
+  PackageOpen,
   Pencil,
   Plus,
   RotateCcw,
   Search,
+  SearchX,
   Trash2,
   X,
 } from 'lucide-react';
@@ -28,7 +32,7 @@ import {
   PARTIAL_PRICES_NEXT_ACTION_UK,
 } from '../data/emptyStateMessages';
 import { openSafeExternalUrl } from '../data/apiClient';
-import { CategoryIcon } from './Icons';
+import { CategoryIcon, StatusIndicatorIcon } from './Icons';
 import { DiagnosticsPanel, SEVERITY_STYLE } from './DiagnosticsPanel';
 import { UpgradePanel } from './UpgradePanel';
 import { CatalogCrudModal, type CatalogModalMode } from './CatalogCrudModal';
@@ -43,7 +47,7 @@ const STORAGE_INTERFACE_LABELS: Record<StorageInterface, string> = {
   SATA_35: 'SATA 3.5"',
 };
 
-function renderPrimarySpecs(item: ComponentDto): string {
+function getPrimarySpecChips(item: ComponentDto): string[] {
   const parts: string[] = [];
   if (item.specs.socket) parts.push(item.specs.socket);
   if (item.specs.cores) parts.push(`${item.specs.cores} ядер`);
@@ -66,7 +70,7 @@ function renderPrimarySpecs(item: ComponentDto): string {
   if (item.specs.wattageW)
     parts.push(`${item.specs.wattageW} Вт ${item.specs.efficiency ?? ''}`.trim());
   if (item.specs.tdpW) parts.push(`${item.specs.tdpW} Вт TDP`);
-  return parts.join(' · ');
+  return parts;
 }
 
 export const WorkspaceView: React.FC = () => {
@@ -177,17 +181,15 @@ export const WorkspaceView: React.FC = () => {
   );
 
   return (
-    <main className="forge-enter grid min-h-0 flex-1 grid-cols-[190px_minmax(0,1fr)_288px] overflow-hidden bg-[var(--bg-canvas)] xl:grid-cols-[224px_minmax(0,1fr)_340px] 2xl:grid-cols-[248px_minmax(0,1fr)_376px]">
+    <main className="forge-panel-enter grid min-h-0 flex-1 grid-cols-[204px_minmax(0,1fr)_300px] overflow-hidden bg-[var(--bg-canvas)] xl:grid-cols-[228px_minmax(0,1fr)_352px] 2xl:grid-cols-[248px_minmax(0,1fr)_388px]">
       {/* LEFT COLUMN: Categories + Technical Spec Filters for ALL 8 categories (FR03 + Claude PR #6) */}
       <aside
         aria-label="Категорії та фільтри каталогу"
         className="flex min-w-0 flex-col overflow-y-auto border-r border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-3 py-4 xl:px-4"
       >
-        <div className="mb-2.5 flex items-center justify-between">
-          <span className="text-[13px] font-medium tracking-[0.14em] uppercase text-[var(--text-muted)]">
-            Категорії
-          </span>
-          <span className="font-mono text-[13px] text-[var(--text-muted)]">
+        <div className="mb-2.5 flex items-center justify-between gap-2">
+          <span className="forge-kicker">Категорії</span>
+          <span className="rounded-full border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2 py-0.5 font-mono text-[12px] text-[var(--text-secondary)]">
             {CATEGORY_ORDER.filter((c) => build.slots[c]).length}/8
           </span>
         </div>
@@ -202,27 +204,42 @@ export const WorkspaceView: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => updateFilters({ category: cat })}
-                  className={`flex min-w-0 flex-1 items-center justify-between gap-1.5 rounded-[var(--radius-control)] border px-2 py-2 text-left text-[15px] transition-colors xl:px-3 ${
+                  className={`forge-pressable flex min-w-0 flex-1 items-center justify-between gap-1.5 rounded-[var(--radius-control)] border px-2.5 py-2 text-left text-[14px] xl:px-3 xl:text-[14.5px] ${
                     active
-                      ? 'border-[var(--accent-border)] bg-[var(--accent-muted)] text-[var(--text-primary)]'
+                      ? 'border-[var(--accent-border)] bg-[var(--accent-muted)] text-[var(--text-primary)] shadow-[inset_3px_0_0_var(--accent)]'
                       : 'border-transparent text-[var(--text-secondary)] hover:bg-[var(--bg-surface)] hover:text-[var(--text-primary)]'
                   }`}
                 >
                   <span className="flex min-w-0 items-center gap-2">
-                    <CategoryIcon category={cat} className="h-3.5 w-3.5 shrink-0" />
-                    <span className="font-medium">{CATEGORY_META[cat].labelUk}</span>
+                    <CategoryIcon
+                      category={cat}
+                      className={`h-3.5 w-3.5 shrink-0 ${active ? 'text-[var(--accent)]' : ''}`}
+                    />
+                    <span className="truncate font-medium">{CATEGORY_META[cat].labelUk}</span>
                   </span>
                   <span
-                    className={`shrink-0 font-mono text-[13px] ${
+                    className="flex shrink-0 items-center"
+                    title={
                       picked
-                        ? 'text-[var(--status-pass)]'
+                        ? `Обрано: ${picked.name}`
                         : slotId
-                          ? 'text-[var(--status-warning)]'
-                          : 'text-[var(--text-muted)]'
-                    }`}
-                    title={slotId && !picked ? `ID відсутній у каталозі: ${slotId}` : undefined}
+                          ? `ID відсутній у каталозі: ${slotId}`
+                          : 'Не обрано'
+                    }
                   >
-                    {picked ? '✓' : slotId ? '!' : '—'}
+                    {picked ? (
+                      <CheckCircle2
+                        className="h-3.5 w-3.5 text-[var(--status-pass)]"
+                        aria-hidden="true"
+                      />
+                    ) : slotId ? (
+                      <AlertTriangle
+                        className="h-3.5 w-3.5 text-[var(--status-warning)]"
+                        aria-hidden="true"
+                      />
+                    ) : (
+                      <span className="font-mono text-[12.5px] text-[var(--text-muted)]">—</span>
+                    )}
                   </span>
                 </button>
                 {slotId && (
@@ -231,7 +248,7 @@ export const WorkspaceView: React.FC = () => {
                     onClick={() => selectComponent(cat, null)}
                     aria-label={`Очистити слот ${CATEGORY_META[cat].labelUk}`}
                     title="Прибрати зі збірки"
-                    className="rounded-[8px] p-1.5 text-[var(--text-muted)] transition-colors hover:bg-[var(--bg-surface)] hover:text-[var(--status-conflict)]"
+                    className="forge-pressable shrink-0 rounded-[8px] p-1.5 text-[var(--text-muted)] hover:bg-[var(--bg-surface)] hover:text-[var(--status-conflict)]"
                   >
                     <Trash2 className="h-3.5 w-3.5" />
                   </button>
@@ -243,29 +260,32 @@ export const WorkspaceView: React.FC = () => {
 
         <div className="my-4 h-px bg-[var(--border-subtle)]" />
 
-        <div className="flex items-center justify-between">
-          <span className="flex items-center gap-1.5 text-[13px] font-medium tracking-[0.14em] uppercase text-[var(--text-muted)]">
-            <Filter className="h-3 w-3" />
-            Технічні фільтри
+        <div className="flex flex-wrap items-center justify-between gap-1.5">
+          <span className="flex items-center gap-1.5 text-[11.5px] font-semibold tracking-[0.06em] uppercase text-[var(--text-muted)]">
+            <Filter className="h-3 w-3 shrink-0" aria-hidden="true" />
+            <span>Технічні фільтри</span>
           </span>
           <button
             type="button"
             onClick={resetFilters}
-            className="flex items-center gap-1 text-[14px] text-[var(--text-muted)] transition-colors hover:text-[var(--text-primary)]"
+            className="forge-pressable flex items-center gap-1 rounded-[8px] px-1.5 py-0.5 text-[12.5px] text-[var(--text-muted)] hover:bg-[var(--bg-surface)] hover:text-[var(--text-primary)]"
           >
-            <RotateCcw className="h-3 w-3" />
-            Скинути
+            <RotateCcw className="h-3 w-3" aria-hidden="true" />
+            <span>Скинути</span>
           </button>
         </div>
 
-        <div className="mt-3.5 flex flex-col gap-3.5">
-          <label className="flex cursor-pointer items-center justify-between rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2">
-            <span className="text-[15px] text-[var(--text-primary)]">Приховати CONFLICT</span>
+        <div className="mt-3 flex flex-col gap-3.5">
+          <label className="forge-pressable flex cursor-pointer items-center justify-between gap-2 rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2 hover:border-[var(--border-strong)]">
+            <span className="text-[14px] font-medium text-[var(--text-primary)]">
+              Приховати CONFLICT
+            </span>
             <input
               type="checkbox"
+              aria-label="Приховати CONFLICT"
               checked={filters.compatibleOnly}
               onChange={(e) => updateFilters({ compatibleOnly: e.target.checked })}
-              className="h-3.5 w-3.5 accent-[var(--accent)]"
+              className="h-4 w-4 shrink-0 accent-[var(--accent)]"
             />
           </label>
 
@@ -699,27 +719,37 @@ export const WorkspaceView: React.FC = () => {
           </div>
         </div>
 
-        <div className="min-h-0 flex-1 overflow-y-auto px-3 py-4 xl:px-4 2xl:px-6">
+        <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4 xl:px-5 2xl:px-6">
           <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <h1 className="text-[18px] font-semibold tracking-[-0.015em] text-[var(--text-primary)]">
-                {CATEGORY_META[filters.category].labelUk}
-              </h1>
-              <p className="mt-0.5 text-[14.5px] text-[var(--text-muted)]">
-                Знайдено {filteredCatalog.length} позицій · Джерело: локальний Java Core API
-              </p>
+            <div className="flex items-center gap-3">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[12px] border border-[var(--accent-border)] bg-[var(--accent-muted)] text-[var(--accent)]">
+                <CategoryIcon category={filters.category} className="h-5 w-5" />
+              </div>
+              <div>
+                <div className="flex items-center gap-2">
+                  <h1 className="forge-display text-[21px] font-bold tracking-[-0.015em] text-[var(--text-primary)]">
+                    {CATEGORY_META[filters.category].labelUk}
+                  </h1>
+                  <span className="rounded-full border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 py-0.5 font-mono text-[12.5px] text-[var(--text-secondary)]">
+                    {filteredCatalog.length}
+                  </span>
+                </div>
+                <p className="mt-0.5 text-[13.5px] text-[var(--text-muted)]">
+                  Знайдено {filteredCatalog.length} позицій · Джерело: локальний Java Core API
+                </p>
+              </div>
             </div>
             <div className="flex flex-wrap items-center gap-2">
               {compareItems.length > 0 && (
                 <button type="button" onClick={clearCompare} className="forge-btn text-[14px]">
-                  <X className="h-3 w-3" />
+                  <X className="h-3.5 w-3.5" />
                   Очистити порівняння ({compareItems.length})
                 </button>
               )}
               <button
                 type="button"
                 onClick={() => setCatalogModal({ type: 'import-export' })}
-                className="forge-btn text-[14.5px]"
+                className="forge-btn text-[14px]"
                 title="Імпорт та експорт каталогу JSON (FR02)"
               >
                 <FileJson className="h-3.5 w-3.5 text-[var(--accent)]" />
@@ -730,7 +760,7 @@ export const WorkspaceView: React.FC = () => {
                 onClick={() =>
                   setCatalogModal({ type: 'create', initialCategory: filters.category })
                 }
-                className="forge-btn forge-btn-accent text-[14.5px]"
+                className="forge-btn forge-btn-accent text-[14px]"
                 title="Додати новий компонент до локального каталогу (FR02)"
               >
                 <Plus className="h-3.5 w-3.5" />
@@ -740,17 +770,20 @@ export const WorkspaceView: React.FC = () => {
           </div>
 
           {filteredCatalog.length === 0 ? (
-            <div className="forge-surface flex flex-col items-center justify-center gap-2.5 px-6 py-14 text-center">
+            <div className="forge-surface forge-panel-enter flex flex-col items-center justify-center gap-3 px-6 py-14 text-center">
               {categoryTotalCount === 0 ? (
                 <>
-                  <p className="text-[16px] font-medium text-[var(--text-primary)]">
+                  <div className="flex h-12 w-12 items-center justify-center rounded-full border border-[var(--border-strong)] bg-[var(--bg-elevated)] text-[var(--accent)]">
+                    <PackageOpen className="h-6 w-6" aria-hidden="true" />
+                  </div>
+                  <p className="forge-display text-[17px] font-semibold text-[var(--text-primary)]">
                     У категорії «{CATEGORY_META[filters.category].labelUk}» ще немає компонентів
                   </p>
-                  <p className="max-w-[440px] text-[15px] leading-relaxed text-[var(--text-muted)]">
+                  <p className="max-w-[440px] text-[14.5px] leading-relaxed text-[var(--text-muted)]">
                     Локальний каталог порожній для цієї категорії — додайте модель вручну або
                     імпортуйте каталог JSON.
                   </p>
-                  <div className="mt-2 flex flex-wrap items-center justify-center gap-2">
+                  <div className="mt-1 flex flex-wrap items-center justify-center gap-2">
                     <button
                       type="button"
                       onClick={() =>
@@ -773,17 +806,20 @@ export const WorkspaceView: React.FC = () => {
                 </>
               ) : (
                 <>
-                  <p className="text-[16px] font-medium text-[var(--text-primary)]">
+                  <div className="flex h-12 w-12 items-center justify-center rounded-full border border-[var(--border-strong)] bg-[var(--bg-elevated)] text-[var(--text-secondary)]">
+                    <SearchX className="h-6 w-6" aria-hidden="true" />
+                  </div>
+                  <p className="forge-display text-[17px] font-semibold text-[var(--text-primary)]">
                     {filters.query.trim()
                       ? `За запитом «${filters.query.trim()}» нічого не знайдено`
                       : 'За заданими фільтрами нічого не знайдено'}
                   </p>
-                  <p className="max-w-[460px] text-[15px] leading-relaxed text-[var(--text-muted)]">
+                  <p className="max-w-[460px] text-[14.5px] leading-relaxed text-[var(--text-muted)]">
                     {filters.compatibleOnly
                       ? `Увімкнено «Приховати CONFLICT»: серед моделей категорії (${categoryTotalCount} поз.) можуть бути приховані несумісні з поточною збіркою. Вимкніть цей перемикач або скиньте фільтри.`
                       : `У категорії доступно ${categoryTotalCount} поз. Спробуйте очистити пошуковий запит або послабити технічні обмеження.`}
                   </p>
-                  <div className="mt-2 flex flex-wrap items-center justify-center gap-2">
+                  <div className="mt-1 flex flex-wrap items-center justify-center gap-2">
                     <button
                       type="button"
                       onClick={resetFilters}
@@ -806,87 +842,74 @@ export const WorkspaceView: React.FC = () => {
             </div>
           ) : (
             <div
-              className="overflow-x-auto rounded-[var(--radius-panel)] border border-[var(--border-subtle)] bg-[var(--bg-elevated)] shadow-[var(--surface-shadow)]"
               role="region"
-              aria-label="Таблиця компонентів"
-              tabIndex={0}
+              aria-label="Каталог компонентів"
+              className="flex flex-col gap-3"
             >
-              <table className="w-full min-w-[560px] table-fixed border-collapse text-left text-[15px]">
-                <colgroup>
-                  <col className="w-[26%]" />
-                  <col className="w-[19%]" />
-                  <col className="w-[16%]" />
-                  <col className="w-[17%]" />
-                  <col className="w-[22%]" />
-                </colgroup>
-                <thead className="sticky top-0 z-10 backdrop-blur-md">
-                  <tr className="border-b border-[var(--border-subtle)] bg-[color-mix(in_srgb,var(--bg-canvas)_92%,transparent)] text-[12px] font-medium tracking-[0.04em] uppercase text-[var(--text-muted)] xl:text-[13px]">
-                    <th scope="col" className="px-2.5 py-3">Модель</th>
-                    <th scope="col" className="px-2.5 py-3">Параметри</th>
-                    <th scope="col" className="px-2.5 py-3">Сумісність</th>
-                    <th scope="col" className="px-2.5 py-3 text-right">Орієнтир (₴)</th>
-                    <th scope="col" className="px-2.5 py-3 text-right">Дія</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[var(--border-subtle)]">
-                  {filteredCatalog.map((item) => {
-                    const isSelected = build.slots[item.category] === item.id;
-                    const compatStatus = candidateCompatStatus.get(item.id) ?? 'UNKNOWN';
-                    const badgeStyle =
-                      compatStatus === 'CONFLICT'
-                        ? SEVERITY_STYLE.CONFLICT
-                        : compatStatus === 'NO_CONFLICT'
-                          ? {
-                              label: 'Без CONFLICT',
-                              colorVar: 'var(--accent)',
-                              bgClass: 'bg-[var(--accent-muted)] border-[var(--accent-border)]',
-                            }
-                          : SEVERITY_STYLE.UNKNOWN;
-                    const isCompared = compareIds.includes(item.id);
-                    const effPrice = resolveEffectiveComponentPrice(
-                      item,
-                      build.manualPrices,
-                      localPrices,
-                    );
+              {filteredCatalog.map((item) => {
+                const isSelected = build.slots[item.category] === item.id;
+                const compatStatus = candidateCompatStatus.get(item.id) ?? 'UNKNOWN';
+                const badgeStyle =
+                  compatStatus === 'CONFLICT'
+                    ? {
+                        label: SEVERITY_STYLE.CONFLICT.label,
+                        colorVar: SEVERITY_STYLE.CONFLICT.colorVar,
+                        bgClass: 'border-red-500/45 bg-red-500/14',
+                      }
+                    : compatStatus === 'NO_CONFLICT'
+                      ? {
+                          label: 'Без CONFLICT',
+                          colorVar: '#7dd3fc',
+                          bgClass: 'border-sky-400/40 bg-sky-400/12',
+                        }
+                      : {
+                          label: SEVERITY_STYLE.UNKNOWN.label,
+                          colorVar: SEVERITY_STYLE.UNKNOWN.colorVar,
+                          bgClass: 'border-slate-400/35 bg-slate-400/12',
+                        };
+                const isCompared = compareIds.includes(item.id);
+                const effPrice = resolveEffectiveComponentPrice(
+                  item,
+                  build.manualPrices,
+                  localPrices,
+                );
+                const specChips = getPrimarySpecChips(item);
 
-                    return (
-                      <tr
-                        key={item.id}
-                        className={`transition-colors ${
-                          isSelected
-                            ? 'bg-[var(--accent-muted)]'
-                            : 'hover:bg-[var(--bg-surface)]'
-                        }`}
-                      >
-                        <th scope="row" className="px-2.5 py-3.5 text-left [overflow-wrap:anywhere]">
-                          <div className="text-[16px] font-semibold tracking-[-0.005em] text-[var(--text-primary)]">
+                return (
+                  <article
+                    key={item.id}
+                    className={`forge-surface forge-interactive flex flex-col gap-3 p-4 ${
+                      isSelected
+                        ? 'border-[var(--accent-border)] bg-[color-mix(in_srgb,var(--accent)_9%,var(--bg-surface))] shadow-[inset_3px_0_0_var(--accent)]'
+                        : ''
+                    }`}
+                  >
+                    {/* Row 1: Identity + Price Block */}
+                    <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <h2 className="forge-display text-[16.5px] font-semibold tracking-[-0.01em] text-[var(--text-primary)] [overflow-wrap:anywhere]">
                             {item.name}
-                          </div>
-                          <div className="mt-0.5 text-[14px] font-normal text-[var(--text-muted)]">
-                            {item.tierUk}
-                          </div>
-                        </th>
-                        <td className="px-2.5 py-3.5 font-mono text-[14px] leading-relaxed text-[var(--text-secondary)]">
-                          {renderPrimarySpecs(item)}
-                        </td>
-                        <td className="px-2.5 py-3.5">
-                          <span
-                            title={
-                              compatStatus === 'NO_CONFLICT'
-                                ? 'Java What-If (compatibleWith): не створює критичного CONFLICT; остаточний вердикт PASS/WARNING/UNKNOWN обчислюється після додавання у збірку.'
-                                : undefined
-                            }
-                            className={`inline-flex items-center rounded-[var(--radius-pill)] border px-2.5 py-0.5 font-mono text-[13px] font-medium ${badgeStyle.bgClass}`}
-                            style={{ color: badgeStyle.colorVar }}
-                          >
-                            {badgeStyle.label}
-                          </span>
-                        </td>
-                        <td className="px-2.5 py-3.5 text-right">
-                          <div className="font-mono text-[15.5px] font-semibold text-[var(--text-primary)]">
-                            {formatUah(effPrice.unitPriceUah)}
-                          </div>
-                          <div className="mt-0.5 font-mono text-[12.5px] text-[var(--text-muted)]">
+                          </h2>
+                          {isSelected && (
+                            <span className="inline-flex items-center gap-1 rounded-full border border-[var(--accent-border)] bg-[var(--accent-muted)] px-2 py-0.5 font-mono text-[11.5px] font-medium text-[var(--accent)]">
+                              <Check className="h-3 w-3" aria-hidden="true" />
+                              У збірці
+                            </span>
+                          )}
+                        </div>
+                        <p className="mt-0.5 text-[13.5px] text-[var(--text-muted)]">
+                          {item.tierUk}
+                        </p>
+                      </div>
+
+                      {/* Clean Price Block */}
+                      <div className="flex shrink-0 flex-col items-end text-right">
+                        <div className="forge-metric text-[18px] font-bold text-[var(--text-primary)]">
+                          {formatUah(effPrice.unitPriceUah)}
+                        </div>
+                        <div className="mt-0.5 flex flex-wrap items-center justify-end gap-1.5 font-mono text-[12px] text-[var(--text-muted)]">
+                          <span>
                             {effPrice.source === 'MANUAL'
                               ? `Вручну · ${formatObservedAt(effPrice.timestamp)}`
                               : effPrice.source === 'LOCAL'
@@ -894,92 +917,130 @@ export const WorkspaceView: React.FC = () => {
                                 : effPrice.source === 'UNKNOWN'
                                   ? 'Немає ціни'
                                   : `${effPrice.seller ?? 'Ринок'} · ${formatObservedAt(effPrice.timestamp)}`}
-                          </div>
-                          {effPrice.isAgedOver30Days && (
-                            <div className="font-mono text-[12.5px] text-[var(--status-warning)]">
-                              може бути неактуальною
-                            </div>
-                          )}
-                          <div className="font-mono text-[12.5px] text-[var(--text-secondary)]">
+                          </span>
+                          <span className="rounded-[6px] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-1.5 py-0.5 text-[11px] text-[var(--text-secondary)]">
                             {effPrice.source}
                             {effPrice.source === 'LIVE' && effPrice.availabilityNoteUk
                               ? ` · ${effPrice.availabilityNoteUk}`
                               : ''}
+                          </span>
+                        </div>
+                        {effPrice.isAgedOver30Days && (
+                          <div className="mt-1 inline-flex items-center gap-1 font-mono text-[12px] text-[var(--status-warning)]">
+                            <AlertTriangle className="h-3 w-3 shrink-0" aria-hidden="true" />
+                            <span>може бути неактуальною</span>
                           </div>
-                        </td>
-                        <td className="px-2.5 py-3.5 text-right">
-                          <div className="inline-flex min-w-[84px] flex-wrap items-center justify-end gap-1.5">
-                            {effPrice.productUrl && (
-                              <button
-                                type="button"
-                                onClick={() => void handleOpenOfferUrl(effPrice.productUrl!)}
-                                aria-label={`Відкрити ${item.name} у магазині`}
-                                className="forge-btn !px-2 !py-1.5"
-                              >
-                                <ExternalLink className="h-3.5 w-3.5" />
-                              </button>
-                            )}
-                            <button
-                              type="button"
-                              onClick={() => setCatalogModal({ type: 'edit', component: item })}
-                              aria-label={`Редагувати ${item.name}`}
-                              title="Редагувати специфікації в каталозі (FR02)"
-                              className="forge-btn !px-2 !py-1.5"
-                            >
-                              <Pencil className="h-3.5 w-3.5" />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setCatalogModal({
-                                  type: 'delete',
-                                  component: item,
-                                  usedInBuild: build.entries.some((e) => e.componentId === item.id),
-                                })
-                              }
-                              aria-label={`Видалити ${item.name} з каталогу`}
-                              title="Видалити компонент із каталогу (FR02)"
-                              className="forge-btn !px-2 !py-1.5 hover:!border-red-500/40 hover:!text-[var(--status-conflict)]"
-                            >
-                              <Trash2 className="h-3.5 w-3.5" />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => toggleCompare(item.id)}
-                              aria-label={`Порівняти ${item.name}`}
-                              aria-pressed={isCompared}
-                              title="Додати до порівняння (до 3 моделей)"
-                              className={`forge-btn !px-2 !py-1.5 ${
-                                isCompared ? 'forge-btn-accent' : ''
-                              }`}
-                            >
-                              <GitCompare className="h-3.5 w-3.5" />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => selectComponent(item.category, item.id)}
-                              className={`forge-btn !py-1.5 ${
-                                isSelected ? 'forge-btn-accent' : ''
-                              }`}
-                            >
-                              {isSelected && <Check className="h-3.5 w-3.5" />}
-                              <span>{isSelected ? 'Обрано' : 'У збірку'}</span>
-                            </button>
-                          </div>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Row 2: Scannable Spec Chips + Immediate Non-Color-Only Compatibility Badge */}
+                    <div className="flex flex-wrap items-center justify-between gap-2.5">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {specChips.map((chip) => (
+                          <span
+                            key={chip}
+                            className="rounded-[8px] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2 py-0.5 font-mono text-[12.5px] text-[var(--text-secondary)]"
+                          >
+                            {chip}
+                          </span>
+                        ))}
+                      </div>
+
+                      <span
+                        title={
+                          compatStatus === 'NO_CONFLICT'
+                            ? 'Java What-If (compatibleWith): не створює критичного CONFLICT; остаточний вердикт PASS/WARNING/UNKNOWN обчислюється після додавання у збірку.'
+                            : compatStatus === 'CONFLICT'
+                              ? 'Java What-If: додавання цієї моделі створює критичний конфлікт сумісності.'
+                              : 'Сумісність іще не перевірена або бракує даних.'
+                        }
+                        className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[var(--radius-pill)] border px-2.5 py-1 font-mono text-[12.5px] font-semibold ${badgeStyle.bgClass}`}
+                        style={{ color: badgeStyle.colorVar }}
+                      >
+                        <StatusIndicatorIcon status={compatStatus} className="h-3.5 w-3.5 shrink-0" />
+                        <span>{badgeStyle.label}</span>
+                      </span>
+                    </div>
+
+                    {/* Row 3: Action Footer (quiet utility icons left, primary CTA right) */}
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border-subtle)] pt-3">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {effPrice.productUrl && (
+                          <button
+                            type="button"
+                            onClick={() => void handleOpenOfferUrl(effPrice.productUrl!)}
+                            aria-label={`Відкрити ${item.name} у магазині`}
+                            title="Відкрити пропозицію в магазині"
+                            className="forge-btn !min-h-[34px] !px-2.5 !py-1 text-[13px]"
+                          >
+                            <ExternalLink className="h-3.5 w-3.5" />
+                            <span className="hidden 2xl:inline">Магазин</span>
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => setCatalogModal({ type: 'edit', component: item })}
+                          aria-label={`Редагувати ${item.name}`}
+                          title="Редагувати специфікації в каталозі (FR02)"
+                          className="forge-btn !min-h-[34px] !px-2.5 !py-1 text-[13px]"
+                        >
+                          <Pencil className="h-3.5 w-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setCatalogModal({
+                              type: 'delete',
+                              component: item,
+                              usedInBuild: build.entries.some((e) => e.componentId === item.id),
+                            })
+                          }
+                          aria-label={`Видалити ${item.name} з каталогу`}
+                          title="Видалити компонент із каталогу (FR02)"
+                          className="forge-btn !min-h-[34px] !px-2.5 !py-1 text-[13px] hover:!border-red-500/40 hover:!text-[var(--status-conflict)]"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => toggleCompare(item.id)}
+                          aria-label={`Порівняти ${item.name}`}
+                          aria-pressed={isCompared}
+                          title="Додати до порівняння (до 3 моделей)"
+                          className={`forge-btn !min-h-[34px] !px-2.5 !py-1 text-[13px] ${
+                            isCompared ? 'forge-btn-accent' : ''
+                          }`}
+                        >
+                          <GitCompare className="h-3.5 w-3.5" />
+                          <span className="hidden xl:inline">
+                            {isCompared ? 'У порівнянні' : 'Порівняти'}
+                          </span>
+                        </button>
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={() => selectComponent(item.category, item.id)}
+                        className={`forge-btn !min-h-[36px] shrink-0 whitespace-nowrap !px-3.5 !py-1.5 text-[14px] ${
+                          isSelected ? 'forge-btn-accent' : ''
+                        }`}
+                      >
+                        {isSelected && <Check className="h-3.5 w-3.5" />}
+                        <span>{isSelected ? 'Обрано' : 'У збірку'}</span>
+                      </button>
+                    </div>
+                  </article>
+                );
+              })}
             </div>
           )}
 
           {/* Side-by-side comparison tray (up to 3 items) */}
           {compareItems.length > 0 && (
-            <div className="mt-5 rounded-[var(--radius-panel)] border border-[var(--accent-border)] bg-[var(--bg-elevated)] p-4">
+            <div className="forge-panel-enter mt-5 rounded-[var(--radius-panel)] border border-[var(--accent-border)] bg-[var(--bg-elevated)] p-4">
               <div className="mb-3 flex items-center justify-between">
-                <span className="text-[13.5px] font-medium tracking-[0.12em] uppercase text-[var(--accent)]">
+                <span className="forge-kicker text-[var(--accent)]">
                   Порівняння характеристик ({compareItems.length}/3)
                 </span>
               </div>
@@ -991,25 +1052,25 @@ export const WorkspaceView: React.FC = () => {
                     localPrices,
                   );
                   return (
-                    <div key={item.id} className="forge-surface flex flex-col gap-2 p-3">
+                    <div key={item.id} className="forge-surface forge-interactive flex flex-col gap-2 p-3">
                       <div className="flex items-start justify-between gap-2">
-                        <span className="text-[15px] font-semibold text-[var(--text-primary)]">
+                        <span className="forge-display text-[15px] font-semibold text-[var(--text-primary)]">
                           {item.name}
                         </span>
                         <button
                           type="button"
                           onClick={() => toggleCompare(item.id)}
                           aria-label={`Прибрати ${item.name} із порівняння`}
-                          className="text-[var(--text-muted)] transition-colors hover:text-[var(--text-primary)]"
+                          className="forge-pressable rounded-[6px] p-0.5 text-[var(--text-muted)] hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)]"
                         >
                           <X className="h-3.5 w-3.5" />
                         </button>
                       </div>
-                      <div className="flex items-baseline justify-between gap-2 font-mono text-[15px]">
+                      <div className="flex flex-wrap items-baseline justify-between gap-1 font-mono text-[15px]">
                         <span className="font-semibold text-[var(--accent)]">
                           {formatUah(effPrice.unitPriceUah)}
                         </span>
-                        <span className="text-[12.5px] text-[var(--text-muted)]">
+                        <span className="text-[12px] text-[var(--text-muted)]">
                           {effPrice.source === 'LOCAL'
                             ? `${effPrice.seller ?? 'Локальний'} · ціна станом на ${formatIsoDateShortUk(effPrice.timestamp)}`
                             : effPrice.source === 'MANUAL'
@@ -1018,14 +1079,22 @@ export const WorkspaceView: React.FC = () => {
                         </span>
                       </div>
                       {effPrice.isAgedOver30Days && (
-                        <div className="font-mono text-[12.5px] text-[var(--status-warning)]">
-                          може бути неактуальною
+                        <div className="inline-flex items-center gap-1 font-mono text-[12px] text-[var(--status-warning)]">
+                          <AlertTriangle className="h-3 w-3 shrink-0" aria-hidden="true" />
+                          <span>може бути неактуальною</span>
                         </div>
                       )}
-                      <div className="font-mono text-[13.5px] leading-relaxed text-[var(--text-secondary)]">
-                        {renderPrimarySpecs(item)}
+                      <div className="flex flex-wrap gap-1">
+                        {getPrimarySpecChips(item).map((chip) => (
+                          <span
+                            key={chip}
+                            className="rounded-[6px] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-1.5 py-0.5 font-mono text-[12px] text-[var(--text-secondary)]"
+                          >
+                            {chip}
+                          </span>
+                        ))}
                       </div>
-                      <p className="text-[14px] leading-relaxed text-[var(--text-muted)]">
+                      <p className="text-[13.5px] leading-relaxed text-[var(--text-muted)]">
                         {item.summaryUk}
                       </p>
                     </div>
@@ -1072,9 +1141,9 @@ export const WorkspaceView: React.FC = () => {
           <button
             type="button"
             onClick={() => setLayout('studio')}
-            className="forge-panel absolute right-3 bottom-3 z-10 flex items-center gap-1.5 px-3 py-1.5 text-[14px] font-medium text-[var(--text-primary)] transition-colors hover:border-[var(--accent-border)]"
+            className="forge-panel forge-pressable absolute right-3 bottom-3 z-10 flex items-center gap-1.5 px-3 py-1.5 text-[14px] font-medium text-[var(--text-primary)] transition-colors hover:border-[var(--accent-border)]"
           >
-            <Maximize2 className="h-3 w-3 text-[var(--accent)]" />
+            <Maximize2 className="h-3.5 w-3.5 text-[var(--accent)]" aria-hidden="true" />
             <span>Студія</span>
           </button>
         </div>
@@ -1093,13 +1162,13 @@ export const WorkspaceView: React.FC = () => {
                   e.currentTarget.blur();
                 }
               }}
-              className="w-full truncate rounded-[6px] border border-transparent bg-transparent text-[16px] font-semibold tracking-[-0.01em] text-[var(--text-primary)] hover:border-[var(--border-subtle)] focus:border-[var(--accent-border)] focus:px-1.5"
+              className="forge-display w-full truncate rounded-[6px] border border-transparent bg-transparent text-[16px] font-semibold tracking-[-0.015em] text-[var(--text-primary)] hover:border-[var(--border-subtle)] focus:border-[var(--accent-border)] focus:px-1.5"
             />
             <span
               title="3D-модель є орієнтовною візуалізацією габаритів (FR07)"
               className="shrink-0 text-[var(--text-muted)]"
             >
-              <Info className="h-3.5 w-3.5" />
+              <Info className="h-3.5 w-3.5" aria-hidden="true" />
             </span>
           </div>
 
@@ -1107,7 +1176,7 @@ export const WorkspaceView: React.FC = () => {
           <div className="mt-2.5 grid grid-cols-2 gap-2">
             <div className="flex flex-col gap-1">
               <label
-                className="text-[12.5px] font-medium tracking-[0.08em] uppercase text-[var(--text-muted)]"
+                className="text-[12px] font-semibold tracking-[0.08em] uppercase text-[var(--text-muted)]"
                 htmlFor="forge-budget-input"
               >
                 Бюджет (₴)
@@ -1120,14 +1189,14 @@ export const WorkspaceView: React.FC = () => {
                 placeholder="Напр. 90000"
                 value={build.budgetUah ?? ''}
                 onChange={(e) => setBudgetUah(e.target.value ? Number(e.target.value) : null)}
-                className="w-full rounded-[8px] border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 py-1 font-mono text-[14px] text-[var(--text-primary)]"
+                className="w-full rounded-[8px] border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 py-1.5 font-mono text-[14px] text-[var(--text-primary)]"
               />
             </div>
 
             {activeSlotComponentId ? (
               <div className="flex flex-col gap-1">
                 <label
-                  className="truncate text-[12.5px] font-medium tracking-[0.08em] uppercase text-[var(--text-muted)]"
+                  className="truncate text-[12px] font-semibold tracking-[0.08em] uppercase text-[var(--text-muted)]"
                   htmlFor="forge-manual-price-input"
                 >
                   Ручна · {CATEGORY_META[filters.category].shortUk}
@@ -1171,68 +1240,82 @@ export const WorkspaceView: React.FC = () => {
                     }
                     setManualDraft(savedManualPrice !== undefined ? String(savedManualPrice) : '');
                   }}
-                  className="w-full rounded-[8px] border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 py-1 font-mono text-[14px] text-[var(--text-primary)]"
+                  className="w-full rounded-[8px] border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 py-1.5 font-mono text-[14px] text-[var(--text-primary)]"
                   title="Внести ручну ціну (FR09: до 2 знаків після коми, переважає локальний файл цін)"
                 />
               </div>
             ) : (
-              <div className="flex items-end pb-1 text-[13.5px] text-[var(--text-muted)]">
+              <div className="flex items-end pb-1.5 text-[13px] leading-snug text-[var(--text-muted)]">
                 Оберіть слот для ручної ціни
               </div>
             )}
           </div>
 
-          {/* FR10 Zero-price state CTA or Budget Verdict */}
+          {/* FR10 Zero-price state CTA or Budget Verdict (non-color-only with StatusIndicatorIcon) */}
           {!budgetEvaluation.pricesAvailable ? (
-            <div className="mt-2 flex flex-col gap-1.5 rounded-[8px] border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 py-2">
+            <div className="forge-panel-enter mt-2.5 flex flex-col gap-1.5 rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-3 py-2">
               <div className="flex items-center justify-between gap-2">
-                <span className="font-mono text-[13px] text-[var(--status-unknown)]">
-                  бюджет не перевірено — немає цін
+                <span className="inline-flex items-center gap-1.5 font-mono text-[12.5px] font-medium text-[var(--status-unknown)]">
+                  <StatusIndicatorIcon status="UNKNOWN" className="h-3.5 w-3.5 shrink-0" />
+                  <span>бюджет не перевірено — немає цін</span>
                 </span>
                 <button
                   type="button"
                   onClick={() => csvInputRef.current?.click()}
-                  className="forge-btn shrink-0 !px-2 !py-1 text-[13.5px]"
+                  className="forge-btn shrink-0 !px-2 !py-1 text-[13px]"
                 >
-                  <FileSpreadsheet className="h-3 w-3 text-[var(--accent)]" />
+                  <FileSpreadsheet className="h-3.5 w-3.5 text-[var(--accent)]" aria-hidden="true" />
                   <span>Імпорт CSV</span>
                 </button>
               </div>
-              <span className="text-[13px] leading-snug text-[var(--text-muted)]">
+              <span className="text-[12.5px] leading-snug text-[var(--text-muted)]">
                 {NO_PRICES_NEXT_ACTION_UK}
               </span>
             </div>
           ) : (
             <>
               {budgetEvaluation.fitStatus !== 'NO_BUDGET' && (
-                <div className="mt-2 flex flex-col gap-1 rounded-[8px] border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 py-1.5">
-                  <div className="flex items-center justify-between gap-2 font-mono text-[13px]">
+                <div
+                  className={`forge-panel-enter mt-2.5 flex flex-col gap-1 rounded-[10px] border px-3 py-2 ${
+                    budgetEvaluation.fitStatus === 'FITS'
+                      ? 'border-emerald-400/30 bg-emerald-500/8'
+                      : budgetEvaluation.fitStatus === 'OVER'
+                        ? 'border-red-400/35 bg-red-500/10'
+                        : 'border-[var(--border-subtle)] bg-[var(--bg-elevated)]'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2 font-mono text-[12.5px]">
                     <span
-                      className={
+                      className={`inline-flex items-center gap-1.5 font-medium ${
                         budgetEvaluation.fitStatus === 'FITS'
                           ? 'text-[var(--status-pass)]'
                           : budgetEvaluation.fitStatus === 'OVER'
                             ? 'text-[var(--status-conflict)]'
                             : 'text-[var(--status-unknown)]'
-                      }
+                      }`}
                     >
-                      {budgetEvaluation.qualifierUk}
+                      <StatusIndicatorIcon
+                        status={budgetEvaluation.fitStatus}
+                        className="h-3.5 w-3.5 shrink-0"
+                      />
+                      <span>{budgetEvaluation.qualifierUk}</span>
                     </span>
-                    <span className="shrink-0 text-[var(--text-secondary)]">
+                    <span className="shrink-0 font-semibold text-[var(--text-primary)]">
                       {formatUah(budgetEvaluation.knownTotalUah)}
                     </span>
                   </div>
                   {budgetEvaluation.fitStatus === 'UNKNOWN' &&
                     budgetEvaluation.unpricedLineCount > 0 && (
-                      <span className="text-[13px] leading-snug text-[var(--text-muted)]">
+                      <span className="text-[12.5px] leading-snug text-[var(--text-muted)]">
                         {PARTIAL_PRICES_NEXT_ACTION_UK}
                       </span>
                     )}
                 </div>
               )}
               {budgetEvaluation.hasAgedLocalPrices && (
-                <div className="mt-1.5 font-mono text-[12.5px] text-[var(--status-warning)]">
-                  Частина локальних цін старша 30 днів — може бути неактуальною.
+                <div className="mt-1.5 inline-flex items-center gap-1.5 font-mono text-[12px] text-[var(--status-warning)]">
+                  <AlertTriangle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  <span>Частина локальних цін старша 30 днів — може бути неактуальною.</span>
                 </div>
               )}
             </>
@@ -1242,33 +1325,36 @@ export const WorkspaceView: React.FC = () => {
           {csvImportErrorUk && (
             <div
               role="alert"
-              className="mt-2 flex flex-col gap-1.5 rounded-[8px] border border-red-500/35 bg-red-500/10 px-2.5 py-2 text-[13.5px] leading-snug text-[var(--status-conflict)]"
+              className="forge-panel-enter mt-2.5 flex flex-col gap-1.5 rounded-[10px] border border-red-500/35 bg-red-500/10 px-3 py-2 text-[13px] leading-snug text-[var(--status-conflict)]"
             >
               <div className="flex items-start justify-between gap-2">
-                <span className="min-w-0 break-words font-mono">{csvImportErrorUk}</span>
+                <span className="inline-flex min-w-0 items-start gap-1.5 break-words font-mono">
+                  <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  <span>{csvImportErrorUk}</span>
+                </span>
                 <button
                   type="button"
                   onClick={clearCsvImportError}
                   aria-label="Закрити помилку імпорту CSV"
                   className="shrink-0 rounded-[4px] p-0.5 text-[var(--status-conflict)] opacity-80 transition-opacity hover:opacity-100"
                 >
-                  <X className="h-3 w-3" />
+                  <X className="h-3.5 w-3.5" aria-hidden="true" />
                 </button>
               </div>
-              <span className="text-[13px] text-[var(--text-secondary)]">
+              <span className="text-[12.5px] text-[var(--text-secondary)]">
                 {CSV_IMPORT_NEXT_ACTION_UK}
               </span>
               <button
                 type="button"
                 onClick={() => csvInputRef.current?.click()}
-                className="forge-btn self-start !px-2 !py-1 text-[13px]"
+                className="forge-btn self-start !px-2.5 !py-1 text-[13px]"
               >
                 Спробувати інший CSV
               </button>
             </div>
           )}
 
-          <div className="mt-2 flex items-center justify-between gap-2 text-[13px] text-[var(--text-muted)]">
+          <div className="mt-2.5 flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-[12.5px] text-[var(--text-muted)]">
             <span className="font-mono">
               Локальних цін: {localPrices.length}
               {budgetEvaluation.authority === 'JAVA_API' ? ' · Java FR09' : ''}
@@ -1276,7 +1362,7 @@ export const WorkspaceView: React.FC = () => {
             <button
               type="button"
               onClick={() => csvInputRef.current?.click()}
-              className="underline-offset-2 hover:text-[var(--text-primary)] hover:underline"
+              className="forge-pressable shrink-0 rounded-[6px] px-1.5 py-0.5 font-medium text-[var(--text-secondary)] underline-offset-2 hover:bg-[var(--bg-surface)] hover:text-[var(--text-primary)] hover:underline"
             >
               Імпорт CSV
             </button>
@@ -1293,17 +1379,17 @@ export const WorkspaceView: React.FC = () => {
         </div>
 
         <div className="grid grid-cols-2 divide-x divide-[var(--border-subtle)] border-b border-[var(--border-subtle)] bg-[var(--bg-canvas)]">
-          <div className="px-4 py-3">
-            <div className="text-[13px] font-medium tracking-[0.08em] uppercase text-[var(--text-muted)]">
+          <div className="min-w-0 px-3.5 py-3">
+            <div className="text-[12px] font-semibold tracking-[0.08em] uppercase text-[var(--text-muted)]">
               Відома сума
             </div>
-            <div className="mt-1 font-mono text-[17px] font-semibold text-[var(--text-primary)]">
+            <div className="mt-1 font-mono text-[17px] font-semibold leading-tight tracking-tight text-[var(--text-primary)]">
               {budgetEvaluation.pricesAvailable && budgetEvaluation.knownTotalUah > 0
                 ? formatUah(budgetEvaluation.knownTotalUah)
                 : 'Ціна невідома'}
             </div>
             {budgetEvaluation.pricesAvailable && budgetEvaluation.knownTotalUah > 0 && (
-              <div className="mt-0.5 font-mono text-[12.5px] text-[var(--text-muted)]">
+              <div className="mt-1 font-mono text-[11.5px] leading-snug text-[var(--text-muted)]">
                 {budgetEvaluation.weakestSource === 'LOCAL'
                   ? `ціна станом на ${formatIsoDateShortUk(budgetEvaluation.oldestObservedAt)}`
                   : budgetEvaluation.weakestSource === 'MANUAL'
@@ -1315,34 +1401,36 @@ export const WorkspaceView: React.FC = () => {
               </div>
             )}
           </div>
-          <div className="px-4 py-3">
-            <div className="text-[13px] font-medium tracking-[0.08em] uppercase text-[var(--text-muted)]">
+          <div className="min-w-0 px-3.5 py-3">
+            <div className="text-[12px] font-semibold tracking-[0.08em] uppercase text-[var(--text-muted)]">
               Живлення / Запас
             </div>
-            <div className="mt-1 font-mono text-[17px] font-semibold text-[var(--text-primary)]">
-              {validation && validation.estimatedPowerW !== null && validation.recommendedPsuW !== null ? (
-                <>
-                  {validation.estimatedPowerW} Вт{' '}
-                  <span className="text-[14px] font-normal text-[var(--text-muted)]">
-                    / БЖ ≥{validation.recommendedPsuW} Вт
-                  </span>
-                </>
-              ) : (
-                <span className="text-[15px] font-normal text-[var(--text-muted)]">Невідомо</span>
-              )}
-            </div>
+            {validation && validation.estimatedPowerW !== null && validation.recommendedPsuW !== null ? (
+              <>
+                <div className="mt-1 font-mono text-[17px] font-semibold leading-tight tracking-tight text-[var(--text-primary)]">
+                  {validation.estimatedPowerW} Вт
+                </div>
+                <div className="mt-1 font-mono text-[12px] leading-snug text-[var(--text-secondary)]">
+                  БЖ ≥ {validation.recommendedPsuW} Вт
+                </div>
+              </>
+            ) : (
+              <div className="mt-1 font-mono text-[15px] font-normal text-[var(--text-muted)]">
+                Невідомо
+              </div>
+            )}
           </div>
         </div>
 
-        <div className="flex items-center gap-1 border-b border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-4 py-2">
+        <div className="flex items-center gap-1 border-b border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3.5 py-2">
           <button
             type="button"
             onClick={() => setRightPanelTab('diagnostics')}
             aria-pressed={rightPanelTab === 'diagnostics'}
-            className={`rounded-[8px] px-3 py-1 text-[14.5px] font-medium transition-colors ${
+            className={`forge-pressable rounded-[8px] border px-3 py-1.5 text-[14px] font-medium transition-colors ${
               rightPanelTab === 'diagnostics'
-                ? 'bg-[var(--bg-surface-hover)] text-[var(--text-primary)]'
-                : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                ? 'border-[var(--accent-border)] bg-[var(--accent-muted)] text-[var(--text-primary)]'
+                : 'border-transparent text-[var(--text-secondary)] hover:bg-[var(--bg-surface)] hover:text-[var(--text-primary)]'
             }`}
           >
             Діагностика
@@ -1351,18 +1439,20 @@ export const WorkspaceView: React.FC = () => {
             type="button"
             onClick={() => setRightPanelTab('upgrades')}
             aria-pressed={rightPanelTab === 'upgrades'}
-            className={`rounded-[8px] px-3 py-1 text-[14.5px] font-medium transition-colors ${
+            className={`forge-pressable rounded-[8px] border px-3 py-1.5 text-[14px] font-medium transition-colors ${
               rightPanelTab === 'upgrades'
-                ? 'bg-[var(--bg-surface-hover)] text-[var(--text-primary)]'
-                : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                ? 'border-[var(--accent-border)] bg-[var(--accent-muted)] text-[var(--text-primary)]'
+                : 'border-transparent text-[var(--text-secondary)] hover:bg-[var(--bg-surface)] hover:text-[var(--text-primary)]'
             }`}
           >
             Апгрейд (FR14)
           </button>
         </div>
 
-        <div className="flex-1 overflow-y-auto p-4">
-          {rightPanelTab === 'diagnostics' ? <DiagnosticsPanel /> : <UpgradePanel />}
+        <div className="flex-1 overflow-y-auto p-3.5">
+          <div key={rightPanelTab} className="forge-tab-enter">
+            {rightPanelTab === 'diagnostics' ? <DiagnosticsPanel /> : <UpgradePanel />}
+          </div>
         </div>
       </aside>
     </main>
