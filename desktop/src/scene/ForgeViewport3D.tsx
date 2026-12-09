@@ -20,6 +20,15 @@ import {
   type StudioEnvironmentHandle,
 } from './materials';
 import { buildAssembledPC, type AssembledPCResult } from './components3d';
+import {
+  advanceStage,
+  EXPLODE_DURATION_MS,
+  GLASS_CLEAR_PHASE,
+  GLASS_DURATION_MS,
+  INSTALL_DURATION_MS,
+  INSTALL_TRAVEL,
+  stagePhase,
+} from './studioMotion';
 
 interface ForgeViewport3DProps {
   compact?: boolean;
@@ -83,7 +92,7 @@ export const ForgeViewport3D: React.FC<ForgeViewport3DProps> = ({
   const targetCamLookRef = useRef<THREE.Vector3 | null>(null);
   const assembledCameraRef = useRef<{ pos: THREE.Vector3; target: THREE.Vector3 } | null>(null);
   const explodeProgressRef = useRef(sceneControls.exploded ? 1 : 0);
-  const glassProgressRef = useRef(sceneControls.glassRemoved || sceneControls.exploded ? 1 : 0);
+  const glassProgressRef = useRef(sceneControls.glassRemoved ? 1 : 0);
 
   reducedMotionRef.current = reducedMotion;
   controlsStateRef.current = sceneControls;
@@ -133,7 +142,8 @@ export const ForgeViewport3D: React.FC<ForgeViewport3DProps> = ({
     if (!lastInstalledSlot) return;
     if (lastInstalledSlot.timestamp === handledInstallTsRef.current) return;
     handledInstallTsRef.current = lastInstalledSlot.timestamp;
-    if (!reducedMotionRef.current) {
+    installAnimRef.current = null;
+    if (!reducedMotionRef.current && INSTALL_TRAVEL[lastInstalledSlot.slot]) {
       installAnimRef.current = {
         slot: lastInstalledSlot.slot,
         startMs: performance.now(),
@@ -400,7 +410,7 @@ export const ForgeViewport3D: React.FC<ForgeViewport3DProps> = ({
       const sc = controlsStateRef.current;
       const assembled = assembledRef.current;
 
-      if (isReduced) installAnimRef.current = null;
+      if (isReduced || sc.exploded || explodeProgressRef.current > 0) installAnimRef.current = null;
       if (isReduced && !needsRenderRef.current && !targetCamPosRef.current) {
         return;
       }
@@ -434,22 +444,28 @@ export const ForgeViewport3D: React.FC<ForgeViewport3DProps> = ({
           }
         }
 
-        const targetExplode = sc.exploded ? 1 : 0;
-        const targetGlass = sc.glassRemoved || sc.exploded ? 1 : 0;
-        const lerpRate = isReduced ? 1 : 1 - Math.exp(-dt * 7.5);
-        explodeProgressRef.current += (targetExplode - explodeProgressRef.current) * lerpRate;
-        glassProgressRef.current += (targetGlass - glassProgressRef.current) * lerpRate;
+        explodeProgressRef.current = isReduced ? Number(sc.exploded) :
+          advanceStage(explodeProgressRef.current, sc.exploded, rawFrameMs, EXPLODE_DURATION_MS);
+        glassProgressRef.current = isReduced ? Number(sc.glassRemoved) :
+          advanceStage(glassProgressRef.current, sc.glassRemoved, rawFrameMs, GLASS_DURATION_MS);
 
+        const explodePlayhead = explodeProgressRef.current;
+        const parts = stagePhase(explodePlayhead, GLASS_CLEAR_PHASE, 1);
+        const glass = Math.max(stagePhase(explodePlayhead, 0, GLASS_CLEAR_PHASE),
+          stagePhase(glassProgressRef.current, 0, 1));
         if (assembled.glassPanel) {
-          assembled.glassPanel.position.z = glassProgressRef.current * 0.34;
-          assembled.glassPanel.visible = glassProgressRef.current < 0.96;
+          assembled.glassPanel.position.z = glass * 0.34;
+          assembled.glassPanel.visible = glass < 0.96;
         }
 
-        const installAnim = installAnimRef.current;
+        const install = installAnimRef.current;
+        let travelFraction = 0;
+        if (install) {
+          travelFraction = 1 - stagePhase(now - install.startMs, 0, INSTALL_DURATION_MS);
+          if (travelFraction === 0) installAnimRef.current = null;
+        }
         if (assembled.gpuPowerCable) {
-          assembled.gpuPowerCable.visible = !sc.exploded &&
-            explodeProgressRef.current < 0.015 &&
-            installAnim?.slot !== 'GPU';
+          assembled.gpuPowerCable.visible = parts === 0 && installAnimRef.current?.slot !== 'GPU';
         }
         for (const cat of CATEGORY_ORDER) {
           const grp = assembled.slotGroups[cat];
@@ -457,23 +473,13 @@ export const ForgeViewport3D: React.FC<ForgeViewport3DProps> = ({
           if (!grp || !base) continue;
 
           const exp = assembled.explodedOffsets[cat];
-          let x = base.x + exp.x * explodeProgressRef.current;
-          let y = base.y + exp.y * explodeProgressRef.current;
-          let z = base.z + exp.z * explodeProgressRef.current;
-
-          if (installAnim && installAnim.slot === cat) {
-            const t = Math.min((now - installAnim.startMs) / 540, 1);
-            const eased = 1 - Math.pow(1 - t, 3);
-            const inv = 1 - eased;
-            if (cat === 'CPU' || cat === 'MEMORY') {
-              y += inv * 0.085;
-              z += inv * 0.06;
-            } else if (cat !== 'CASE') {
-              z += inv * 0.16;
-            }
-            if (t >= 1) {
-              installAnimRef.current = null;
-            }
+          let x = base.x + exp.x * parts;
+          const y = base.y + exp.y * parts;
+          let z = base.z + exp.z * parts;
+          const travel = cat === install?.slot ? INSTALL_TRAVEL[cat] : undefined;
+          if (travel) {
+            x += travel[0] * travelFraction;
+            z += travel[1] * travelFraction;
           }
 
           grp.position.set(x, y, z);
@@ -613,12 +619,20 @@ export const ForgeViewport3D: React.FC<ForgeViewport3DProps> = ({
       scene.remove(assembledRef.current.root);
       assembledRef.current.dispose();
     }
-    paletteRef.current?.dispose();
-
-    const palette = createForgeMaterialPalette(controlsStateRef.current.accentLighting);
-    paletteRef.current = palette;
-
+    // Keep procedural finishes on the GPU between catalog picks. Only a printed label
+    // that no longer appears in the rebuilt assembly should release its texture.
+    const palette = paletteRef.current ??= createForgeMaterialPalette(controlsStateRef.current.accentLighting);
     const assembled = buildAssembledPC(resolvedComponents, palette);
+    const printedMaterials = new Set<THREE.Material>();
+    assembled.root.traverse((child) => {
+      if (child instanceof THREE.Mesh && child.userData.surfacePrint) printedMaterials.add(child.material);
+    });
+    for (const [key, material] of palette.labels) {
+      if (printedMaterials.has(material)) continue;
+      material.map?.dispose();
+      material.dispose();
+      palette.labels.delete(key);
+    }
 
     const clonedForCleanup: THREE.MeshStandardMaterial[] = [];
     for (const cat of CATEGORY_ORDER) {

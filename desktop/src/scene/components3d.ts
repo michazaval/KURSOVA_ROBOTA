@@ -974,10 +974,28 @@ function buildGpu(
   const D = lengthMm >= 330 ? 0.14 : 0.124;
   const centerX = -0.105 + L / 2;
 
-  // Textured laser-etched CNC aluminum backplate
-  const backplate = new THREE.Mesh(new THREE.BoxGeometry(L, 0.0055, D), pal.gpuBackplate);
-  backplate.position.set(centerX, T / 2, D / 2);
-  group.add(backplate);
+  // The distal grille is recessed below the solid backplate, exposing the dark fin channels.
+  const ventLength = Math.min(L * 0.24, 0.074);
+  const solidLength = L - ventLength;
+  const backplateY = T / 2;
+  const platePart = (width: number, depth: number, x: number, z: number) => {
+    const part = new THREE.Mesh(new THREE.BoxGeometry(width, 0.0055, depth), pal.gpuBackplate);
+    part.position.set(x, backplateY, z);
+    group.add(part);
+  };
+  const ventX = centerX + solidLength / 2;
+  const railDepth = D * 0.19;
+  platePart(solidLength, D, centerX - ventLength / 2, D / 2);
+  platePart(ventLength, railDepth, ventX, railDepth / 2);
+  platePart(ventLength, railDepth, ventX, D - railDepth / 2);
+  platePart(0.007, D - 2 * railDepth, ventX + ventLength / 2 - 0.0035, D / 2);
+  const ventFinGeo = new THREE.BoxGeometry(0.0016, 0.005, D - 2 * railDepth);
+  const ventFinCount = Math.floor((ventLength - 0.012) / 0.0045);
+  for (let i = 0; i < ventFinCount; i += 1) {
+    const fin = new THREE.Mesh(ventFinGeo, pal.heatsinkDark);
+    fin.position.set(ventX + (i - (ventFinCount - 1) / 2) * 0.0045, backplateY - 0.0035, D / 2);
+    group.add(fin);
+  }
 
   // Sculpted CNC-beveled shroud housing
   const shroud = new THREE.Mesh(
@@ -1147,11 +1165,34 @@ function buildCooler(
       topMount ? mount.topY - radThickness / 2 : frontCenterY,
       !topMount && !fitsFront ? 0.24 : 0.07,
     );
-    const radiator = new THREE.Mesh(
-      createBeveledBoxGeometry(radLen, radThickness, radWidth, 0.002, 0.003),
-      pal.caseChassis,
-    );
-    radiatorPack.add(radiator);
+    // End tanks bound a recessed fin core. Upper and lower rails expose the fin edges from the side.
+    const tankLength = 0.016;
+    const coreLength = radLen - 2 * tankLength;
+    const tankGeo = createBeveledBoxGeometry(tankLength, radThickness, radWidth, 0.001, 0.003);
+    const railGeo = new THREE.BoxGeometry(coreLength, 0.004, 0.004);
+    for (const sign of [-1, 1]) {
+      const tank = new THREE.Mesh(tankGeo, pal.caseChassis);
+      tank.position.x = sign * (radLen - tankLength) / 2;
+      radiatorPack.add(tank);
+      for (const side of [-1, 1]) {
+        const rail = new THREE.Mesh(railGeo, pal.caseChassis);
+        rail.position.set(0, sign * (radThickness / 2 - 0.002), side * (radWidth / 2 - 0.002));
+        radiatorPack.add(rail);
+      }
+    }
+    const finCount = Math.floor(coreLength / 0.004);
+    const finGeo = new THREE.BoxGeometry(0.0014, radThickness - 0.004, radWidth - 0.007);
+    const finCore = new THREE.Mesh(new THREE.BoxGeometry(coreLength, radThickness - 0.006, radWidth - 0.018), pal.heatsinkDark);
+    radiatorPack.add(finCore);
+    for (let i = 0; i < finCount; i += 1) {
+      const fin = new THREE.Mesh(finGeo, pal.heatsinkDark);
+      fin.position.x = (i - (finCount - 1) / 2) * coreLength / finCount;
+      radiatorPack.add(fin);
+    }
+    const badgeWidth = Math.min(radLen * 0.52, 0.15);
+    const badgePlate = new THREE.Mesh(new THREE.BoxGeometry(badgeWidth, 0.019, 0.004), pal.caseChassis);
+    badgePlate.position.z = radWidth / 2 - 0.002;
+    radiatorPack.add(badgePlate);
     const badge = surfacePrint(pal, new THREE.PlaneGeometry(Math.min(radLen * 0.52, 0.15), 0.024), `${geom.radiatorMm} mm`);
     badge.position.z = radWidth / 2 + 0.0007;
     radiatorPack.add(badge);
