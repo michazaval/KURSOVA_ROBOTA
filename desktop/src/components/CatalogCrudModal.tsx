@@ -1154,17 +1154,23 @@ export const CatalogCrudModal: React.FC<CatalogCrudModalProps> = ({
                 aria-busy="true"
                 className="flex flex-col gap-4"
               >
-                <div className="flex items-center gap-2 text-[14px] text-[var(--text-secondary)]">
-                  <Loader2
-                    className="h-4 w-4 animate-spin text-[var(--accent)]"
-                    aria-hidden="true"
-                  />
-                  <span>Завантаження повних специфікацій із Java Core…</span>
+                <div className="text-[14px] text-[var(--text-secondary)]">
+                  Завантаження повних специфікацій із Java Core…
                 </div>
-                <div className="forge-surface grid grid-cols-2 gap-3 p-4" aria-hidden="true">
-                  <div className="h-10 animate-pulse rounded-[var(--radius-control)] bg-white/[0.06] motion-reduce:animate-none" />
-                  <div className="h-10 animate-pulse rounded-[var(--radius-control)] bg-white/[0.06] motion-reduce:animate-none" />
-                  <div className="col-span-2 h-10 animate-pulse rounded-[var(--radius-control)] bg-white/[0.06] motion-reduce:animate-none" />
+                <div className="forge-surface flex flex-col gap-3 p-4" aria-hidden="true">
+                  <div className="h-3 w-36 animate-pulse rounded-[6px] bg-white/[0.08] motion-reduce:animate-none" />
+                  <div className="grid grid-cols-2 gap-3">
+                    <div className="h-10 animate-pulse rounded-[var(--radius-control)] bg-white/[0.06] motion-reduce:animate-none" />
+                    <div className="h-10 animate-pulse rounded-[var(--radius-control)] bg-white/[0.06] motion-reduce:animate-none" />
+                    <div className="col-span-2 h-10 animate-pulse rounded-[var(--radius-control)] bg-white/[0.06] motion-reduce:animate-none" />
+                  </div>
+                </div>
+                <div className="forge-surface flex flex-col gap-3 p-4" aria-hidden="true">
+                  <div className="h-3 w-48 animate-pulse rounded-[6px] bg-white/[0.08] motion-reduce:animate-none" />
+                  <div className="grid grid-cols-2 gap-3">
+                    <div className="h-10 animate-pulse rounded-[var(--radius-control)] bg-white/[0.06] motion-reduce:animate-none" />
+                    <div className="h-10 animate-pulse rounded-[var(--radius-control)] bg-white/[0.06] motion-reduce:animate-none" />
+                  </div>
                 </div>
               </div>
             ) : editLoadFailed ? (

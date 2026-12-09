@@ -67,13 +67,16 @@ export const SEVERITY_STYLE: Record<
   },
 };
 
-const SeverityIcon: React.FC<{ severity: RuleSeverity }> = ({ severity }) => {
+export const SeverityIcon: React.FC<{ severity: RuleSeverity; sizeClass?: string }> = ({
+  severity,
+  sizeClass = 'h-4 w-4',
+}) => {
   const color = SEVERITY_STYLE[severity].colorVar;
   switch (severity) {
     case 'PASS':
       return (
         <CheckCircle2
-          className="h-4 w-4 shrink-0"
+          className={`${sizeClass} shrink-0`}
           style={{ color }}
           strokeWidth={1.8}
           aria-hidden="true"
@@ -82,7 +85,7 @@ const SeverityIcon: React.FC<{ severity: RuleSeverity }> = ({ severity }) => {
     case 'WARNING':
       return (
         <AlertTriangle
-          className="h-4 w-4 shrink-0"
+          className={`${sizeClass} shrink-0`}
           style={{ color }}
           strokeWidth={1.8}
           aria-hidden="true"
@@ -91,7 +94,7 @@ const SeverityIcon: React.FC<{ severity: RuleSeverity }> = ({ severity }) => {
     case 'CONFLICT':
       return (
         <XCircle
-          className="h-4 w-4 shrink-0"
+          className={`${sizeClass} shrink-0`}
           style={{ color }}
           strokeWidth={1.8}
           aria-hidden="true"
@@ -100,7 +103,7 @@ const SeverityIcon: React.FC<{ severity: RuleSeverity }> = ({ severity }) => {
     default:
       return (
         <HelpCircle
-          className="h-4 w-4 shrink-0"
+          className={`${sizeClass} shrink-0`}
           style={{ color }}
           strokeWidth={1.8}
           aria-hidden="true"
@@ -128,8 +131,9 @@ export const DiagnosticsPanel: React.FC<{ compact?: boolean }> = ({ compact = fa
           <span className="text-[13px] font-semibold tracking-[0.1em] uppercase text-[var(--text-muted)]">
             Діагностика
           </span>
-          <span className="rounded-[var(--radius-pill)] border border-zinc-500/25 bg-zinc-500/12 px-2.5 py-0.5 font-mono text-[12px] font-semibold text-zinc-300">
-            {isIdleEmpty ? 'ПОРОЖНЯ' : 'ОЧІКУВАННЯ'}
+          <span className="inline-flex items-center gap-1 rounded-[var(--radius-pill)] border border-zinc-500/25 bg-zinc-500/12 px-2.5 py-0.5 font-mono text-[12px] font-semibold text-zinc-300">
+            <HelpCircle className="h-3 w-3 shrink-0" strokeWidth={1.8} aria-hidden="true" />
+            <span>{isIdleEmpty ? 'ПОРОЖНЯ' : 'ОЧІКУВАННЯ'}</span>
           </span>
         </div>
         {isIdleEmpty ? (
@@ -230,10 +234,11 @@ export const DiagnosticsPanel: React.FC<{ compact?: boolean }> = ({ compact = fa
             Діагностика
           </span>
           <span
-            className={`rounded-[var(--radius-pill)] border px-2.5 py-0.5 font-mono text-[12px] font-semibold ${overall.badgeClass}`}
+            className={`inline-flex items-center gap-1 rounded-[var(--radius-pill)] border px-2.5 py-0.5 font-mono text-[12px] font-semibold ${overall.badgeClass}`}
             title={overall.labelUk}
           >
-            {overall.label}
+            <SeverityIcon severity={validation.overallStatus} sizeClass="h-3.5 w-3.5" />
+            <span>{overall.label}</span>
           </span>
         </div>
         <span className="font-mono text-[13px] text-[var(--text-secondary)]">

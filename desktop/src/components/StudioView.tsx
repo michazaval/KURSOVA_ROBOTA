@@ -1,12 +1,15 @@
 import React, { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  AlertTriangle,
   Check,
+  CheckCircle2,
   ChevronRight,
   Expand,
   ExternalLink,
   Eye,
   EyeOff,
   Gauge,
+  HelpCircle,
   Info,
   Layers2,
   PanelRightClose,
@@ -15,6 +18,7 @@ import {
   Sparkles,
   Trash2,
   X,
+  XCircle,
 } from 'lucide-react';
 import { CATEGORY_META, CATEGORY_ORDER } from '../types/domain';
 import type { ComponentCategory } from '../types/domain';
@@ -31,7 +35,7 @@ import { resolveEffectiveComponentPrice } from '../data/budget';
 import { STUDIO_NO_PRICES_HINT_UK } from '../data/emptyStateMessages';
 import { openSafeExternalUrl } from '../data/apiClient';
 import { CategoryIcon } from './Icons';
-import { DiagnosticsPanel, SEVERITY_STYLE } from './DiagnosticsPanel';
+import { DiagnosticsPanel, SEVERITY_STYLE, SeverityIcon } from './DiagnosticsPanel';
 import { UpgradePanel } from './UpgradePanel';
 
 const ForgeViewport3D = lazy(() => import('../scene/ForgeViewport3D'));
@@ -125,6 +129,12 @@ export const StudioView: React.FC = () => {
     diagnostics: null,
     upgrades: null,
   });
+  const inspectorBodyRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    if (inspectorBodyRef.current) {
+      inspectorBodyRef.current.scrollTop = 0;
+    }
+  }, [studioInspectorTab]);
 
   const slotCandidates = useMemo(
     () => catalog.filter((c) => c.category === selectedSlot),
@@ -302,7 +312,26 @@ export const StudioView: React.FC = () => {
           </div>
 
           {budgetEvaluation.fitStatus !== 'NO_BUDGET' && (
-            <div className="mt-2 rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 py-1.5 font-mono text-[13px] leading-snug">
+            <div className="mt-2 flex items-start gap-1.5 rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 py-1.5 font-mono text-[13px] leading-snug">
+              {budgetEvaluation.fitStatus === 'FITS' ? (
+                <CheckCircle2
+                  className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-300"
+                  strokeWidth={1.8}
+                  aria-hidden="true"
+                />
+              ) : budgetEvaluation.fitStatus === 'OVER' ? (
+                <XCircle
+                  className="mt-0.5 h-3.5 w-3.5 shrink-0 text-red-300"
+                  strokeWidth={1.8}
+                  aria-hidden="true"
+                />
+              ) : (
+                <HelpCircle
+                  className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--status-unknown)]"
+                  strokeWidth={1.8}
+                  aria-hidden="true"
+                />
+              )}
               <span
                 className={
                   budgetEvaluation.fitStatus === 'FITS'
@@ -327,16 +356,6 @@ export const StudioView: React.FC = () => {
                 .reduce((sum, e) => sum + e.quantity, 0);
               const isSelected = selectedSlot === cat;
               const sev = slotSeverityMap.get(cat);
-              const dotColor =
-                !validation || !sev
-                  ? 'var(--status-na)'
-                  : sev === 'CONFLICT'
-                    ? 'var(--status-conflict)'
-                    : sev === 'UNKNOWN'
-                      ? 'var(--status-unknown)'
-                      : sev === 'WARNING'
-                        ? 'var(--status-warning)'
-                        : 'var(--status-pass)';
               const statusTextUk = !comp
                 ? build.slots[cat]
                   ? 'ID відсутній у поточному каталозі'
@@ -389,19 +408,20 @@ export const StudioView: React.FC = () => {
                           </span>
                         )}
                         {comp ? (
-                          <span
-                            className="h-1.5 w-1.5 shrink-0 rounded-full"
-                            style={{ backgroundColor: dotColor }}
-                            title={statusTextUk}
-                            aria-hidden="true"
-                          />
+                          <span title={statusTextUk} className="inline-flex shrink-0 items-center">
+                            <SeverityIcon
+                              severity={!validation || !sev ? 'NOT_APPLICABLE' : sev}
+                              sizeClass="h-3.5 w-3.5"
+                            />
+                          </span>
                         ) : build.slots[cat] ? (
-                          <span
-                            className="h-1.5 w-1.5 shrink-0 rounded-full"
-                            style={{ backgroundColor: 'var(--status-warning)' }}
-                            title={statusTextUk}
-                            aria-hidden="true"
-                          />
+                          <span title={statusTextUk} className="inline-flex shrink-0 items-center">
+                            <AlertTriangle
+                              className="h-3.5 w-3.5 shrink-0 text-[var(--status-warning)]"
+                              strokeWidth={1.8}
+                              aria-hidden="true"
+                            />
+                          </span>
                         ) : null}
                         <span className="sr-only">({statusTextUk})</span>
                       </div>
@@ -576,7 +596,7 @@ export const StudioView: React.FC = () => {
                 onKeyDown={(e) => handleInspectorTabKeyDown(e, 'swap')}
                 aria-label={CATEGORY_META[selectedSlot].labelUk}
                 title={CATEGORY_META[selectedSlot].labelUk}
-                className={`forge-pressable min-w-0 flex-1 overflow-hidden text-ellipsis whitespace-nowrap rounded-[var(--radius-control)] px-2 py-1 text-[15px] font-medium transition-colors duration-150 xl:text-[15px] ${
+                className={`forge-pressable min-w-0 flex-1 overflow-hidden text-ellipsis whitespace-nowrap rounded-[var(--radius-control)] px-1.5 py-1 text-[14px] font-medium transition-colors duration-150 ${
                   studioInspectorTab === 'swap'
                     ? 'bg-[var(--bg-surface-hover)] text-[var(--text-primary)] shadow-[inset_0_0_0_1px_var(--border-strong)]'
                     : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
@@ -597,29 +617,16 @@ export const StudioView: React.FC = () => {
                 tabIndex={studioInspectorTab === 'diagnostics' ? 0 : -1}
                 onClick={() => setStudioInspectorTab('diagnostics')}
                 onKeyDown={(e) => handleInspectorTabKeyDown(e, 'diagnostics')}
-                className={`forge-pressable flex shrink-0 items-center gap-1.5 rounded-[var(--radius-control)] px-2 py-1 text-[15px] font-medium transition-colors duration-150 xl:text-[15px] ${
+                className={`forge-pressable flex shrink-0 items-center gap-1 rounded-[var(--radius-control)] px-1.5 py-1 text-[14px] font-medium transition-colors duration-150 ${
                   studioInspectorTab === 'diagnostics'
                     ? 'bg-[var(--bg-surface-hover)] text-[var(--text-primary)] shadow-[inset_0_0_0_1px_var(--border-strong)]'
                     : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                 }`}
               >
                 <span>Діагностика</span>
-                <span
-                  className="h-1.5 w-1.5 shrink-0 rounded-full"
-                  aria-hidden="true"
-                  style={{
-                    backgroundColor: !validation
-                      ? 'var(--status-na)'
-                      : validation.overallStatus === 'CONFLICT'
-                        ? 'var(--status-conflict)'
-                        : validation.overallStatus === 'UNKNOWN'
-                          ? 'var(--status-unknown)'
-                          : validation.overallStatus === 'WARNING'
-                            ? 'var(--status-warning)'
-                            : validation.overallStatus === 'NOT_APPLICABLE'
-                              ? 'var(--status-na)'
-                              : 'var(--status-pass)',
-                  }}
+                <SeverityIcon
+                  severity={validation ? validation.overallStatus : 'NOT_APPLICABLE'}
+                  sizeClass="h-3 w-3"
                 />
                 <span className="sr-only">({overallStatusLabelUk})</span>
               </button>
@@ -635,7 +642,7 @@ export const StudioView: React.FC = () => {
                 tabIndex={studioInspectorTab === 'upgrades' ? 0 : -1}
                 onClick={() => setStudioInspectorTab('upgrades')}
                 onKeyDown={(e) => handleInspectorTabKeyDown(e, 'upgrades')}
-                className={`forge-pressable shrink-0 rounded-[var(--radius-control)] px-2 py-1 text-[15px] font-medium transition-colors duration-150 xl:text-[15px] ${
+                className={`forge-pressable shrink-0 rounded-[var(--radius-control)] px-1.5 py-1 text-[14px] font-medium transition-colors duration-150 ${
                   studioInspectorTab === 'upgrades'
                     ? 'bg-[var(--bg-surface-hover)] text-[var(--text-primary)] shadow-[inset_0_0_0_1px_var(--border-strong)]'
                     : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
@@ -656,6 +663,7 @@ export const StudioView: React.FC = () => {
           </div>
 
           <div
+            ref={inspectorBodyRef}
             id="forge-inspector-panel"
             role="tabpanel"
             aria-labelledby={`forge-inspector-tab-${studioInspectorTab}`}
@@ -676,12 +684,12 @@ export const StudioView: React.FC = () => {
                   {currentComponent && currentPrice ? (
                     <div className="forge-surface p-3.5">
                       <div className="flex items-center justify-between gap-2">
-                        <span className="text-[12px] font-semibold tracking-[0.1em] uppercase text-[var(--accent)]">
+                        <span className="min-w-0 truncate text-[12px] font-semibold tracking-[0.1em] uppercase text-[var(--accent)]">
                           Обраний компонент
                         </span>
-                        <div className="flex items-center gap-1.5">
+                        <div className="flex shrink-0 items-center gap-1.5">
                           <span
-                            className={`rounded-[6px] px-1.5 py-0.5 font-mono text-[12px] ${
+                            className={`shrink-0 whitespace-nowrap rounded-[6px] px-1.5 py-0.5 font-mono text-[12px] ${
                               currentPrice.source === 'STALE'
                                 ? 'bg-amber-500/15 text-amber-200'
                                 : currentPrice.source === 'LIVE'
@@ -1000,13 +1008,15 @@ export const StudioView: React.FC = () => {
             </div>
           </div>
 
-          {/* Guided next step: one obvious primary action */}
+          {/* Guided next step: one obvious primary action (primary amber only on swap tab so Upgrades owns the panel primary) */}
           {build.slots[selectedSlot] && (
             <div className="border-t border-[var(--border-subtle)] p-3">
               {nextEmptySlot ? (
                 <button
                   type="button"
-                  className="forge-btn forge-btn-accent forge-pressable w-full !min-h-[44px] !text-[15px]"
+                  className={`forge-btn forge-pressable w-full !min-h-[44px] !text-[15px] ${
+                    studioInspectorTab === 'swap' ? 'forge-btn-accent' : ''
+                  }`}
                   onClick={() => focusSlotIn3D(nextEmptySlot)}
                 >
                   <span>Далі: {CATEGORY_META[nextEmptySlot].labelUk}</span>

@@ -14,7 +14,7 @@ import { CATEGORY_META } from '../types/domain';
 import { useForge } from '../store/useForgeStore';
 import { formatObservedAt, formatUah, getComponentById } from '../data/buildSchema';
 import { formatIsoDateShortUk, MAX_PRICE_UAH } from '../data/localPrices';
-import { SEVERITY_STYLE } from './DiagnosticsPanel';
+import { SEVERITY_STYLE, SeverityIcon } from './DiagnosticsPanel';
 
 function formatDeltaUah(delta: number): string {
   if (delta > 0) return `+${formatUah(delta)}`;
@@ -170,7 +170,9 @@ export const UpgradePanel: React.FC = () => {
           <button
             type="submit"
             disabled={upgradeLoading}
-            className="forge-btn forge-btn-accent forge-pressable flex-1 whitespace-nowrap !min-h-[38px] !px-3 !py-1.5 text-[15px]"
+            className={`forge-btn forge-pressable flex-1 whitespace-nowrap !min-h-[38px] !px-3 !py-1.5 text-[15px] ${
+              upgradeResult && upgradeResult.proposals.length > 0 ? '' : 'forge-btn-accent'
+            }`}
           >
             {upgradeLoading ? (
               <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" aria-hidden="true" />
@@ -313,7 +315,7 @@ export const UpgradePanel: React.FC = () => {
               )}
             </div>
           ) : (
-            upgradeResult.proposals.map((prop) => {
+            upgradeResult.proposals.map((prop, index) => {
               const fromComp = getComponentById(catalog, prop.fromComponentId);
               const toComp = getComponentById(catalog, prop.toComponentId);
               const compatStyle = SEVERITY_STYLE[prop.compatibilityStatus];
@@ -334,10 +336,11 @@ export const UpgradePanel: React.FC = () => {
                       </span>
                     </div>
                     <span
-                      className={`rounded-[var(--radius-pill)] border px-2 py-0.5 font-mono text-[12px] font-semibold ${compatStyle.badgeClass}`}
+                      className={`inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-[var(--radius-pill)] border px-2 py-0.5 font-mono text-[12px] font-semibold ${compatStyle.badgeClass}`}
                       title={compatStyle.labelUk}
                     >
-                      {compatStyle.label}
+                      <SeverityIcon severity={prop.compatibilityStatus} sizeClass="h-3 w-3" />
+                      <span>{compatStyle.label}</span>
                     </span>
                   </div>
 
@@ -410,7 +413,9 @@ export const UpgradePanel: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => applyUpgradeProposal(prop)}
-                      className="forge-btn forge-btn-accent forge-pressable w-full !min-h-[38px] !py-1.5"
+                      className={`forge-btn forge-pressable w-full !min-h-[38px] !py-1.5 ${
+                        index === 0 ? 'forge-btn-accent' : ''
+                      }`}
                     >
                       <Check className="h-4 w-4" aria-hidden="true" />
                       <span>Застосувати</span>
