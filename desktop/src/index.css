@@ -145,7 +145,11 @@ body,
 .forge-btn:focus-visible,
 button:focus-visible,
 input:focus-visible,
-select:focus-visible {
+select:focus-visible,
+textarea:focus-visible,
+a:focus-visible,
+summary:focus-visible,
+[tabindex]:not([tabindex="-1"]):focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
@@ -179,7 +183,10 @@ select:focus-visible {
 }
 
 /* Reduced Motion (NFR05): controls motion only, NEVER graphics quality */
-[data-reduced-motion="true"] .forge-btn:active:not(:disabled) {
+[data-reduced-motion="true"] .forge-btn:active:not(:disabled),
+[data-reduced-motion="true"] .forge-interactive:hover:not(:disabled),
+[data-reduced-motion="true"] .forge-interactive:active:not(:disabled),
+[data-reduced-motion="true"] .forge-pressable:active:not(:disabled) {
   transform: none;
 }
 
@@ -192,6 +199,25 @@ select:focus-visible {
   scroll-behavior: auto !important;
 }
 
+@media (prefers-reduced-motion: reduce) {
+  :root:not([data-reduced-motion="false"]) .forge-btn:active:not(:disabled),
+  :root:not([data-reduced-motion="false"]) .forge-interactive:hover:not(:disabled),
+  :root:not([data-reduced-motion="false"]) .forge-interactive:active:not(:disabled),
+  :root:not([data-reduced-motion="false"]) .forge-pressable:active:not(:disabled) {
+    transform: none;
+  }
+
+  :root:not([data-reduced-motion="false"]) *,
+  :root:not([data-reduced-motion="false"]) *::before,
+  :root:not([data-reduced-motion="false"]) *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Shared Studio Midnight CSS motion primitives (#109 / #110, 150–250 ms, CSS-only) */
 @keyframes forgeFadeIn {
   from {
     opacity: 0;
@@ -203,8 +229,176 @@ select:focus-visible {
   }
 }
 
+@keyframes forgePanelEnter {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.992);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes forgePanelEnterLeft {
+  from {
+    opacity: 0;
+    transform: translateX(-12px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes forgePanelEnterRight {
+  from {
+    opacity: 0;
+    transform: translateX(12px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes forgeMenuEnter {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes forgeBackdropEnter {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes forgeModalEnter {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.975);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes forgeTabEnter {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes forgeStepEnter {
+  from {
+    opacity: 0;
+    transform: translateX(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes forgeToastEnter {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
 .forge-enter {
   animation: forgeFadeIn 220ms var(--ease-editorial) both;
+}
+
+.forge-panel-enter {
+  animation: forgePanelEnter 220ms var(--ease-editorial) both;
+}
+
+.forge-panel-enter-left {
+  animation: forgePanelEnterLeft 220ms var(--ease-editorial) both;
+}
+
+.forge-panel-enter-right {
+  animation: forgePanelEnterRight 220ms var(--ease-editorial) both;
+}
+
+.forge-menu-enter {
+  transform-origin: top right;
+  animation: forgeMenuEnter 160ms var(--ease-editorial) both;
+}
+
+.forge-backdrop-enter {
+  animation: forgeBackdropEnter 180ms var(--ease-editorial) both;
+}
+
+.forge-modal-enter {
+  animation: forgeModalEnter 220ms var(--ease-editorial) both;
+}
+
+.forge-tab-enter {
+  animation: forgeTabEnter 180ms var(--ease-editorial) both;
+}
+
+.forge-step-enter {
+  animation: forgeStepEnter 200ms var(--ease-editorial) both;
+}
+
+.forge-toast-enter {
+  animation: forgeToastEnter 200ms var(--ease-editorial) both;
+}
+
+/* Card & button hover / press micro-interactions */
+.forge-interactive {
+  transition:
+    background-color 160ms var(--ease-editorial),
+    border-color 160ms var(--ease-editorial),
+    color 160ms var(--ease-editorial),
+    box-shadow 160ms var(--ease-editorial),
+    transform 150ms var(--ease-editorial);
+}
+
+.forge-interactive:hover:not(:disabled) {
+  border-color: var(--border-strong);
+  box-shadow:
+    0 10px 26px rgba(0, 0, 0, 0.32),
+    inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  transform: translateY(-1px);
+}
+
+.forge-interactive:active:not(:disabled) {
+  transform: translateY(0) scale(0.99);
+}
+
+.forge-pressable {
+  transition:
+    background-color 150ms var(--ease-editorial),
+    border-color 150ms var(--ease-editorial),
+    color 150ms var(--ease-editorial),
+    transform 120ms var(--ease-editorial);
+}
+
+.forge-pressable:active:not(:disabled) {
+  transform: scale(0.985);
 }
 
 /* Launch sequence (#105) — skipped entirely with Reduced Motion */
