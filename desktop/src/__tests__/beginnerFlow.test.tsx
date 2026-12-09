@@ -64,7 +64,7 @@ describe('FR08 / FR09 Guided Beginner Flow, Guides API & Searchable Glossary (#2
       fireEvent.click(pickButtons[2]); // GAMING
 
       await waitFor(() => {
-        expect(within(guide).getByText(/Звіт Java Recommendation \(GAMING\)/i)).toBeTruthy();
+        expect(within(guide).getByText(/Підібрано · Ігрова/i)).toBeTruthy();
         expect(within(guide).getByText(/^бюджет не перевірено — немає цін$/i)).toBeTruthy();
       });
 
@@ -186,7 +186,7 @@ describe('FR08 / FR09 Guided Beginner Flow, Guides API & Searchable Glossary (#2
     fireEvent.click(screen.getByRole('button', { name: 'Remove test CPU' }));
     await waitFor(() => expect(requestedProgress).toHaveBeenCalledWith(true));
     expect(await screen.findByText(/7 \/ 8 категорій/i)).toBeTruthy();
-    expect(await screen.findByText(/Java Core не оновила прогрес/i)).toBeTruthy();
+    expect(await screen.findByText(/Не вдалося оновити прогрес/i)).toBeTruthy();
   });
 
   it('offers a beginner only candidates Java reports as conflict-free with the current build', async () => {

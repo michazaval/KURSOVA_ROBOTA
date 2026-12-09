@@ -136,7 +136,7 @@ describe('FORGE Desktop UI Integration (PRD v1.2 Offline Release)', () => {
     fireEvent.click(pickButtons[1]); // WORKSTATION
 
     await waitFor(() => {
-      expect(screen.getByText(/Звіт Java Recommendation \(WORKSTATION\)/i)).toBeTruthy();
+      expect(screen.getByText(/Підібрано · Робоча станція/i)).toBeTruthy();
       expect(screen.getByText(/^бюджет не перевірено — немає цін$/i)).toBeTruthy();
       expect(screen.getAllByText(/AMD Ryzen 9 7950X/i).length).toBeGreaterThan(0);
     });
@@ -184,8 +184,8 @@ describe('FORGE Desktop UI Integration (PRD v1.2 Offline Release)', () => {
 
     await waitFor(() => {
       expect(screen.getByText(/бюджет не перевірено — немає цін/i)).toBeTruthy();
-      // compatibleWith badge must be labeled "Без CONFLICT" (never misleading green PASS)
-      expect(screen.getAllByText(/Без CONFLICT/i).length).toBeGreaterThan(0);
+      // compatibleWith badge is labeled "Сумісно" (distinct non-PASS sky-blue What-If badge)
+      expect(screen.getAllByText(/^Сумісно$/i).length).toBeGreaterThan(0);
     });
 
     const validCsv = [
@@ -231,7 +231,7 @@ describe('FORGE Desktop UI Integration (PRD v1.2 Offline Release)', () => {
 
     await waitFor(() => {
       expect(screen.getByText(/OVER/i)).toBeTruthy();
-      expect(screen.getByText(/Java FR09/i)).toBeTruthy();
+      expect(document.querySelector('[data-budget-authority="JAVA_API"]')).toBeTruthy();
     });
 
     // Switch to StudioView: verify authoritative OVER verdict, inline manual price editor, and multi-seller /prices/{componentId} breakdown (#26)

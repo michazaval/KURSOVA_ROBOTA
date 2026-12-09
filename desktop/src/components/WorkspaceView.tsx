@@ -280,11 +280,11 @@ export const WorkspaceView: React.FC = () => {
         <div className="mt-3 flex flex-col gap-3.5">
           <label className="forge-pressable flex cursor-pointer items-center justify-between gap-2 rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2 hover:border-[var(--border-strong)]">
             <span className="text-[14px] font-medium text-[var(--text-primary)]">
-              Приховати CONFLICT
+              Приховати несумісні
             </span>
             <input
               type="checkbox"
-              aria-label="Приховати CONFLICT"
+              aria-label="Приховати несумісні"
               checked={filters.compatibleOnly}
               onChange={(e) => updateFilters({ compatibleOnly: e.target.checked })}
               className="h-4 w-4 shrink-0 accent-[var(--accent)]"
@@ -316,9 +316,9 @@ export const WorkspaceView: React.FC = () => {
                 </div>
               </div>
               <div className="flex flex-col gap-1.5">
-                <div className="flex justify-between text-[13px] font-medium tracking-[0.08em] uppercase text-[var(--text-muted)]">
+                <div className="flex flex-col gap-0.5 text-[13px] font-medium tracking-[0.06em] uppercase text-[var(--text-muted)]">
                   <span>Макс. TDP CPU</span>
-                  <span className="font-mono text-[var(--accent)]">
+                  <span className="whitespace-nowrap font-mono text-[var(--accent)]">
                     {filters.maxTdpW ? `≤ ${filters.maxTdpW} Вт` : 'Усі'}
                   </span>
                 </div>
@@ -391,9 +391,9 @@ export const WorkspaceView: React.FC = () => {
           {filters.category === 'GPU' && (
             <>
               <div className="flex flex-col gap-1.5">
-                <div className="flex justify-between text-[13px] font-medium tracking-[0.08em] uppercase text-[var(--text-muted)]">
+                <div className="flex flex-col gap-0.5 text-[13px] font-medium tracking-[0.06em] uppercase text-[var(--text-muted)]">
                   <span>Макс. довжина GPU</span>
-                  <span className="font-mono text-[var(--accent)]">
+                  <span className="whitespace-nowrap font-mono text-[var(--accent)]">
                     {filters.maxLengthMm ? `${filters.maxLengthMm} мм` : 'Без ліміту'}
                   </span>
                 </div>
@@ -543,9 +543,9 @@ export const WorkspaceView: React.FC = () => {
           {filters.category === 'PSU' && (
             <>
               <div className="flex flex-col gap-1.5">
-                <div className="flex justify-between text-[13px] font-medium tracking-[0.08em] uppercase text-[var(--text-muted)]">
+                <div className="flex flex-col gap-0.5 text-[13px] font-medium tracking-[0.06em] uppercase text-[var(--text-muted)]">
                   <span>Мін. потужність БЖ</span>
-                  <span className="font-mono text-[var(--accent)]">
+                  <span className="whitespace-nowrap font-mono text-[var(--accent)]">
                     {filters.minWattageW ? `≥ ${filters.minWattageW} Вт` : 'Усі'}
                   </span>
                 </div>
@@ -579,9 +579,9 @@ export const WorkspaceView: React.FC = () => {
           {filters.category === 'CASE' && (
             <>
               <div className="flex flex-col gap-1.5">
-                <div className="flex justify-between text-[13px] font-medium tracking-[0.08em] uppercase text-[var(--text-muted)]">
+                <div className="flex flex-col gap-0.5 text-[13px] font-medium tracking-[0.06em] uppercase text-[var(--text-muted)]">
                   <span>Мін. запас під GPU</span>
-                  <span className="font-mono text-[var(--accent)]">
+                  <span className="whitespace-nowrap font-mono text-[var(--accent)]">
                     {filters.minGpuClearanceMm ? `≥ ${filters.minGpuClearanceMm} мм` : 'Усі'}
                   </span>
                 </div>
@@ -654,9 +654,9 @@ export const WorkspaceView: React.FC = () => {
                 </div>
               </div>
               <div className="flex flex-col gap-1.5">
-                <div className="flex justify-between text-[13px] font-medium tracking-[0.08em] uppercase text-[var(--text-muted)]">
+                <div className="flex flex-col gap-0.5 text-[13px] font-medium tracking-[0.06em] uppercase text-[var(--text-muted)]">
                   <span>Макс. висота кулера</span>
-                  <span className="font-mono text-[var(--accent)]">
+                  <span className="whitespace-nowrap font-mono text-[var(--accent)]">
                     {filters.maxCoolerHeightMm ? `≤ ${filters.maxCoolerHeightMm} мм` : 'Усі'}
                   </span>
                 </div>
@@ -680,7 +680,7 @@ export const WorkspaceView: React.FC = () => {
           {experience === 'beginner' && (
             <div className="rounded-[var(--radius-control)] border border-[var(--accent-border)] bg-[var(--accent-muted)] p-3 text-[15px] leading-relaxed text-[var(--text-secondary)]">
               <strong className="text-[var(--text-primary)]">Порада:</strong> увімкніть «Приховати
-              CONFLICT», щоб бачити лише моделі без критичних конфліктів.
+              несумісні», щоб бачити лише сумісні моделі.
             </div>
           )}
         </div>
@@ -696,7 +696,7 @@ export const WorkspaceView: React.FC = () => {
               aria-label="Текстовий пошук по каталогу"
               value={filters.query}
               onChange={(e) => updateFilters({ query: e.target.value })}
-              placeholder={`Пошук у категорії «${CATEGORY_META[filters.category].labelUk}»…`}
+              placeholder={`Пошук: ${CATEGORY_META[filters.category].shortUk}…`}
               className="w-full rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] py-2 pr-3 pl-9 text-[15px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] transition-colors focus:border-[var(--accent-border)]"
             />
           </div>
@@ -737,7 +737,7 @@ export const WorkspaceView: React.FC = () => {
                   </span>
                 </div>
                 <p className="mt-0.5 text-[14px] text-[var(--text-muted)]">
-                  Знайдено {filteredCatalog.length} позицій · Джерело: локальний Java Core API
+                  Знайдено {filteredCatalog.length} позицій · Локальний каталог
                 </p>
               </div>
             </div>
@@ -752,7 +752,7 @@ export const WorkspaceView: React.FC = () => {
                 type="button"
                 onClick={() => setCatalogModal({ type: 'import-export' })}
                 className="forge-btn text-[14px]"
-                title="Імпорт та експорт каталогу JSON (FR02)"
+                title="Імпорт та експорт каталогу у форматі JSON"
               >
                 <FileJson className="h-3.5 w-3.5 text-[var(--accent)]" />
                 <span>Імпорт / Експорт каталогу</span>
@@ -763,7 +763,7 @@ export const WorkspaceView: React.FC = () => {
                   setCatalogModal({ type: 'create', initialCategory: filters.category })
                 }
                 className="forge-btn forge-btn-accent text-[14px]"
-                title="Додати новий компонент до локального каталогу (FR02)"
+                title="Додати новий компонент до локального каталогу"
               >
                 <Plus className="h-3.5 w-3.5" />
                 <span>Додати компонент</span>
@@ -818,7 +818,7 @@ export const WorkspaceView: React.FC = () => {
                   </p>
                   <p className="max-w-[460px] text-[15px] leading-relaxed text-[var(--text-muted)]">
                     {filters.compatibleOnly
-                      ? `Увімкнено «Приховати CONFLICT»: серед моделей категорії (${categoryTotalCount} поз.) можуть бути приховані несумісні з поточною збіркою. Вимкніть цей перемикач або скиньте фільтри.`
+                      ? `Увімкнено «Приховати несумісні»: серед моделей категорії (${categoryTotalCount} поз.) можуть бути приховані несумісні з поточною збіркою. Вимкніть цей перемикач або скиньте фільтри.`
                       : `У категорії доступно ${categoryTotalCount} поз. Спробуйте очистити пошуковий запит або послабити технічні обмеження.`}
                   </p>
                   <div className="mt-1 flex flex-wrap items-center justify-center gap-2">
@@ -860,7 +860,7 @@ export const WorkspaceView: React.FC = () => {
                       }
                     : compatStatus === 'NO_CONFLICT'
                       ? {
-                          label: 'Без CONFLICT',
+                          label: 'Сумісно',
                           colorVar: '#7dd3fc',
                           bgClass: 'border-sky-400/40 bg-sky-400/12',
                         }
@@ -952,9 +952,9 @@ export const WorkspaceView: React.FC = () => {
                       <span
                         title={
                           compatStatus === 'NO_CONFLICT'
-                            ? 'Java What-If (compatibleWith): не створює критичного CONFLICT; остаточний вердикт PASS/WARNING/UNKNOWN обчислюється після додавання у збірку.'
+                            ? 'Не створює критичних конфліктів із поточною збіркою; повна перевірка виконується після додавання у збірку.'
                             : compatStatus === 'CONFLICT'
-                              ? 'Java What-If: додавання цієї моделі створює критичний конфлікт сумісності.'
+                              ? 'Додавання цієї моделі створює критичний конфлікт сумісності.'
                               : 'Сумісність іще не перевірена або бракує даних.'
                         }
                         className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[var(--radius-pill)] border px-2.5 py-1 font-mono text-[13px] font-semibold ${badgeStyle.bgClass}`}
@@ -984,7 +984,7 @@ export const WorkspaceView: React.FC = () => {
                           type="button"
                           onClick={() => setCatalogModal({ type: 'edit', component: item })}
                           aria-label={`Редагувати ${item.name}`}
-                          title="Редагувати специфікації в каталозі (FR02)"
+                          title="Редагувати характеристики в каталозі"
                           className="forge-btn !min-h-[34px] !px-2.5 !py-1 text-[13px]"
                         >
                           <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
@@ -999,7 +999,7 @@ export const WorkspaceView: React.FC = () => {
                             })
                           }
                           aria-label={`Видалити ${item.name} з каталогу`}
-                          title="Видалити компонент із каталогу (FR02)"
+                          title="Видалити компонент із каталогу"
                           className="forge-btn !min-h-[34px] !px-2.5 !py-1 text-[13px] hover:!border-red-500/40 hover:!text-[var(--status-conflict)]"
                         >
                           <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
@@ -1171,7 +1171,7 @@ export const WorkspaceView: React.FC = () => {
               className="forge-display w-full truncate rounded-[var(--radius-xs)] border border-transparent bg-transparent text-[18px] font-bold tracking-[-0.015em] text-[var(--text-primary)] hover:border-[var(--border-subtle)] focus:border-[var(--accent-border)] focus:px-1.5"
             />
             <span
-              title="3D-модель є орієнтовною візуалізацією габаритів (FR07)"
+              title="3D-модель є орієнтовною візуалізацією габаритів"
               className="shrink-0 text-[var(--text-muted)]"
             >
               <Info className="h-3.5 w-3.5" aria-hidden="true" />
@@ -1247,7 +1247,7 @@ export const WorkspaceView: React.FC = () => {
                     setManualDraft(savedManualPrice !== undefined ? String(savedManualPrice) : '');
                   }}
                   className="w-full rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 py-1.5 font-mono text-[14px] text-[var(--text-primary)]"
-                  title="Внести ручну ціну (FR09: до 2 знаків після коми, переважає локальний файл цін)"
+                  title="Внести ручну ціну (до 2 знаків після коми, переважає локальний файл цін)"
                 />
               </div>
             ) : (
@@ -1361,9 +1361,8 @@ export const WorkspaceView: React.FC = () => {
           )}
 
           <div className="mt-2.5 flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-[13px] text-[var(--text-muted)]">
-            <span className="font-mono">
+            <span className="font-mono" data-budget-authority={budgetEvaluation.authority}>
               Локальних цін: {localPrices.length}
-              {budgetEvaluation.authority === 'JAVA_API' ? ' · Java FR09' : ''}
             </span>
             <button
               type="button"
@@ -1451,7 +1450,7 @@ export const WorkspaceView: React.FC = () => {
                 : 'border-transparent text-[var(--text-secondary)] hover:bg-[var(--bg-surface)] hover:text-[var(--text-primary)]'
             }`}
           >
-            Апгрейд (FR14)
+            Апгрейд
           </button>
         </div>
 

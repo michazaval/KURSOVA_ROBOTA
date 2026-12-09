@@ -170,7 +170,7 @@ describe('FORGE Electron + Java Real E2E — PRD v1.2 Critical User Journeys', (
       `(() => {
         const guide = document.querySelector('aside[aria-label="Офлайн-гід для новачків та глосарій"]');
         const guideText = guide?.innerText || '';
-        const reportVisible = /Звіт Java Recommendation \\(WORKSTATION\\)/i.test(guideText);
+        const reportVisible = /Підібрано · Робоча станція/i.test(guideText);
         if (!reportVisible) return null;
         const railText = document.querySelector('aside[aria-label="Склад збірки ПК"]')?.innerText || '';
         if (!railText.includes(${JSON.stringify(expectedSlots)})) return null;
@@ -586,10 +586,10 @@ describe('FORGE Electron + Java Real E2E — PRD v1.2 Critical User Journeys', (
     expect(conflictReport.mentionsCpuSocket).toBe(true);
     expect(conflictReport.mentionsBoardSocket).toBe(true);
 
-    // 7. Verify compatible alternatives via Java What-If ("Приховати CONFLICT" filter)
+    // 7. Verify compatible alternatives via Java What-If ("Приховати несумісні" filter)
     await session.evaluate(`(() => {
       const label = Array.from(document.querySelectorAll('aside[aria-label="Категорії та фільтри каталогу"] label'))
-        .find((l) => /Приховати CONFLICT/i.test(l.textContent || ''));
+        .find((l) => /Приховати несумісні/i.test(l.textContent || ''));
       const checkbox = label?.querySelector('input[type="checkbox"]');
       if (!checkbox) throw new Error('compatibleOnly checkbox missing');
       if (!checkbox.checked) checkbox.click();
@@ -619,7 +619,7 @@ describe('FORGE Electron + Java Real E2E — PRD v1.2 Critical User Journeys', (
     );
     expect(alternativesState.compatibleVisible).toBe(true);
     expect(alternativesState.incompatibleHidden).toBe(true);
-    expect(alternativesState.compatibleRowText).toContain('Без CONFLICT');
+    expect(alternativesState.compatibleRowText).toContain('Сумісно');
 
     // 8. Switch Workspace -> Studio (FR06) and verify selections + CONFLICT are preserved
     await session.evaluate(`(() => {
@@ -665,7 +665,7 @@ describe('FORGE Electron + Java Real E2E — PRD v1.2 Critical User Journeys', (
       'Workspace preserves compatibleOnly filter and shows compatible motherboard',
       `(() => {
         const label = Array.from(document.querySelectorAll('aside[aria-label="Категорії та фільтри каталогу"] label'))
-          .find((l) => /Приховати CONFLICT/i.test(l.textContent || ''));
+          .find((l) => /Приховати несумісні/i.test(l.textContent || ''));
         const checkbox = label?.querySelector('input[type="checkbox"]');
         const cards = Array.from(document.querySelectorAll('[role="region"][aria-label="Каталог компонентів"] article'));
         return Boolean(
