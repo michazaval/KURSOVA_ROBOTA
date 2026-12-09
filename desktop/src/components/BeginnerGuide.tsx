@@ -434,8 +434,7 @@ export const BeginnerGuide: React.FC = () => {
     <aside
       id="forge-beginner-guide"
       aria-label="Офлайн-гід для новачків та глосарій"
-      className="forge-panel forge-panel-enter-left fixed top-[64px] left-4 z-40 flex max-h-[calc(100vh-80px)] w-[504px] max-w-[calc(100vw-32px)] flex-col overflow-hidden"
-      style={{ background: 'var(--bg-elevated)', backdropFilter: 'none' }}
+      className="forge-panel forge-panel-enter-left fixed top-[64px] left-4 z-40 flex max-h-[calc(100vh-80px)] w-[504px] max-w-[calc(100vw-32px)] flex-col overflow-hidden bg-[var(--bg-elevated)] backdrop-blur-none"
     >
       {/* Header */}
       <div className="flex items-center justify-between border-b border-[var(--border-subtle)] px-4 py-3.5">
@@ -467,7 +466,7 @@ export const BeginnerGuide: React.FC = () => {
       <div
         role="tablist"
         aria-label="Розділи офлайн-гіда"
-        className="flex items-center justify-between gap-1 border-b border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3.5 pt-2"
+        className="flex items-center justify-between gap-1 overflow-x-auto border-b border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3.5 pt-2"
       >
         <button
           type="button"
@@ -576,7 +575,7 @@ export const BeginnerGuide: React.FC = () => {
                       {PURPOSE_LABELS_UK[lastResult.purpose]}
                     </span>
                     <span
-                      className={`inline-flex items-center gap-1 font-mono text-[13px] ${reportOutdated ? 'text-[var(--text-muted)]' : recBudgetColorClass}`}
+                      className={`inline-flex items-center gap-1 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2 py-0.5 font-mono text-[12.5px] ${reportOutdated ? 'text-[var(--text-muted)]' : recBudgetColorClass}`}
                     >
                       <StatusIndicatorIcon
                         status={

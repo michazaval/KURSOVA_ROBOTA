@@ -181,11 +181,11 @@ export const WorkspaceView: React.FC = () => {
   );
 
   return (
-    <main className="forge-panel-enter grid min-h-0 flex-1 grid-cols-[204px_minmax(0,1fr)_300px] overflow-hidden bg-[var(--bg-canvas)] xl:grid-cols-[228px_minmax(0,1fr)_352px] 2xl:grid-cols-[248px_minmax(0,1fr)_388px]">
+    <main className="forge-panel-enter grid min-h-0 flex-1 grid-cols-[224px_minmax(0,1fr)_296px] overflow-hidden bg-[var(--bg-canvas)] xl:grid-cols-[236px_minmax(0,1fr)_352px] 2xl:grid-cols-[252px_minmax(0,1fr)_388px]">
       {/* LEFT COLUMN: Categories + Technical Spec Filters for ALL 8 categories (FR03 + Claude PR #6) */}
       <aside
         aria-label="Категорії та фільтри каталогу"
-        className="flex min-w-0 flex-col overflow-y-auto border-r border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-3 py-4 xl:px-4"
+        className="flex min-w-0 flex-col overflow-y-auto border-r border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 py-4 xl:px-4"
       >
         <div className="mb-2.5 flex items-center justify-between gap-2">
           <span className="forge-kicker">Категорії</span>
@@ -204,18 +204,20 @@ export const WorkspaceView: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => updateFilters({ category: cat })}
-                  className={`forge-pressable flex min-w-0 flex-1 items-center justify-between gap-1.5 rounded-[var(--radius-control)] border px-2.5 py-2 text-left text-[14px] xl:px-3 xl:text-[14.5px] ${
+                  className={`forge-pressable flex min-w-0 flex-1 items-center justify-between gap-1.5 rounded-[var(--radius-control)] border px-2 py-2 text-left text-[13.5px] xl:px-3 xl:text-[14.5px] ${
                     active
                       ? 'border-[var(--accent-border)] bg-[var(--accent-muted)] text-[var(--text-primary)] shadow-[inset_3px_0_0_var(--accent)]'
                       : 'border-transparent text-[var(--text-secondary)] hover:bg-[var(--bg-surface)] hover:text-[var(--text-primary)]'
                   }`}
                 >
-                  <span className="flex min-w-0 items-center gap-2">
+                  <span className="flex min-w-0 flex-1 items-center gap-2">
                     <CategoryIcon
                       category={cat}
                       className={`h-3.5 w-3.5 shrink-0 ${active ? 'text-[var(--accent)]' : ''}`}
                     />
-                    <span className="truncate font-medium">{CATEGORY_META[cat].labelUk}</span>
+                    <span className="min-w-0 break-words leading-snug font-medium">
+                      {CATEGORY_META[cat].labelUk}
+                    </span>
                   </span>
                   <span
                     className="flex shrink-0 items-center"
@@ -853,8 +855,8 @@ export const WorkspaceView: React.FC = () => {
                   compatStatus === 'CONFLICT'
                     ? {
                         label: SEVERITY_STYLE.CONFLICT.label,
-                        colorVar: SEVERITY_STYLE.CONFLICT.colorVar,
-                        bgClass: 'border-red-500/45 bg-red-500/14',
+                        colorVar: '#fca5a5',
+                        bgClass: 'border-red-400/50 bg-[color-mix(in_srgb,var(--bg-canvas)_78%,#ef4444_22%)]',
                       }
                     : compatStatus === 'NO_CONFLICT'
                       ? {
@@ -864,8 +866,8 @@ export const WorkspaceView: React.FC = () => {
                         }
                       : {
                           label: SEVERITY_STYLE.UNKNOWN.label,
-                          colorVar: SEVERITY_STYLE.UNKNOWN.colorVar,
-                          bgClass: 'border-slate-400/35 bg-slate-400/12',
+                          colorVar: '#cbd5e1',
+                          bgClass: 'border-slate-400/40 bg-[color-mix(in_srgb,var(--bg-canvas)_82%,#94a3b8_18%)]',
                         };
                 const isCompared = compareIds.includes(item.id);
                 const effPrice = resolveEffectiveComponentPrice(
@@ -974,7 +976,7 @@ export const WorkspaceView: React.FC = () => {
                             title="Відкрити пропозицію в магазині"
                             className="forge-btn !min-h-[34px] !px-2.5 !py-1 text-[13px]"
                           >
-                            <ExternalLink className="h-3.5 w-3.5" />
+                            <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
                             <span className="hidden 2xl:inline">Магазин</span>
                           </button>
                         )}
@@ -985,7 +987,7 @@ export const WorkspaceView: React.FC = () => {
                           title="Редагувати специфікації в каталозі (FR02)"
                           className="forge-btn !min-h-[34px] !px-2.5 !py-1 text-[13px]"
                         >
-                          <Pencil className="h-3.5 w-3.5" />
+                          <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
                         </button>
                         <button
                           type="button"
@@ -1000,7 +1002,7 @@ export const WorkspaceView: React.FC = () => {
                           title="Видалити компонент із каталогу (FR02)"
                           className="forge-btn !min-h-[34px] !px-2.5 !py-1 text-[13px] hover:!border-red-500/40 hover:!text-[var(--status-conflict)]"
                         >
-                          <Trash2 className="h-3.5 w-3.5" />
+                          <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                         </button>
                         <button
                           type="button"
@@ -1012,7 +1014,7 @@ export const WorkspaceView: React.FC = () => {
                             isCompared ? 'forge-btn-accent' : ''
                           }`}
                         >
-                          <GitCompare className="h-3.5 w-3.5" />
+                          <GitCompare className="h-3.5 w-3.5" aria-hidden="true" />
                           <span className="hidden xl:inline">
                             {isCompared ? 'У порівнянні' : 'Порівняти'}
                           </span>
@@ -1026,7 +1028,7 @@ export const WorkspaceView: React.FC = () => {
                           isSelected ? 'forge-btn-accent' : ''
                         }`}
                       >
-                        {isSelected && <Check className="h-3.5 w-3.5" />}
+                        {isSelected && <Check className="h-3.5 w-3.5" aria-hidden="true" />}
                         <span>{isSelected ? 'Обрано' : 'У збірку'}</span>
                       </button>
                     </div>
