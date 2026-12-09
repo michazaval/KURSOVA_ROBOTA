@@ -287,9 +287,9 @@ function meshPanel(
 }
 
 /**
- * Meshify 2 Compact signature angular faceted diamond mesh: a continuous low-poly triangulated
- * sheet folded cleanly inside the front bezel (zero protruding sticks), flat-shaded with crisp
- * folded-edge crease ridges so the geometric diamond facets catch studio light distinctly.
+ * Meshify 2 Compact signature angular faceted diamond mesh: continuous low-poly triangulated
+ * dark faceted planes (heatsinkDark flat-shaded per triangle so studio light transitions softly
+ * across every fold) paired with a fine dark perforated mesh skin (+0.9 mm) — zero wire rods.
  */
 function createFacetedMeshifyFront(
   widthZ: number,
@@ -301,12 +301,12 @@ function createFacetedMeshifyFront(
   const rows = 8;
   const positions: number[] = [];
   const uvs: number[] = [];
-  const tile = 0.006;
+  const tile = 0.0038;
 
   const gridX = (c: number, r: number): number => {
     if (c === 0 || c === cols || r === 0 || r === rows) return 0;
-    const ridge = (c + r) % 2 === 0 ? 0.0105 : 0.0022;
-    const centerBoost = c === 2 ? 0.0022 : 0;
+    const ridge = (c + r) % 2 === 0 ? 0.013 : 0.002;
+    const centerBoost = c === 2 ? 0.003 : 0;
     return ridge + centerBoost;
   };
   const pt = (c: number, r: number): [number, number, number] => [
@@ -320,17 +320,6 @@ function createFacetedMeshifyFront(
       uvs.push((v[2] + widthZ / 2) / tile, (v[1] + heightY / 2) / tile);
     }
   };
-  const addCrease = (a: [number, number, number], b: [number, number, number]) => {
-    const va = new THREE.Vector3(...a);
-    const vb = new THREE.Vector3(...b);
-    const delta = vb.clone().sub(va);
-    const len = delta.length();
-    if (len < 0.004) return;
-    const rod = new THREE.Mesh(new THREE.BoxGeometry(0.0018, len, 0.0018), pal.caseTrim);
-    rod.position.copy(va).add(vb).multiplyScalar(0.5);
-    rod.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), delta.normalize());
-    group.add(rod);
-  };
 
   for (let r = 0; r < rows; r += 1) {
     for (let c = 0; c < cols; c += 1) {
@@ -338,24 +327,32 @@ function createFacetedMeshifyFront(
       const br = pt(c + 1, r);
       const tl = pt(c, r + 1);
       const tr = pt(c + 1, r + 1);
-      // Alternating diagonal splits form true diamond/polyhedral Meshify facets facing +X
+      // Alternating diagonal splits form true diamond/polyhedral Meshify facets with +X outward normals
       if ((c + r) % 2 === 0) {
-        pushTri(bl, tr, tl);
-        pushTri(bl, br, tr);
-        addCrease(bl, tr);
+        pushTri(bl, tl, tr);
+        pushTri(bl, tr, br);
       } else {
-        pushTri(bl, br, tl);
-        pushTri(br, tr, tl);
-        addCrease(br, tl);
+        pushTri(bl, tl, br);
+        pushTri(br, tl, tr);
       }
     }
   }
 
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
-  geo.computeVertexNormals();
-  group.add(new THREE.Mesh(geo, pal.caseMesh));
+  const baseGeo = new THREE.BufferGeometry();
+  baseGeo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  baseGeo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  baseGeo.computeVertexNormals();
+
+  // Solid dark faceted metal planes catching soft studio light at alternating angles
+  const facetedPlanes = new THREE.Mesh(baseGeo, pal.heatsinkDark);
+  group.add(facetedPlanes);
+
+  // Fine dark micro-perforated mesh overlay sitting +0.9 mm proud of the faceted planes
+  const meshGeo = baseGeo.clone();
+  meshGeo.translate(0.0009, 0, 0);
+  const meshOverlay = new THREE.Mesh(meshGeo, pal.caseMesh);
+  group.add(meshOverlay);
+
   return group;
 }
 
@@ -838,22 +835,42 @@ function buildCase(
       drawerTab.position.set(L / 2 + 0.002, baseY + 0.036, W / 2 - 0.022);
       group.add(frontMesh, divider, drawerPanel, drawerTab);
     } else if (isFocus) {
-      // Focus 2 Black Solid: full-height chamfered mesh front bezel + twin horizontal structural ribs
-      const frontMesh = meshPanel(W - 0.044, H - 0.034, 0.004, pal, 0.0055);
-      frontMesh.rotation.y = Math.PI / 2;
-      frontMesh.position.set(L / 2 - 0.005, baseY + H / 2, 0);
+      // Focus 2 Black Solid: dense dark stamped-steel full-height mesh front inside a chamfered outer frame
+      const meshW = W - 0.044;
+      const meshH = H - 0.034;
+      const outerMesh = meshPanel(meshW, meshH, 0.003, pal, 0.0034);
+      outerMesh.rotation.y = Math.PI / 2;
+      outerMesh.position.set(L / 2 - 0.0035, baseY + H / 2, 0);
+
+      // Recessed half-pitch shifted inner mesh + dark horizontal micro-louvers give Focus 2 true mesh density
+      const innerMesh = meshPanel(meshW, meshH, 0.0025, pal, 0.0034);
+      const innerUv = innerMesh.geometry.getAttribute('uv') as THREE.BufferAttribute;
+      for (let i = 0; i < innerUv.count; i += 1) {
+        innerUv.setXY(i, innerUv.getX(i) + 0.5, innerUv.getY(i) + 0.5);
+      }
+      innerUv.needsUpdate = true;
+      innerMesh.rotation.y = Math.PI / 2;
+      innerMesh.position.set(L / 2 - 0.007, baseY + H / 2, 0);
+
+      const baffleCount = 24;
+      const baffleGeo = new THREE.BoxGeometry(0.0022, 0.0024, meshW - 0.004);
+      for (let b = 0; b < baffleCount; b += 1) {
+        const baffle = new THREE.Mesh(baffleGeo, pal.heatsinkDark);
+        baffle.position.set(
+          L / 2 - 0.009,
+          baseY + 0.024 + (b / (baffleCount - 1)) * (meshH - 0.014),
+          0,
+        );
+        group.add(baffle);
+      }
+
       const sideBezelGeo = createBeveledBoxGeometry(0.02, H - 0.02, 0.014, 0.003, 0.004);
       for (const cz of [-W / 2 + 0.014, W / 2 - 0.014]) {
         const bezel = new THREE.Mesh(sideBezelGeo, pal.caseChassis);
         bezel.position.set(L / 2 - 0.008, baseY + H / 2, cz);
         group.add(bezel);
       }
-      for (const ry of [baseY + H * 0.34, baseY + H * 0.67]) {
-        const rib = new THREE.Mesh(new THREE.BoxGeometry(0.007, 0.006, W - 0.042), pal.caseTrim);
-        rib.position.set(L / 2 - 0.003, ry, 0);
-        group.add(rib);
-      }
-      group.add(frontMesh);
+      group.add(outerMesh, innerMesh);
     } else {
       // Generic airflow mesh case
       const frontMesh = meshPanel(W - 0.036, H - 0.03, 0.004, pal, 0.006);

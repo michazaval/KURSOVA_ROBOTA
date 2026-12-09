@@ -34,6 +34,7 @@ import {
 import { resolveEffectiveComponentPrice } from '../data/budget';
 import { STUDIO_NO_PRICES_HINT_UK } from '../data/emptyStateMessages';
 import { openSafeExternalUrl } from '../data/apiClient';
+import { caseVisualProfile } from '../scene/modelSpec';
 import { CategoryIcon } from './Icons';
 import { DiagnosticsPanel, SEVERITY_STYLE, SeverityIcon } from './DiagnosticsPanel';
 import { UpgradePanel } from './UpgradePanel';
@@ -157,6 +158,16 @@ export const StudioView: React.FC = () => {
   }, [validation]);
 
   const currentComponent = getComponentById(catalog, build.slots[selectedSlot]);
+  const activeCase = getComponentById(catalog, build.slots.CASE);
+  const isSolidSidePanel =
+    caseVisualProfile(activeCase?.name, activeCase?.model3d, activeCase?.id).sidePanel === 'solid';
+  const lastCaseIdRef = useRef<string | null | undefined>(undefined);
+  useEffect(() => {
+    const caseId = activeCase?.id ?? null;
+    if (!caseId || lastCaseIdRef.current === caseId) return;
+    lastCaseIdRef.current = caseId;
+    updateSceneControls({ glassRemoved: isSolidSidePanel });
+  }, [activeCase?.id, isSolidSidePanel, updateSceneControls]);
   const currentComponentPrices = useMemo(
     () =>
       currentComponent
@@ -500,19 +511,29 @@ export const StudioView: React.FC = () => {
         <button
           type="button"
           onClick={() => updateSceneControls({ glassRemoved: !sceneControls.glassRemoved })}
-          aria-label="Зняти або встановити бокове загартоване скло"
-          aria-pressed={sceneControls.glassRemoved}
+          aria-label={
+            isSolidSidePanel
+              ? 'Боковина: встановити або зняти глуху бокову панель'
+              : 'Скло: зняти або встановити бокове загартоване скло'
+          }
+          aria-pressed={isSolidSidePanel ? !sceneControls.glassRemoved : sceneControls.glassRemoved}
           className={`forge-btn forge-pressable !min-h-[34px] !px-2.5 !py-1 text-[14px] ${
-            sceneControls.glassRemoved ? STAGE_TOGGLE_ACTIVE_CLASS : ''
+            (isSolidSidePanel ? !sceneControls.glassRemoved : sceneControls.glassRemoved)
+              ? STAGE_TOGGLE_ACTIVE_CLASS
+              : ''
           }`}
-          title="Зняти / встановити бокове загартоване скло"
+          title={
+            isSolidSidePanel
+              ? 'Встановити / зняти глуху бокову панель'
+              : 'Зняти / встановити бокове загартоване скло'
+          }
         >
           {sceneControls.glassRemoved ? (
             <EyeOff className="h-3.5 w-3.5" aria-hidden="true" />
           ) : (
             <Eye className="h-3.5 w-3.5" aria-hidden="true" />
           )}
-          <span className="hidden lg:inline">Скло</span>
+          <span className="hidden lg:inline">{isSolidSidePanel ? 'Боковина' : 'Скло'}</span>
         </button>
 
         <button
