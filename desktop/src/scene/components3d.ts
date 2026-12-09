@@ -888,9 +888,9 @@ function buildMotherboard(
     group.add(hs);
   }
 
-  // Chipset heatsink: framed dark anodized face with crisp outward-facing light-ink chipset print
+  // Chipset heatsink: framed dark anodized face with crisp outward-facing inset chipset print
   const chipSize = isItx ? 0.034 : 0.064;
-  const chipX = isItx ? 0.025 : 0.064;
+  const chipX = isItx ? 0.025 : 0.052;
   const chipY = isItx ? 0.024 : boardBottom + 0.048;
   const chipset = new THREE.Mesh(
     createBeveledBoxGeometry(chipSize, chipSize, 0.012, 0.003, 0.005),
@@ -915,7 +915,7 @@ function buildMotherboard(
         : component.specs.socket?.toUpperCase() ?? '';
   const chipLabel = surfacePrint(
     pal,
-    new THREE.PlaneGeometry(chipSize * 0.74, chipSize * 0.46),
+    new THREE.PlaneGeometry(chipSize * 0.6, chipSize * 0.36),
     style.chipsetPrint,
     chipSub,
     false,
@@ -1114,7 +1114,7 @@ function buildRam(component: ComponentDto, pal: ForgeMaterialPalette, dimmSlots:
   const topGeo = isRgb
     ? createBeveledBoxGeometry(0.0056, 0.129, 0.0068, 0.0006, 0.0014)
     : new THREE.BoxGeometry(0.0062, 0.133, 0.0038);
-  const labelGeo = new THREE.PlaneGeometry(0.064, H * 0.36);
+  const labelGeo = new THREE.PlaneGeometry(0.06, 0.0054);
 
   for (const idx of indices) {
     const stick = new THREE.Group();
@@ -1139,25 +1139,28 @@ function buildRam(component: ComponentDto, pal: ForgeMaterialPalette, dimmSlots:
         stick.add(endCap);
       }
     } else {
-      // Low-profile stealth non-RGB crown with brushed spine ridge
+      // Low-profile stealth non-RGB crown with brushed end accents (center kept flat for top spine marking)
       const crown = new THREE.Mesh(topGeo, pal.ramSpread);
       crown.position.z = H - 0.0019;
-      const ridge = new THREE.Mesh(new THREE.BoxGeometry(0.0022, 0.118, 0.0014), pal.heatsinkBrushed);
-      ridge.position.z = H + 0.0003;
-      stick.add(crown, ridge);
+      for (const ey of [-0.048, 0.048]) {
+        const endRidge = new THREE.Mesh(new THREE.BoxGeometry(0.0024, 0.022, 0.0012), pal.heatsinkBrushed);
+        endRidge.position.set(0, ey, H + 0.0002);
+        stick.add(endRidge);
+      }
+      stick.add(crown);
     }
 
-    // Crisp outward-facing label positioned cleanly proud of the outer +X shoulder (0.0032 -> 0.0038)
-    const label = surfacePrint(pal, labelGeo, series || 'MEMORY');
-    // Plane X -> along the stick (+Y), plane Y -> up (+Z), normal -> +X (faces the case front)
+    // Crisp outward-facing (+Z) label along the top spine of every stick: never occluded by adjacent DIMMs
+    const label = surfacePrint(pal, labelGeo, series || 'MEMORY', '', isRgb);
+    // Plane X -> along the stick (+Y), plane Y -> -X, normal -> +Z (faces straight out toward glass/viewer)
     label.quaternion.setFromRotationMatrix(
       new THREE.Matrix4().makeBasis(
         new THREE.Vector3(0, 1, 0),
+        new THREE.Vector3(-1, 0, 0),
         new THREE.Vector3(0, 0, 1),
-        new THREE.Vector3(1, 0, 0),
       ),
     );
-    label.position.set(0.0038, 0.012, H * 0.5);
+    label.position.set(0, 0, H + (isRgb ? 0.0009 : 0.0008));
     stick.add(label);
 
     stick.position.set(0.044 + idx * 0.0115, 0.066, 0.002);
@@ -1821,12 +1824,12 @@ function surfacePrint(
   return mesh;
 }
 
-function buildPsu(component: ComponentDto, pal: ForgeMaterialPalette, rearOuterX: number): THREE.Group {
+function buildPsu(component: ComponentDto, pal: ForgeMaterialPalette): THREE.Group {
   const group = new THREE.Group();
   const watts = component.specs.wattageW ?? 750;
   const profile = psuProfile(component.name, component.specs);
   const { depth, width: W, height: Hh, has12v2x6, modelBadge } = profile;
-  const cx = -0.08 + depth / 2;
+  const cx = depth / 2;
 
   const housing = new THREE.Mesh(createBeveledBoxGeometry(depth, Hh, W, 0.003, 0.004), pal.caseChassis);
   housing.position.x = cx;
@@ -1906,8 +1909,8 @@ function buildPsu(component: ComponentDto, pal: ForgeMaterialPalette, rearOuterX
     group.add(sock);
   }
 
-  // Rear honeycomb exhaust grille, recessed IEC C14 AC inlet with 3 prongs, and rocker power switch (-X)
-  const rx = rearOuterX;
+  // Rear honeycomb exhaust grille, recessed IEC C14 AC inlet with 3 prongs, and rocker power switch flush on PSU rear face (-X)
+  const rx = cx - depth / 2 - 0.0012;
   const grille = meshPanel(W * 0.78, Hh * 0.56, 0.002, pal);
   grille.rotation.y = Math.PI / 2;
   grille.position.set(rx, 0.01, -0.01);
@@ -2026,8 +2029,9 @@ export function buildAssembledPC(
   }
 
   if (components.PSU) {
-    const psuPos = new THREE.Vector3(-0.125, 0.068, -0.01);
-    const psu = buildPsu(components.PSU, pal, -dims.L / 2 - 0.0012 - psuPos.x);
+    // Anchor PSU rear face flush with the case rear cutout across all chassis lengths (Torrent, Define, North, Pop Mini)
+    const psuPos = new THREE.Vector3(-dims.L / 2 + 0.003, 0.068, -0.01);
+    const psu = buildPsu(components.PSU, pal);
     psu.position.copy(psuPos);
     if (components.MOTHERBOARD) {
       const toLocal = (x: number, y: number, z: number) =>

@@ -347,6 +347,22 @@ describe('FR13 / NFR01 Ultra 3D Static Draw-Call Batching & Scene Integrity (#32
           expect(worldNormal.z).toBeGreaterThan(0.95);
         }
       }
+
+      // PSU rear grille + IEC inlet + rocker switch must stay attached to PSU housing even in long cases (e.g. Torrent)
+      const torrentSlots: Record<ComponentCategory, ComponentDto | null> = {
+        ...Object.fromEntries(CATEGORY_ORDER.map((c) => [c, null])) as Record<ComponentCategory, ComponentDto | null>,
+        CASE: { ...baseByCat('CASE'), id: 'fractal-torrent-black-solid', name: 'Fractal Design Torrent Black Solid' },
+        PSU: { ...baseByCat('PSU'), name: 'Corsair RM650e ATX 3.1', specs: { ...baseByCat('PSU').specs, wattageW: 650, atx31: true } },
+      };
+      const torrentAsm = buildAssembledPC(torrentSlots, palette);
+      try {
+        torrentAsm.root.updateMatrixWorld(true);
+        const psuSize = new THREE.Box3().setFromObject(torrentAsm.slotGroups.PSU!, true).getSize(new THREE.Vector3());
+        // 140 mm RM650e housing + small rear/modular bezel protrusion must not detach toward case rear wall
+        expect(psuSize.x).toBeLessThan(0.16);
+      } finally {
+        torrentAsm.dispose();
+      }
     } finally {
       assembled.dispose();
       palette.dispose();

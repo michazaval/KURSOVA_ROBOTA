@@ -94,7 +94,17 @@ describe('spec-driven 3D geometry (#102)', () => {
       kind: 'NVME_BARE',
       thicknessMm: 2.3,
     });
+    expect(storageDriveProfile('WD Black SN850X 2 TB', { storageInterface: 'NVME_M2' })).toMatchObject({
+      kind: 'NVME_BARE',
+      lengthMm: 80,
+      widthMm: 22,
+      thicknessMm: 2.3,
+    });
     expect(storageDriveProfile('Samsung 990 PRO Heatsink 2 TB', { storageInterface: 'NVME_M2' })).toMatchObject({
+      kind: 'NVME_HEATSINK',
+      thicknessMm: 8.2,
+    });
+    expect(storageDriveProfile('Samsung 990 PRO з радіатором 2 TB', { storageInterface: 'NVME_M2' })).toMatchObject({
       kind: 'NVME_HEATSINK',
       thicknessMm: 8.2,
     });
