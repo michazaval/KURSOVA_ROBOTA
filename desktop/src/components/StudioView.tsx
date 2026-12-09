@@ -447,23 +447,26 @@ export const StudioView: React.FC = () => {
           aria-label="Інспектор компонента та діагностика"
           className="forge-panel forge-enter absolute top-4 right-4 bottom-16 z-20 flex w-[332px] flex-col overflow-hidden xl:bottom-4 xl:w-[376px]"
         >
-          <div className="flex items-center justify-between border-b border-[var(--border-subtle)] px-4 py-3">
-            <div className="flex items-center gap-1 rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-0.5">
+          <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-1 border-b border-[var(--border-subtle)] px-3 py-3">
+            <div className="flex min-w-0 items-center gap-0.5 rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-0.5">
               <button
                 type="button"
                 onClick={() => setStudioInspectorTab('swap')}
-                className={`rounded-[8px] px-3 py-1 text-[15px] font-medium transition-colors ${
+                aria-label={CATEGORY_META[selectedSlot].labelUk}
+                title={CATEGORY_META[selectedSlot].labelUk}
+                className={`min-w-0 overflow-hidden text-ellipsis whitespace-nowrap rounded-[8px] px-1.5 py-1 text-[15px] font-medium transition-colors ${
                   studioInspectorTab === 'swap'
                     ? 'bg-[var(--bg-surface-hover)] text-[var(--text-primary)]'
                     : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                 }`}
               >
-                {CATEGORY_META[selectedSlot].labelUk}
+                <span className="xl:hidden">{CATEGORY_META[selectedSlot].shortUk}</span>
+                <span className="hidden xl:inline">{CATEGORY_META[selectedSlot].labelUk}</span>
               </button>
               <button
                 type="button"
                 onClick={() => setStudioInspectorTab('diagnostics')}
-                className={`flex items-center gap-1.5 rounded-[8px] px-3 py-1 text-[15px] font-medium transition-colors ${
+                className={`flex shrink-0 items-center gap-1.5 rounded-[8px] px-2 py-1 text-[15px] font-medium transition-colors ${
                   studioInspectorTab === 'diagnostics'
                     ? 'bg-[var(--bg-surface-hover)] text-[var(--text-primary)]'
                     : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
@@ -490,7 +493,7 @@ export const StudioView: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setStudioInspectorTab('upgrades')}
-                className={`rounded-[8px] px-2.5 py-1 text-[15px] font-medium transition-colors ${
+                className={`shrink-0 rounded-[8px] px-2 py-1 text-[15px] font-medium transition-colors ${
                   studioInspectorTab === 'upgrades'
                     ? 'bg-[var(--bg-surface-hover)] text-[var(--text-primary)]'
                     : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
