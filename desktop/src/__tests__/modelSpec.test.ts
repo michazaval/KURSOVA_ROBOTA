@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   caseFrontStyle,
+  caseVisualProfile,
   coolerGeometry,
   cpuPackageProfile,
   gpuFanCount,
@@ -148,12 +149,61 @@ describe('spec-driven 3D geometry (#102)', () => {
     });
   });
 
-  it('classifies case front-panel styles from model name and archetype (#111)', () => {
-    expect(caseFrontStyle('Fractal Design Define 7 Compact', 'case-compact-atx')).toBe('define');
-    expect(caseFrontStyle('Fractal Design North Charcoal', 'case-mesh-atx')).toBe('north');
-    expect(caseFrontStyle('Fractal Design Meshify 2 Compact', 'case-mesh-atx')).toBe('meshify');
+  it('classifies case front-panel styles and full visual profiles for all 7 catalog cases (#111, #117)', () => {
+    expect(caseFrontStyle('Fractal Design Define 7 Compact Black Solid', 'case-compact-atx')).toBe('define');
+    expect(caseFrontStyle('Fractal Design North Charcoal Black Mesh', 'case-mesh-atx')).toBe('north');
+    expect(caseFrontStyle('Fractal Design Meshify 2 Compact Black TG', 'case-compact-atx')).toBe('meshify');
     expect(caseFrontStyle('Fractal Design Torrent Black Solid', 'case-mesh-atx')).toBe('torrent');
+    // Pop Air RGB and Focus 2 must NOT fall into panoramic glass front even when archetype is case-panoramic
+    expect(caseFrontStyle('Fractal Design Pop Air RGB Black TG Clear Tint', 'case-panoramic')).toBe('pop');
+    expect(caseFrontStyle('Fractal Design Pop Mini Air RGB', 'case-compact-atx')).toBe('pop');
+    expect(caseFrontStyle('Fractal Design Focus 2 Black Solid', 'case-panoramic')).toBe('focus');
     expect(caseFrontStyle('NZXT H6 Flow', 'case-panoramic')).toBe('panoramic');
     expect(caseFrontStyle('Generic Airflow', 'case-mesh-atx')).toBe('mesh');
+
+    expect(caseVisualProfile('Fractal Design Define 7 Compact Black Solid', 'case-compact-atx')).toMatchObject({
+      sidePanel: 'solid',
+      roofStyle: 'solid-flat',
+      feetStyle: 'cylindrical-chrome',
+      hasRgbFans: false,
+    });
+    expect(caseVisualProfile('Fractal Design Focus 2 Black Solid', 'case-panoramic')).toMatchObject({
+      frontStyle: 'focus',
+      sidePanel: 'solid',
+      openFrontShroud: true,
+      hasRgbFans: false,
+    });
+    expect(caseVisualProfile('Fractal Design Torrent Black Solid', 'case-mesh-atx')).toMatchObject({
+      frontStyle: 'torrent',
+      sidePanel: 'solid',
+      roofStyle: 'torrent-cap',
+      hasRgbFans: false,
+    });
+    expect(caseVisualProfile('Fractal Design North Charcoal Black Mesh', 'case-mesh-atx')).toMatchObject({
+      frontStyle: 'north',
+      sidePanel: 'mesh',
+      roofStyle: 'north-brass',
+      feetStyle: 'cylindrical-brass',
+      hasRgbFans: false,
+    });
+    expect(caseVisualProfile('Fractal Design Meshify 2 Compact Black TG', 'case-compact-atx')).toMatchObject({
+      frontStyle: 'meshify',
+      sidePanel: 'tg',
+      hasRgbFans: false,
+    });
+    expect(caseVisualProfile('Fractal Design Pop Air RGB Black TG Clear Tint', 'case-panoramic')).toMatchObject({
+      frontStyle: 'pop',
+      sidePanel: 'tg',
+      hasFrontDrawer: true,
+      hasRgbFans: true,
+    });
+    expect(
+      caseVisualProfile('Fractal Design Pop Mini Air RGB', 'case-compact-atx', 'fractal-pop-mini-air-rgb'),
+    ).toMatchObject({
+      frontStyle: 'pop',
+      sidePanel: 'tg',
+      hasFrontDrawer: true,
+      hasRgbFans: true,
+    });
   });
 });
