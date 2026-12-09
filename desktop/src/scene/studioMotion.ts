@@ -4,6 +4,9 @@ export const EXPLODE_DURATION_MS = 760;
 export const GLASS_DURATION_MS = 300;
 export const GLASS_CLEAR_PHASE = 0.34;
 export const INSTALL_DURATION_MS = 540;
+export const CAMERA_DURATION_MS = 460;
+export const STUDIO_INTRO_DURATION_MS = 880;
+export const STUDIO_INTRO_FRAME = 'forge:studio-intro-frame';
 
 // Elapsed time drives one reversible playhead so reversing a command preserves the current pose.
 export function advanceStage(progress: number, active: boolean, elapsedMs: number, durationMs: number) {
@@ -26,3 +29,9 @@ export const INSTALL_TRAVEL: Partial<Record<ComponentCategory, readonly [number,
   COOLER: [0, 0.064],
   PSU: [-0.08, 0],
 };
+
+export function installSeatFraction(elapsedMs: number) {
+  const alignmentEnd = INSTALL_DURATION_MS * 0.36;
+  return 0.22 * (1 - stagePhase(elapsedMs, 0, alignmentEnd)) +
+    0.78 * (1 - stagePhase(elapsedMs, alignmentEnd, INSTALL_DURATION_MS));
+}

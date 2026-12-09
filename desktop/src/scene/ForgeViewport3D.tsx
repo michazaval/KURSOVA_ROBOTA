@@ -23,11 +23,15 @@ import { buildAssembledPC, type AssembledPCResult } from './components3d';
 import { createStudioReflection } from './studioReflection';
 import {
   advanceStage,
+  CAMERA_DURATION_MS,
   EXPLODE_DURATION_MS,
   GLASS_CLEAR_PHASE,
   GLASS_DURATION_MS,
   INSTALL_DURATION_MS,
   INSTALL_TRAVEL,
+  installSeatFraction,
+  STUDIO_INTRO_DURATION_MS,
+  STUDIO_INTRO_FRAME,
   stagePhase,
 } from './studioMotion';
 
@@ -47,7 +51,38 @@ const CAMERA_PRESETS: Record<
   cpu: { pos: [0.04, 0.42, 0.43], target: [-0.06, 0.35, -0.02] },
 };
 
+const STUDIO_EXPOSURE = 1.14;
 const STUDIO_BACKDROP_URL = new URL('./assets/studio-cyclorama.webp', import.meta.url).href;
+
+type CameraFlight = ReturnType<typeof createCameraFlight>;
+
+function createCameraFlight(
+  position: THREE.Vector3,
+  target: THREE.Vector3,
+  nextPosition: THREE.Vector3,
+  nextTarget: THREE.Vector3,
+  startMs: number,
+  durationMs = CAMERA_DURATION_MS,
+) {
+  const start = new THREE.Spherical().setFromVector3(position.clone().sub(target));
+  const end = new THREE.Spherical().setFromVector3(nextPosition.clone().sub(nextTarget));
+  const angle = THREE.MathUtils.euclideanModulo(end.theta - start.theta + Math.PI, 2 * Math.PI) - Math.PI;
+  const previousTarget = target.clone();
+  const orbit = new THREE.Spherical();
+  return {
+    update(now: number, immediate: boolean, outputPosition: THREE.Vector3, outputTarget: THREE.Vector3) {
+      const progress = immediate ? 1 : stagePhase(now - startMs, 0, durationMs);
+      outputTarget.lerpVectors(previousTarget, nextTarget, progress);
+      orbit.set(
+        THREE.MathUtils.lerp(start.radius, end.radius, progress),
+        THREE.MathUtils.lerp(start.phi, end.phi, progress),
+        start.theta + angle * progress,
+      );
+      outputPosition.setFromSpherical(orbit).add(outputTarget);
+      return progress === 1;
+    },
+  };
+}
 
 export const ForgeViewport3D: React.FC<ForgeViewport3DProps> = ({
   compact = false,
@@ -61,6 +96,7 @@ export const ForgeViewport3D: React.FC<ForgeViewport3DProps> = ({
     setSelectedSlot,
     sceneControls,
     reducedMotion,
+    introVisible,
     lastInstalledSlot,
     cameraPresetVersion,
     savedCameraRef,
@@ -86,18 +122,19 @@ export const ForgeViewport3D: React.FC<ForgeViewport3DProps> = ({
   const needsRenderRef = useRef<boolean>(true);
 
   const reducedMotionRef = useRef(reducedMotion);
+  const introVisibleRef = useRef(introVisible);
   const controlsStateRef = useRef(sceneControls);
   const selectedSlotRef = useRef(selectedSlot);
   const hoveredSlotRef = useRef<ComponentCategory | null>(null);
   const conflictSlotsRef = useRef<Set<ComponentCategory>>(new Set());
   const installAnimRef = useRef<{ slot: ComponentCategory; startMs: number } | null>(null);
-  const targetCamPosRef = useRef<THREE.Vector3 | null>(null);
-  const targetCamLookRef = useRef<THREE.Vector3 | null>(null);
+  const cameraFlightRef = useRef<CameraFlight | null>(null);
   const assembledCameraRef = useRef<{ pos: THREE.Vector3; target: THREE.Vector3 } | null>(null);
   const explodeProgressRef = useRef(sceneControls.exploded ? 1 : 0);
   const glassProgressRef = useRef(sceneControls.glassRemoved ? 1 : 0);
 
   reducedMotionRef.current = reducedMotion;
+  introVisibleRef.current = introVisible;
   controlsStateRef.current = sceneControls;
   selectedSlotRef.current = selectedSlot;
 
@@ -123,22 +160,18 @@ export const ForgeViewport3D: React.FC<ForgeViewport3DProps> = ({
 
   useEffect(() => {
     needsRenderRef.current = true;
-  }, [sceneControls, selectedSlot, conflictSlots, reducedMotion]);
+  }, [sceneControls, selectedSlot, conflictSlots, reducedMotion, introVisible]);
 
   useEffect(() => {
     if (cameraPresetVersion === handledPresetVersionRef.current) return;
     handledPresetVersionRef.current = cameraPresetVersion;
+    const camera = cameraRef.current;
+    const controls = controlsRef.current;
+    if (!camera || !controls) return;
     const preset = CAMERA_PRESETS[sceneControls.cameraPreset];
-    targetCamPosRef.current = new THREE.Vector3(...preset.pos);
-    targetCamLookRef.current = new THREE.Vector3(...preset.target);
+    cameraFlightRef.current = createCameraFlight(camera.position, controls.target,
+      new THREE.Vector3(...preset.pos), new THREE.Vector3(...preset.target), performance.now());
     needsRenderRef.current = true;
-    if (reducedMotionRef.current && cameraRef.current && controlsRef.current) {
-      cameraRef.current.position.copy(targetCamPosRef.current);
-      controlsRef.current.target.copy(targetCamLookRef.current);
-      controlsRef.current.update();
-      targetCamPosRef.current = null;
-      targetCamLookRef.current = null;
-    }
   }, [cameraPresetVersion, sceneControls.cameraPreset]);
 
   useEffect(() => {
@@ -181,7 +214,7 @@ export const ForgeViewport3D: React.FC<ForgeViewport3DProps> = ({
     renderer.domElement.style.height = '100%';
     renderer.domElement.style.display = 'block';
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.14;
+    renderer.toneMappingExposure = STUDIO_EXPOSURE;
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -266,8 +299,12 @@ export const ForgeViewport3D: React.FC<ForgeViewport3DProps> = ({
     controls.enablePan = false;
     controls.update();
     controlsRef.current = controls;
+    let introPending = !compact && !restored && introVisibleRef.current;
+    let introStartedAt: number | null = null;
+    let hasRenderedAssembly = false;
 
     const saveCameraState = () => {
+      if (introStartedAt !== null) return;
       savedCameraRef.current = {
         pos: [camera.position.x, camera.position.y, camera.position.z],
         target: [controls.target.x, controls.target.y, controls.target.z],
@@ -275,8 +312,11 @@ export const ForgeViewport3D: React.FC<ForgeViewport3DProps> = ({
     };
 
     const onControlStart = () => {
-      targetCamPosRef.current = null;
-      targetCamLookRef.current = null;
+      cameraFlightRef.current = null;
+      introPending = false;
+      introStartedAt = null;
+      renderer.toneMappingExposure = STUDIO_EXPOSURE;
+      controls.enableDamping = !reducedMotionRef.current;
       needsRenderRef.current = true;
     };
     const onControlChange = () => {
@@ -435,7 +475,7 @@ export const ForgeViewport3D: React.FC<ForgeViewport3DProps> = ({
       const assembled = assembledRef.current;
 
       if (isReduced || sc.exploded || explodeProgressRef.current > 0) installAnimRef.current = null;
-      if (isReduced && !needsRenderRef.current && !targetCamPosRef.current) {
+      if (isReduced && !needsRenderRef.current && !cameraFlightRef.current) {
         return;
       }
 
@@ -445,21 +485,39 @@ export const ForgeViewport3D: React.FC<ForgeViewport3DProps> = ({
         if (frameTimeWindow.length > 60) frameTimeWindow.shift();
       }
 
-      if (targetCamPosRef.current && targetCamLookRef.current) {
-        const alpha = isReduced ? 1 : 1 - Math.exp(-dt * 5.8);
-        camera.position.lerp(targetCamPosRef.current, alpha);
-        controls.target.lerp(targetCamLookRef.current, alpha);
-        if (camera.position.distanceTo(targetCamPosRef.current) < 0.004) {
-          camera.position.copy(targetCamPosRef.current);
-          controls.target.copy(targetCamLookRef.current);
-          targetCamPosRef.current = null;
-          targetCamLookRef.current = null;
+      const canPlayIntro = introVisibleRef.current && !isReduced;
+      let firstIntroFrame = false;
+      if (introPending && assembled && hasRenderedAssembly) {
+        introPending = false;
+        if (canPlayIntro && !cameraFlightRef.current && !sc.exploded) {
+          const endPosition = camera.position.clone();
+          const endTarget = controls.target.clone();
+          camera.position.set(0.82, 0.48, 0.84);
+          cameraFlightRef.current = createCameraFlight(camera.position, controls.target,
+            endPosition, endTarget, now, STUDIO_INTRO_DURATION_MS);
+          introStartedAt = now;
+          firstIntroFrame = true;
         }
-        saveCameraState();
       }
 
-      controls.enableDamping = !isReduced;
+      const cameraFlight = cameraFlightRef.current;
+      const skipIntro = introStartedAt !== null && !canPlayIntro;
+      if (cameraFlight?.update(now, isReduced || skipIntro, camera.position, controls.target)) {
+        cameraFlightRef.current = null;
+      }
+      if (introStartedAt !== null) {
+        if (skipIntro || now - introStartedAt >= STUDIO_INTRO_DURATION_MS) {
+          introStartedAt = null;
+          renderer.toneMappingExposure = STUDIO_EXPOSURE;
+        } else {
+          const light = stagePhase(now - introStartedAt, 0, STUDIO_INTRO_DURATION_MS * 0.87);
+          renderer.toneMappingExposure = THREE.MathUtils.lerp(0.46, STUDIO_EXPOSURE, light);
+        }
+      }
+
+      controls.enableDamping = !isReduced && !cameraFlight;
       controls.update();
+      if (cameraFlight) saveCameraState();
 
       if (assembled) {
         const previousExplode = explodeProgressRef.current;
@@ -490,7 +548,7 @@ export const ForgeViewport3D: React.FC<ForgeViewport3DProps> = ({
         }
         let travelFraction = 0;
         if (install) {
-          travelFraction = 1 - stagePhase(now - install.startMs, 0, INSTALL_DURATION_MS);
+          travelFraction = installSeatFraction(now - install.startMs);
           if (travelFraction === 0) installAnimRef.current = null;
         }
         if (assembled.gpuPowerCable) {
@@ -503,12 +561,17 @@ export const ForgeViewport3D: React.FC<ForgeViewport3DProps> = ({
 
           const exp = assembled.explodedOffsets[cat];
           let x = base.x + exp.x * parts;
-          const y = base.y + exp.y * parts;
+          let y = base.y + exp.y * parts;
           let z = base.z + exp.z * parts;
           const travel = cat === install?.slot ? INSTALL_TRAVEL[cat] : undefined;
           if (travel) {
             x += travel[0] * travelFraction;
             z += travel[1] * travelFraction;
+            if (cat === 'GPU' && install) {
+              const alignment = 1 - stagePhase(now - install.startMs, 0, INSTALL_DURATION_MS * 0.36);
+              x += 0.012 * alignment;
+              y += 0.006 * alignment;
+            }
           }
 
           grp.position.set(x, y, z);
@@ -544,6 +607,8 @@ export const ForgeViewport3D: React.FC<ForgeViewport3DProps> = ({
       if (needsRenderRef.current) floorReflection?.invalidate();
       renderer.info.reset();
       composer.render();
+      hasRenderedAssembly ||= Boolean(assembled);
+      if (firstIntroFrame) window.dispatchEvent(new Event(STUDIO_INTRO_FRAME));
       needsRenderRef.current = false;
 
       if (!compact && now - lastTelemetryEmit >= 500 && frameTimeWindow.length >= 4) {
@@ -606,6 +671,9 @@ export const ForgeViewport3D: React.FC<ForgeViewport3DProps> = ({
       renderer.dispose();
       rendererRef.current = null;
       composerRef.current = null;
+      cameraRef.current = null;
+      controlsRef.current = null;
+      cameraFlightRef.current = null;
       sceneRef.current = null;
       interiorLightRef.current = null;
     };
@@ -616,17 +684,18 @@ export const ForgeViewport3D: React.FC<ForgeViewport3DProps> = ({
     const camera = cameraRef.current;
     const controls = controlsRef.current;
     if (compact || !camera || !controls) return;
+    let destination: { pos: THREE.Vector3; target: THREE.Vector3 };
     if (sceneControls.exploded) {
       assembledCameraRef.current ??= { pos: camera.position.clone(), target: controls.target.clone() };
-      targetCamPosRef.current = new THREE.Vector3(0.78, 0.59, 1.3);
-      targetCamLookRef.current = new THREE.Vector3(0, 0.28, 0.07);
+      destination = { pos: new THREE.Vector3(0.78, 0.59, 1.3), target: new THREE.Vector3(0, 0.28, 0.07) };
     } else {
       const previous = assembledCameraRef.current;
       if (!previous) return;
-      targetCamPosRef.current = previous.pos;
-      targetCamLookRef.current = previous.target;
+      destination = previous;
       assembledCameraRef.current = null;
     }
+    cameraFlightRef.current = createCameraFlight(camera.position, controls.target,
+      destination.pos, destination.target, performance.now());
     needsRenderRef.current = true;
   }, [compact, sceneControls.exploded]);
 
