@@ -52,21 +52,21 @@ const PURPOSE_CARDS: Array<{
     titleUk: 'Збалансована 1440p / Навчання',
     subtitleUk: 'Оптимальний баланс продуктивності, тиші та енергоспоживання',
     explanationUk:
-      'Java RecommendationStrategy підбирає сумісну базову конфігурацію з урахуванням наявних локальних цін і вашого бюджету.',
+      'Автоматично підбирає сумісну базову конфігурацію з урахуванням наявних локальних цін і вашого бюджету.',
   },
   {
     purpose: 'WORKSTATION',
     titleUk: 'Робоча станція / 3D та Монтаж',
     subtitleUk: 'Пріоритет на багатоядерний CPU, ОЗП та надійне живлення',
     explanationUk:
-      'Детермінований підбір Java Core для компіляції, рендерингу й роботи з великими проєктами.',
+      'Збалансований підбір для компіляції, 3D-рендерингу й роботи з великими проєктами.',
   },
   {
     purpose: 'GAMING',
     titleUk: 'Ігрова / Максимальний FPS',
     subtitleUk: 'Пріоритет на відеокарту, швидкий CPU та сумісний корпус',
     explanationUk:
-      'Java Core ранжує сумісні відеокарти й платформи з перевіркою габаритів та живлення.',
+      'Пріоритетний підбір сумісних відеокарт і платформ із перевіркою габаритів та живлення.',
   },
 ];
 
@@ -342,7 +342,7 @@ export const BeginnerGuide: React.FC = () => {
           setGuideOpen(false);
         }
       } else {
-        showToast('Java Core не знайшов жодного сумісного компонента для цього запиту.');
+        showToast('Не знайдено жодного сумісного компонента для цього запиту.');
       }
     } finally {
       if (recommendationAbortRef.current === controller) {
@@ -364,7 +364,7 @@ export const BeginnerGuide: React.FC = () => {
     } finally {
       setTimeout(() => URL.revokeObjectURL(url), 1000);
     }
-    showToast('Збірку збережено у JSON (schemaVersion: 1)');
+    showToast('Збірку збережено у файл JSON');
   };
 
   const syncedProgress = guideProgress?.syncSeq === remoteSyncSeq
@@ -444,10 +444,10 @@ export const BeginnerGuide: React.FC = () => {
           </div>
           <div>
             <h2 className="forge-display text-[18px] font-bold tracking-[-0.015em] text-[var(--text-primary)]">
-              Офлайн-гід та рекомендації Java Core
+              Офлайн-гід та рекомендації
             </h2>
             <p className="font-mono text-[13px] text-[var(--text-muted)]">
-              FR08 / FR09 · Працює повністю офлайн
+              Працює повністю офлайн
             </p>
           </div>
         </div>
@@ -553,7 +553,7 @@ export const BeginnerGuide: React.FC = () => {
               const recStatus = lastResult.budget?.status ?? null;
               const recBudgetLabel =
                 recStatus === 'OVER'
-                  ? 'перевищує бюджет (OVER)'
+                  ? 'перевищує бюджет'
                   : recStatus === 'FITS' && lastResult.budgetVerified
                     ? 'бюджет перевірено'
                     : recStatus === null && lastResult.budgetVerified
@@ -571,8 +571,7 @@ export const BeginnerGuide: React.FC = () => {
                 <div className="rounded-[var(--radius-control)] border border-[var(--accent-border)] bg-[var(--accent-muted)] p-3 text-[14px] leading-relaxed">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="font-mono text-[13px] font-semibold uppercase text-[var(--accent)]">
-                      Звіт Java Recommendation ({lastResult.purpose}) ·{' '}
-                      {PURPOSE_LABELS_UK[lastResult.purpose]}
+                      Підібрано · {PURPOSE_LABELS_UK[lastResult.purpose]}
                     </span>
                     <span
                       className={`inline-flex items-center gap-1 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2 py-0.5 font-mono text-[13px] ${reportOutdated ? 'text-[var(--text-muted)]' : recBudgetColorClass}`}
@@ -720,7 +719,7 @@ export const BeginnerGuide: React.FC = () => {
             ) : guidesLoading && !activeGuide ? (
               <div role="status" className="flex flex-col gap-3">
                 <span className="text-[14px] text-[var(--text-secondary)]">
-                  Завантаження гідів із Java Core…
+                  Завантаження покрокових гідів…
                 </span>
                 <div className="forge-skeleton h-20 w-full" aria-hidden="true" />
                 <div className="forge-skeleton h-36 w-full" aria-hidden="true" />
@@ -763,7 +762,7 @@ export const BeginnerGuide: React.FC = () => {
                   </p>
                   {syncedProgress?.ok === false && (
                     <p role="status" className="text-[14px] text-[var(--text-secondary)]">
-                      Java Core не оновила прогрес. Показано компоненти поточної збірки.
+                      Не вдалося оновити прогрес. Показано компоненти поточної збірки.
                     </p>
                   )}
                   {stepStats.total > 0 && (() => {
@@ -908,7 +907,7 @@ export const BeginnerGuide: React.FC = () => {
                   {currentStep.ruleIds.length > 0 && (
                     <div className="flex flex-col gap-1.5">
                       <div className="text-[13px] font-medium uppercase tracking-[0.08em] text-[var(--text-muted)]">
-                        Правила сумісності Java Core
+                        Перевірка сумісності
                       </div>
                       <div className="flex flex-col gap-1">
                         {currentStep.ruleIds.map((ruleId) => {
@@ -971,7 +970,7 @@ export const BeginnerGuide: React.FC = () => {
 
                       {stepCandidates.length > 0 && !compatIds && (
                         <p role="status" className="text-[14px] text-[var(--status-unknown)]">
-                          Сумісність кандидатів ще не перевірена Java Core.
+                          Сумісність кандидатів іще перевіряється.
                         </p>
                       )}
                       {hiddenCandidates > 0 && (
@@ -984,7 +983,7 @@ export const BeginnerGuide: React.FC = () => {
                         <p className="text-[14px] text-[var(--text-muted)]">
                           {stepCandidates.length === 0
                             ? 'У каталозі немає компонентів цієї категорії.'
-                            : 'Java Core не знайшла кандидатів без конфлікту з поточною збіркою.'}
+                            : 'Не знайдено кандидатів без конфлікту з поточною збіркою.'}
                         </p>
                       ) : (
                         <div className="flex flex-col gap-1.5">
@@ -1042,7 +1041,7 @@ export const BeginnerGuide: React.FC = () => {
                           </div>
                           {validation && (
                             <div className="mt-1.5 text-[14px] text-[var(--text-secondary)]">
-                              Статус Java Core:{' '}
+                              Статус сумісності:{' '}
                               <strong
                                 style={{
                                   color: validation.verifiedCompatible
@@ -1053,7 +1052,7 @@ export const BeginnerGuide: React.FC = () => {
                                 }}
                               >
                                 {validation.verifiedCompatible
-                                  ? 'Підтверджено сумісно (PASS)'
+                                  ? 'Підтверджено сумісно'
                                   : validation.overallStatus === 'PASS' && !validation.complete
                                     ? 'Часткова збірка (без конфліктів серед обраних)'
                                     : validation.overallStatus === 'PASS' &&
@@ -1267,7 +1266,7 @@ export const BeginnerGuide: React.FC = () => {
             ) : glossaryLoading && glossaryItems.length === 0 ? (
               <div role="status" className="flex flex-col gap-3">
                 <span className="text-[14px] text-[var(--text-secondary)]">
-                  Завантаження глосарію із Java Core…
+                  Завантаження глосарію…
                 </span>
                 <div className="forge-skeleton h-24 w-full" aria-hidden="true" />
                 <div className="forge-skeleton h-24 w-full" aria-hidden="true" />

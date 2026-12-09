@@ -224,8 +224,8 @@ describe('Ukrainian Error & Empty States (#67)', () => {
       expect(screen.getByText(/За запитом «НеіснуючаМодель999» нічого не знайдено/i)).toBeTruthy();
     });
 
-    // Also enable Приховати CONFLICT -> shows explanation and "Показати всі моделі" CTA
-    const compatLabel = screen.getByText(/Приховати CONFLICT/i).closest('label');
+    // Also enable compatibleOnly filter -> shows explanation and "Показати всі моделі" CTA
+    const compatLabel = screen.getByText(/Приховати несумісні/i).closest('label');
     const compatCb = compatLabel?.querySelector('input[type="checkbox"]') as HTMLInputElement;
     fireEvent.click(compatCb);
 
@@ -253,7 +253,7 @@ describe('Ukrainian Error & Empty States (#67)', () => {
     render(<App />);
     await waitFor(() => expect(screen.getByText(/Каталог і порівняння/i)).toBeTruthy());
     fireEvent.click(screen.getByRole('button', { name: /Робоча область/i }));
-    fireEvent.click((await screen.findByText(/Приховати CONFLICT/i)).closest('label')!.querySelector('input')!);
+    fireEvent.click((await screen.findByText(/Приховати несумісні/i)).closest('label')!.querySelector('input')!);
     fireEvent.change(screen.getByPlaceholderText(/Пошук/i), { target: { value: 'zzzz-no-such-model' } });
     expect(await screen.findByText(/За запитом «zzzz-no-such-model» нічого не знайдено/i)).toBeTruthy();
     expect(screen.queryByText(/приховано через несумісність/i)).toBeNull();
