@@ -1,5 +1,18 @@
 import { describe, expect, it } from 'vitest';
-import { coolerGeometry, gpuFanCount, memoryModuleProfile, memorySlotIndices, memoryStickCount, motherboardProfile, radiatorBodyMm } from '../scene/modelSpec';
+import {
+  caseFrontStyle,
+  coolerGeometry,
+  cpuPackageProfile,
+  gpuFanCount,
+  memoryModuleProfile,
+  memorySlotIndices,
+  memoryStickCount,
+  motherboardProfile,
+  motherboardVisualStyle,
+  psuProfile,
+  radiatorBodyMm,
+  storageDriveProfile,
+} from '../scene/modelSpec';
 
 describe('spec-driven 3D geometry (#102)', () => {
   it.each([
@@ -55,5 +68,82 @@ describe('spec-driven 3D geometry (#102)', () => {
     expect(gpuFanCount('MSI GeForce RTX 5080 16G GAMING TRIO', { lengthMm: 338 })).toBe(3);
     expect(gpuFanCount('Some GPU', { lengthMm: 230 })).toBe(2);
     expect(gpuFanCount('Some GPU', { lengthMm: 320 })).toBe(3);
+  });
+
+  it('derives motherboard line, silver armor finish, and chipset print from catalog fields (#111)', () => {
+    expect(motherboardVisualStyle('ASUS ROG STRIX B650E-F GAMING WIFI', { socket: 'AM5' }, 'ASUS'))
+      .toEqual({ line: 'STRIX', silverArmor: false, chipsetPrint: 'B650E-F' });
+    expect(motherboardVisualStyle('ASUS ROG STRIX B650-A GAMING WIFI', { socket: 'AM5' }, 'ASUS'))
+      .toEqual({ line: 'STRIX', silverArmor: true, chipsetPrint: 'B650-A' });
+    expect(motherboardVisualStyle('ASUS TUF GAMING B760M-PLUS WIFI', { socket: 'LGA1700' }, 'ASUS'))
+      .toEqual({ line: 'TUF', silverArmor: false, chipsetPrint: 'B760M-PLUS' });
+    expect(motherboardVisualStyle('Generic Board', { socket: 'AM5' }, 'MSI'))
+      .toEqual({ line: 'STANDARD', silverArmor: false, chipsetPrint: 'AM5' });
+  });
+
+  it('distinguishes AM5, AM4, and rectangular LGA1700 CPU package profiles (#111)', () => {
+    expect(cpuPackageProfile('AM5')).toMatchObject({ variant: 'AM5', subW: 0.04, subH: 0.04 });
+    expect(cpuPackageProfile('AM4')).toMatchObject({ variant: 'AM4', subW: 0.04, subH: 0.04, ihsW: 0.0355 });
+    const lga = cpuPackageProfile('LGA1700');
+    expect(lga.variant).toBe('LGA1700');
+    expect(lga.subH).toBeGreaterThan(lga.subW);
+  });
+
+  it('distinguishes bare NVMe, heatsink NVMe, 2.5" SATA SSD, and 3.5" SATA HDD (#111)', () => {
+    expect(storageDriveProfile('Samsung 990 PRO 2 TB', { storageInterface: 'NVME_M2' })).toMatchObject({
+      kind: 'NVME_BARE',
+      thicknessMm: 2.3,
+    });
+    expect(storageDriveProfile('Samsung 990 PRO Heatsink 2 TB', { storageInterface: 'NVME_M2' })).toMatchObject({
+      kind: 'NVME_HEATSINK',
+      thicknessMm: 8.2,
+    });
+    expect(storageDriveProfile('Samsung 870 EVO 1 TB', { storageInterface: 'SATA_25' })).toMatchObject({
+      kind: 'SATA_25',
+      lengthMm: 100,
+      thicknessMm: 7,
+    });
+    expect(storageDriveProfile('WD Blue 4 TB', { storageInterface: 'SATA_35' })).toMatchObject({
+      kind: 'SATA_35',
+      lengthMm: 147,
+      thicknessMm: 26.1,
+    });
+  });
+
+  it('scales PSU depth, form factor, 12V-2x6 flag, and model badge from specs (#111)', () => {
+    expect(psuProfile('Corsair RM750e ATX 3.1', { wattageW: 750, atx31: true })).toMatchObject({
+      depth: 0.14,
+      formFactor: 'ATX',
+      has12v2x6: true,
+      modelBadge: 'RM750E',
+    });
+    expect(psuProfile('Corsair RM850x ATX 3.1', { wattageW: 850, atx31: true })).toMatchObject({
+      depth: 0.16,
+      formFactor: 'ATX',
+      has12v2x6: true,
+      modelBadge: 'RM850X',
+    });
+    expect(psuProfile('Seasonic VERTEX GX-1200', { wattageW: 1200, atx31: true })).toMatchObject({
+      depth: 0.18,
+      modelBadge: 'VERTEX GX-1200',
+    });
+    expect(psuProfile('Corsair SF750 SFX', { wattageW: 750 })).toMatchObject({
+      depth: 0.1,
+      formFactor: 'SFX',
+    });
+    expect(psuProfile('ASUS ROG Loki 850W SFX-L', { wattageW: 850, atx31: true })).toMatchObject({
+      depth: 0.13,
+      formFactor: 'SFX_L',
+      has12v2x6: true,
+    });
+  });
+
+  it('classifies case front-panel styles from model name and archetype (#111)', () => {
+    expect(caseFrontStyle('Fractal Design Define 7 Compact', 'case-compact-atx')).toBe('define');
+    expect(caseFrontStyle('Fractal Design North Charcoal', 'case-mesh-atx')).toBe('north');
+    expect(caseFrontStyle('Fractal Design Meshify 2 Compact', 'case-mesh-atx')).toBe('meshify');
+    expect(caseFrontStyle('Fractal Design Torrent Black Solid', 'case-mesh-atx')).toBe('torrent');
+    expect(caseFrontStyle('NZXT H6 Flow', 'case-panoramic')).toBe('panoramic');
+    expect(caseFrontStyle('Generic Airflow', 'case-mesh-atx')).toBe('mesh');
   });
 });

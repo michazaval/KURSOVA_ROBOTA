@@ -1,9 +1,9 @@
 import type { ComponentSpecs } from '../types/domain';
 
 /**
- * Spec-driven geometry parameters for the 3D scene (Design 1.0, #102).
- * Pure functions: catalog specs in, millimetres and counts out, so each model
- * matches the selected part (a 240 mm AIO shows a 240 mm radiator).
+ * Spec-driven geometry parameters for the 3D scene (Design 1.0, #102 & Pass 2, #111).
+ * Pure functions: catalog specs in, millimetres, profiles and counts out, so each model
+ * matches the selected part (form factor, socket package, RGB profile, storage type, PSU depth, case family).
  */
 
 export interface CoolerGeometry {
@@ -16,6 +16,48 @@ export interface CoolerGeometry {
   /** Air cooler height in mm (0 for AIO). */
   heightMm: number;
 }
+
+export interface CpuPackageProfile {
+  variant: 'AM5' | 'LGA1700' | 'AM4';
+  /** Substrate width in metres. */
+  subW: number;
+  /** Substrate height in metres. */
+  subH: number;
+  /** Heatspreader width in metres. */
+  ihsW: number;
+  /** Heatspreader height in metres. */
+  ihsH: number;
+}
+
+export interface StorageDriveProfile {
+  kind: 'NVME_HEATSINK' | 'NVME_BARE' | 'SATA_25' | 'SATA_35';
+  lengthMm: number;
+  widthMm: number;
+  thicknessMm: number;
+}
+
+export interface PsuProfile {
+  /** Chassis depth (front-to-back) in metres. */
+  depth: number;
+  /** Chassis width in metres. */
+  width: number;
+  /** Chassis height in metres. */
+  height: number;
+  formFactor: 'ATX' | 'SFX' | 'SFX_L';
+  has12v2x6: boolean;
+  /** Concise readable model badge printed on the PSU side. */
+  modelBadge: string;
+}
+
+export interface MotherboardVisualStyle {
+  line: 'STRIX' | 'TUF' | 'STANDARD';
+  /** Silver-accented VRM / I/O armor (e.g. ROG STRIX B650-A). */
+  silverArmor: boolean;
+  /** Short chipset / series text for the chipset heatsink print. */
+  chipsetPrint: string;
+}
+
+export type CaseFrontStyle = 'define' | 'north' | 'meshify' | 'torrent' | 'panoramic' | 'mesh';
 
 const AIO_SIZES = [120, 140, 240, 280, 360, 420] as const;
 
@@ -51,6 +93,106 @@ export function motherboardProfile(formFactor: ComponentSpecs['formFactor']) {
     default:
       return { width: 0.244, height: 0.305, dimmSlots: 4, expansionSlots: 3 };
   }
+}
+
+export function motherboardVisualStyle(
+  name: string,
+  specs: ComponentSpecs,
+  brand = '',
+): MotherboardVisualStyle {
+  const upper = name.toUpperCase();
+  const line: MotherboardVisualStyle['line'] = /\bSTRIX\b|\bROG\b/.test(upper)
+    ? 'STRIX'
+    : /\bTUF\b/.test(upper)
+      ? 'TUF'
+      : 'STANDARD';
+  const silverArmor = /\bB650-A\b|\bX670E-A\b|\bZ790-A\b|\bSNOW\b|\bWHITE\b|\bSILVER\b/.test(upper);
+  const matchedSeries = name
+    .match(/\b[A-Z]\d{3}[A-Z]?(?:-[A-Z0-9]+)?/i)?.[0]
+    ?.toUpperCase();
+  const chipsetPrint = (matchedSeries ?? specs.socket ?? brand ?? 'ATX').slice(0, 12);
+  return { line, silverArmor, chipsetPrint };
+}
+
+export function cpuPackageProfile(socket: string | undefined): CpuPackageProfile {
+  const s = (socket ?? 'AM5').toUpperCase();
+  if (s === 'LGA1700' || s === 'LGA1851') {
+    return { variant: 'LGA1700', subW: 0.0375, subH: 0.045, ihsW: 0.032, ihsH: 0.034 };
+  }
+  if (s === 'AM4') {
+    return { variant: 'AM4', subW: 0.04, subH: 0.04, ihsW: 0.0355, ihsH: 0.0355 };
+  }
+  return { variant: 'AM5', subW: 0.04, subH: 0.04, ihsW: 0.0332, ihsH: 0.0332 };
+}
+
+export function storageDriveProfile(name: string, specs: ComponentSpecs): StorageDriveProfile {
+  if (specs.storageInterface === 'SATA_35') {
+    return { kind: 'SATA_35', lengthMm: 147, widthMm: 101.6, thicknessMm: 26.1 };
+  }
+  if (specs.storageInterface === 'SATA_25') {
+    return { kind: 'SATA_25', lengthMm: 100, widthMm: 70, thicknessMm: 7 };
+  }
+  if (/heatsink|радіатор/i.test(name)) {
+    return { kind: 'NVME_HEATSINK', lengthMm: 80, widthMm: 24.3, thicknessMm: 8.2 };
+  }
+  return { kind: 'NVME_BARE', lengthMm: 80, widthMm: 22, thicknessMm: 2.3 };
+}
+
+export function psuProfile(name: string, specs: ComponentSpecs): PsuProfile {
+  const watts = specs.wattageW ?? 750;
+  const upper = name.toUpperCase();
+  const isSfxL = /\bSFX-L\b/.test(upper);
+  const isSfx = !isSfxL && /\bSFX\b/.test(upper);
+  const formFactor: PsuProfile['formFactor'] = isSfxL ? 'SFX_L' : isSfx ? 'SFX' : 'ATX';
+
+  let depth: number;
+  let width: number;
+  let height: number;
+  if (formFactor === 'SFX') {
+    depth = 0.1;
+    width = 0.125;
+    height = 0.0635;
+  } else if (formFactor === 'SFX_L') {
+    depth = 0.13;
+    width = 0.125;
+    height = 0.0635;
+  } else {
+    // Corsair RMe (650e-1000e) are compact 140 mm; RMx (750x-1000x) are 160 mm; >=1200 W are 180 mm.
+    const isRme = /\bRM\d{3,4}E\b/.test(upper);
+    const isRmx = /\bRM\d{3,4}X\b/.test(upper);
+    depth = watts >= 1200 ? 0.18 : isRmx ? 0.16 : isRme ? 0.14 : watts >= 850 ? 0.16 : 0.14;
+    width = 0.148;
+    height = 0.084;
+  }
+
+  const has12v2x6 =
+    Boolean(specs.atx31) ||
+    /\bATX\s*3\.[01]\b|\b12V-2X6\b|\b12VHPWR\b/.test(upper);
+
+  const corsairModel = /\bRM\d{3,4}[EX]\b/i.exec(name)?.[0]?.toUpperCase();
+  const genericModel = name
+    .replace(/^(corsair|seasonic|be quiet!?|asus|msi|evga|cooler master|thermaltake|chieftec)\s+/i, '')
+    .replace(/\bATX\s*3\.[01]\b/gi, '')
+    .replace(/\b(80\+?\s*(gold|platinum|titanium|bronze)|modular|full\s*modular)\b/gi, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .toUpperCase();
+  const modelBadge = (corsairModel ?? (genericModel || `${watts} W`)).slice(0, 14);
+
+  return { depth, width, height, formFactor, has12v2x6, modelBadge };
+}
+
+export function caseFrontStyle(
+  name: string | undefined,
+  archetype: string | undefined,
+): CaseFrontStyle {
+  const n = name ?? '';
+  if (/\bNorth\b/i.test(n)) return 'north';
+  if (/\bDefine\b/i.test(n)) return 'define';
+  if (/\bMeshify\b/i.test(n)) return 'meshify';
+  if (/\bTorrent\b/i.test(n)) return 'torrent';
+  if (archetype === 'case-panoramic') return 'panoramic';
+  return 'mesh';
 }
 
 export function coolerGeometry(specs: ComponentSpecs): CoolerGeometry {
