@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { batchStaticMeshes, buildAssembledPC } from '../scene/components3d';
+import { batchStaticMeshes, buildAssembledPC, caseDims } from '../scene/components3d';
 import { createForgeMaterialPalette } from '../scene/materials';
 import { pickStarterSlotsFromCatalog } from '../data/buildSchema';
 import { formatIsoDateShortUk } from '../data/localPrices';
@@ -362,6 +362,63 @@ describe('FR13 / NFR01 Ultra 3D Static Draw-Call Batching & Scene Integrity (#32
         expect(psuSize.x).toBeLessThan(0.16);
       } finally {
         torrentAsm.dispose();
+      }
+      // Verify all 7 catalog Fractal Design cases: real dims, <85 meshes, RGB only on RGB models, zero roof hook on Pop Mini Air (#117)
+      const catalogCases: Array<{
+        id: string;
+        name: string;
+        model3d: ComponentDto['model3d'];
+        expectRgb: boolean;
+        expectTotalHeightMm: number;
+      }> = [
+        { id: 'fractal-meshify-2-compact-black-tg', name: 'Fractal Design Meshify 2 Compact Black TG', model3d: 'case-compact-atx', expectRgb: false, expectTotalHeightMm: 475 },
+        { id: 'fractal-define-7-compact-black-solid', name: 'Fractal Design Define 7 Compact Black Solid', model3d: 'case-compact-atx', expectRgb: false, expectTotalHeightMm: 474 },
+        { id: 'fractal-pop-air-rgb-black-tg', name: 'Fractal Design Pop Air RGB Black TG Clear Tint', model3d: 'case-panoramic', expectRgb: true, expectTotalHeightMm: 454 },
+        { id: 'fractal-focus-2-black-solid', name: 'Fractal Design Focus 2 Black Solid', model3d: 'case-panoramic', expectRgb: false, expectTotalHeightMm: 451 },
+        { id: 'fractal-north-charcoal-black', name: 'Fractal Design North Charcoal Black Mesh', model3d: 'case-mesh-atx', expectRgb: false, expectTotalHeightMm: 469 },
+        { id: 'fractal-torrent-black-solid', name: 'Fractal Design Torrent Black Solid', model3d: 'case-mesh-atx', expectRgb: false, expectTotalHeightMm: 530 },
+        { id: 'fractal-pop-mini-air-rgb', name: 'Fractal Design Pop Mini Air RGB', model3d: 'case-compact-atx', expectRgb: true, expectTotalHeightMm: 393 },
+      ];
+      for (const c of catalogCases) {
+        const d = caseDims(c.model3d, c.id);
+        expect(Math.round((d.baseY + d.H) * 1000)).toBe(c.expectTotalHeightMm);
+        const rig: Record<ComponentCategory, ComponentDto | null> = {
+          ...resolved,
+          CASE: { ...baseByCat('CASE'), id: c.id, name: c.name, model3d: c.model3d },
+          MOTHERBOARD:
+            c.id === 'fractal-pop-mini-air-rgb'
+              ? { ...resolved.MOTHERBOARD!, specs: { ...resolved.MOTHERBOARD!.specs, formFactor: 'MICRO_ATX' } }
+              : resolved.MOTHERBOARD,
+        };
+        const built = buildAssembledPC(rig, palette);
+        try {
+          built.root.updateMatrixWorld(true);
+          let rigMeshes = 0;
+          let caseAccentMeshes = 0;
+          built.root.traverse((obj) => {
+            if (obj instanceof THREE.Mesh) {
+              rigMeshes += 1;
+              if (obj.userData.slot === 'CASE' && obj.material === palette.accentEmissive) {
+                caseAccentMeshes += 1;
+              }
+            }
+          });
+          expect(rigMeshes).toBeLessThan(85);
+          if (c.expectRgb) expect(caseAccentMeshes).toBeGreaterThan(0);
+          else expect(caseAccentMeshes).toBe(0);
+
+          // Ensure PSU EPS 8-pin cable never protrudes through the roof on compact cases (Pop Mini Air)
+          const psuBox = new THREE.Box3().setFromObject(built.slotGroups.PSU!, true);
+          expect(psuBox.max.y).toBeLessThanOrEqual(d.baseY + d.H - d.t + 0.002);
+
+          // Ensure Meshify front facets stay flush within the case footprint (no sticks poking out)
+          if (c.id === 'fractal-meshify-2-compact-black-tg') {
+            const caseBox = new THREE.Box3().setFromObject(built.slotGroups.CASE!, true);
+            expect(caseBox.max.x).toBeLessThanOrEqual(d.L / 2 + 0.012);
+          }
+        } finally {
+          built.dispose();
+        }
       }
     } finally {
       assembled.dispose();

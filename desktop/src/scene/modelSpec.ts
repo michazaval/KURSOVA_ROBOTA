@@ -57,7 +57,38 @@ export interface MotherboardVisualStyle {
   chipsetPrint: string;
 }
 
-export type CaseFrontStyle = 'define' | 'north' | 'meshify' | 'torrent' | 'panoramic' | 'mesh';
+export type CaseFrontStyle =
+  | 'define'
+  | 'north'
+  | 'meshify'
+  | 'torrent'
+  | 'pop'
+  | 'focus'
+  | 'panoramic'
+  | 'mesh';
+
+export type CaseSidePanelKind = 'tg' | 'mesh' | 'solid';
+export type CaseRoofStyle = 'mesh' | 'solid-flat' | 'torrent-cap' | 'north-brass';
+export type CaseFeetStyle =
+  | 'rails'
+  | 'cylindrical-chrome'
+  | 'cylindrical-brass'
+  | 'block'
+  | 'torrent-wide';
+
+export interface CaseVisualProfile {
+  frontStyle: CaseFrontStyle;
+  sidePanel: CaseSidePanelKind;
+  roofStyle: CaseRoofStyle;
+  feetStyle: CaseFeetStyle;
+  hasRgbFans: boolean;
+  hasFrontDrawer: boolean;
+  openFrontShroud: boolean;
+  frontFanCount: number;
+  frontFanRadius: number;
+  frontFanSpacing: number;
+  rearFanRadius: number;
+}
 
 const AIO_SIZES = [120, 140, 240, 280, 360, 420] as const;
 
@@ -191,8 +222,128 @@ export function caseFrontStyle(
   if (/\bDefine\b/i.test(n)) return 'define';
   if (/\bMeshify\b/i.test(n)) return 'meshify';
   if (/\bTorrent\b/i.test(n)) return 'torrent';
+  if (/\bPop\b/i.test(n)) return 'pop';
+  if (/\bFocus\b/i.test(n)) return 'focus';
   if (archetype === 'case-panoramic') return 'panoramic';
   return 'mesh';
+}
+
+export function caseVisualProfile(
+  name: string | undefined,
+  archetype: string | undefined,
+  modelId?: string,
+): CaseVisualProfile {
+  const n = name ?? '';
+  const frontStyle = caseFrontStyle(name, archetype);
+  const hasRgbFans = /\bRGB\b/i.test(n) || frontStyle === 'panoramic';
+  const isMini = modelId === 'fractal-pop-mini-air-rgb' || /\bMini\b/i.test(n);
+
+  const sidePanel: CaseSidePanelKind = /\bSolid\b/i.test(n)
+    ? 'solid'
+    : frontStyle === 'north' && /\bMesh\b/i.test(n)
+      ? 'mesh'
+      : 'tg';
+
+  switch (frontStyle) {
+    case 'define':
+      return {
+        frontStyle,
+        sidePanel,
+        roofStyle: 'solid-flat',
+        feetStyle: 'cylindrical-chrome',
+        hasRgbFans,
+        hasFrontDrawer: false,
+        openFrontShroud: false,
+        frontFanCount: 1,
+        frontFanRadius: 0.06,
+        frontFanSpacing: 0.14,
+        rearFanRadius: 0.052,
+      };
+    case 'north':
+      return {
+        frontStyle,
+        sidePanel,
+        roofStyle: 'north-brass',
+        feetStyle: 'cylindrical-brass',
+        hasRgbFans,
+        hasFrontDrawer: false,
+        openFrontShroud: false,
+        frontFanCount: 2,
+        frontFanRadius: 0.06,
+        frontFanSpacing: 0.146,
+        rearFanRadius: 0.052,
+      };
+    case 'meshify':
+      return {
+        frontStyle,
+        sidePanel,
+        roofStyle: 'mesh',
+        feetStyle: 'block',
+        hasRgbFans,
+        hasFrontDrawer: false,
+        openFrontShroud: false,
+        frontFanCount: 2,
+        frontFanRadius: 0.06,
+        frontFanSpacing: 0.145,
+        rearFanRadius: 0.052,
+      };
+    case 'torrent':
+      return {
+        frontStyle,
+        sidePanel,
+        roofStyle: 'torrent-cap',
+        feetStyle: 'torrent-wide',
+        hasRgbFans,
+        hasFrontDrawer: false,
+        openFrontShroud: false,
+        frontFanCount: 2,
+        frontFanRadius: 0.076,
+        frontFanSpacing: 0.176,
+        rearFanRadius: 0.056,
+      };
+    case 'pop':
+      return {
+        frontStyle,
+        sidePanel,
+        roofStyle: 'mesh',
+        feetStyle: 'block',
+        hasRgbFans,
+        hasFrontDrawer: true,
+        openFrontShroud: false,
+        frontFanCount: 2,
+        frontFanRadius: isMini ? 0.048 : 0.052,
+        frontFanSpacing: isMini ? 0.112 : 0.132,
+        rearFanRadius: isMini ? 0.048 : 0.052,
+      };
+    case 'focus':
+      return {
+        frontStyle,
+        sidePanel,
+        roofStyle: 'mesh',
+        feetStyle: 'rails',
+        hasRgbFans,
+        hasFrontDrawer: false,
+        openFrontShroud: true,
+        frontFanCount: 2,
+        frontFanRadius: 0.06,
+        frontFanSpacing: 0.144,
+        rearFanRadius: 0.052,
+      };
+    default:
+      return {
+        frontStyle,
+        sidePanel,
+        roofStyle: 'mesh',
+        feetStyle: 'rails',
+        hasRgbFans,
+        hasFrontDrawer: false,
+        openFrontShroud: false,
+        frontFanCount: 3,
+        frontFanRadius: 0.05,
+        frontFanSpacing: 0.122,
+        rearFanRadius: 0.052,
+      };
+  }
 }
 
 export function coolerGeometry(specs: ComponentSpecs): CoolerGeometry {
