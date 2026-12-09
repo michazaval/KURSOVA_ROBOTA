@@ -437,7 +437,7 @@ export const BeginnerGuide: React.FC = () => {
       className="forge-panel forge-panel-enter-left fixed top-[64px] left-4 z-40 flex max-h-[calc(100vh-80px)] w-[504px] max-w-[calc(100vw-32px)] flex-col overflow-hidden bg-[var(--bg-elevated)] backdrop-blur-none"
     >
       {/* Header */}
-      <div className="flex items-center justify-between border-b border-[var(--border-subtle)] px-4 py-3.5">
+      <div className="flex shrink-0 items-center justify-between border-b border-[var(--border-subtle)] px-4 py-3.5">
         <div className="flex items-center gap-2.5">
           <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[var(--radius-control)] border border-[var(--accent-border)] bg-[var(--accent-muted)] text-[var(--accent)]">
             <Compass className="h-4 w-4" strokeWidth={1.85} aria-hidden="true" />
@@ -466,7 +466,7 @@ export const BeginnerGuide: React.FC = () => {
       <div
         role="tablist"
         aria-label="Розділи офлайн-гіда"
-        className="flex items-center justify-between gap-1 overflow-x-auto border-b border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3.5 pt-2"
+        className="flex shrink-0 items-center justify-between gap-1 overflow-x-auto border-b border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3.5 pt-2"
       >
         <button
           type="button"
@@ -518,7 +518,7 @@ export const BeginnerGuide: React.FC = () => {
       </div>
 
       {/* Tab Body */}
-      <div className="flex-1 overflow-y-auto p-4">
+      <div className="min-h-0 flex-1 overflow-y-auto p-4">
         {/* TAB 1: PURPOSE + OPTIONAL BUDGET -> /api/v1/recommendations */}
         {tab === 'presets' && (
           <div key="tab-presets" className="forge-tab-enter flex flex-col gap-3">

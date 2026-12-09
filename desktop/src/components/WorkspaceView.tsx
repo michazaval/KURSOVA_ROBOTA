@@ -298,13 +298,13 @@ export const WorkspaceView: React.FC = () => {
                 <span className="text-[13px] font-medium tracking-[0.08em] uppercase text-[var(--text-muted)]">
                   Сокет процесора
                 </span>
-                <div className="grid grid-cols-4 gap-1">
+                <div className="grid grid-cols-2 gap-1.5 xl:grid-cols-4 xl:gap-1">
                   {(['ALL', 'AM5', 'AM4', 'LGA1700'] as const).map((sock) => (
                     <button
                       key={sock}
                       type="button"
                       onClick={() => updateFilters({ socketFilter: sock })}
-                      className={`rounded-[var(--radius-control)] border py-1.5 font-mono text-[14px] transition-colors ${
+                      className={`rounded-[var(--radius-control)] border px-1.5 py-1.5 font-mono text-[13px] transition-colors ${
                         filters.socketFilter === sock
                           ? 'border-[var(--accent-border)] bg-[var(--accent-muted)] text-[var(--text-primary)]'
                           : 'border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
@@ -346,13 +346,13 @@ export const WorkspaceView: React.FC = () => {
                 <span className="text-[13px] font-medium tracking-[0.08em] uppercase text-[var(--text-muted)]">
                   Сокет плати
                 </span>
-                <div className="grid grid-cols-4 gap-1">
+                <div className="grid grid-cols-2 gap-1.5 xl:grid-cols-4 xl:gap-1">
                   {(['ALL', 'AM5', 'AM4', 'LGA1700'] as const).map((sock) => (
                     <button
                       key={sock}
                       type="button"
                       onClick={() => updateFilters({ socketFilter: sock })}
-                      className={`rounded-[var(--radius-control)] border py-1.5 font-mono text-[14px] transition-colors ${
+                      className={`rounded-[var(--radius-control)] border px-1.5 py-1.5 font-mono text-[13px] transition-colors ${
                         filters.socketFilter === sock
                           ? 'border-[var(--accent-border)] bg-[var(--accent-muted)] text-[var(--text-primary)]'
                           : 'border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
@@ -609,13 +609,13 @@ export const WorkspaceView: React.FC = () => {
                       key={String(rad)}
                       type="button"
                       onClick={() => updateFilters({ minRadiatorMm: rad })}
-                      className={`rounded-[var(--radius-control)] border py-1.5 font-mono text-[14px] transition-colors ${
+                      className={`rounded-[var(--radius-control)] border px-1 py-1.5 font-mono text-[13px] transition-colors ${
                         filters.minRadiatorMm === rad
                           ? 'border-[var(--accent-border)] bg-[var(--accent-muted)] text-[var(--text-primary)]'
                           : 'border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                       }`}
                     >
-                      {rad === null ? 'Усі' : `≥${rad} мм`}
+                      {rad === null ? 'Усі' : `≥${rad}`}
                     </button>
                   ))}
                 </div>
@@ -642,7 +642,7 @@ export const WorkspaceView: React.FC = () => {
                       key={val}
                       type="button"
                       onClick={() => updateFilters({ coolerTypeFilter: val })}
-                      className={`rounded-[var(--radius-control)] border py-1.5 font-mono text-[14px] transition-colors ${
+                      className={`rounded-[var(--radius-control)] border px-1 py-1.5 font-mono text-[13px] transition-colors ${
                         filters.coolerTypeFilter === val
                           ? 'border-[var(--accent-border)] bg-[var(--accent-muted)] text-[var(--text-primary)]'
                           : 'border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
@@ -688,8 +688,8 @@ export const WorkspaceView: React.FC = () => {
 
       {/* CENTER COLUMN: Search + Polished Obsidian Engineering Catalog + Comparison Matrix */}
       <section className="flex min-w-0 flex-col overflow-hidden border-r border-[var(--border-subtle)]">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-5 py-3.5">
-          <div className="relative min-w-[220px] flex-1">
+        <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-4 py-3 xl:px-5 xl:py-3.5">
+          <div className="relative min-w-[160px] flex-1">
             <Search className="pointer-events-none absolute top-1/2 left-3.5 h-3.5 w-3.5 -translate-y-1/2 text-[var(--text-muted)]" />
             <input
               type="search"
@@ -697,12 +697,12 @@ export const WorkspaceView: React.FC = () => {
               value={filters.query}
               onChange={(e) => updateFilters({ query: e.target.value })}
               placeholder={`Пошук у категорії «${CATEGORY_META[filters.category].labelUk}»…`}
-              className="w-full rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] py-2 pr-3.5 pl-9.5 text-[15px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] transition-colors focus:border-[var(--accent-border)]"
+              className="w-full rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] py-2 pr-3 pl-9 text-[15px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] transition-colors focus:border-[var(--accent-border)]"
             />
           </div>
 
-          <div className="flex items-center gap-2">
-            <ArrowUpDown className="h-3.5 w-3.5 text-[var(--text-muted)]" />
+          <div className="flex shrink-0 items-center gap-1.5">
+            <ArrowUpDown className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]" aria-hidden="true" />
             <select
               aria-label="Сортування каталогу"
               value={filters.sortBy}
@@ -711,7 +711,7 @@ export const WorkspaceView: React.FC = () => {
                   sortBy: e.target.value as typeof filters.sortBy,
                 })
               }
-              className="rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2 text-[15px] text-[var(--text-primary)]"
+              className="max-w-[180px] rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 py-2 text-[14px] text-[var(--text-primary)] xl:max-w-none xl:px-3 xl:text-[15px]"
             >
               <option value="name_asc">Назва (A–Z)</option>
               <option value="power_desc">TDP / Потужність</option>
@@ -887,31 +887,30 @@ export const WorkspaceView: React.FC = () => {
                         : ''
                     }`}
                   >
-                    {/* Row 1: Identity + Price Block */}
-                    <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
-                      <div className="min-w-0 flex-1">
-                        <div className="flex flex-wrap items-center gap-2">
+                    {/* Row 1: Identity + Prominent Tabular Price */}
+                    <div className="flex flex-col gap-1">
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
                           <h2 className="forge-display text-[16px] font-semibold tracking-[-0.01em] text-[var(--text-primary)] [overflow-wrap:anywhere]">
                             {item.name}
                           </h2>
                           {isSelected && (
-                            <span className="inline-flex items-center gap-1 rounded-full border border-[var(--accent-border)] bg-[var(--accent-muted)] px-2 py-0.5 font-mono text-[12px] font-medium text-[var(--accent)]">
+                            <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-[var(--accent-border)] bg-[var(--accent-muted)] px-2 py-0.5 font-mono text-[12px] font-medium text-[var(--accent)]">
                               <Check className="h-3 w-3" aria-hidden="true" />
                               У збірці
                             </span>
                           )}
                         </div>
-                        <p className="mt-0.5 text-[14px] text-[var(--text-muted)]">
-                          {item.tierUk}
-                        </p>
-                      </div>
-
-                      {/* Clean Price Block */}
-                      <div className="flex shrink-0 flex-col items-end text-right">
-                        <div className="forge-metric text-[18px] font-bold text-[var(--text-primary)]">
+                        <div className="forge-metric shrink-0 whitespace-nowrap text-right text-[18px] font-bold text-[var(--text-primary)]">
                           {formatUah(effPrice.unitPriceUah)}
                         </div>
-                        <div className="mt-0.5 flex flex-wrap items-center justify-end gap-1.5 font-mono text-[12px] text-[var(--text-muted)]">
+                      </div>
+
+                      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+                        <p className="text-[14px] text-[var(--text-muted)]">
+                          {item.tierUk}
+                        </p>
+                        <div className="flex flex-wrap items-center justify-end gap-1.5 font-mono text-[12px] text-[var(--text-muted)]">
                           <span>
                             {effPrice.source === 'MANUAL'
                               ? `Вручну · ${formatObservedAt(effPrice.timestamp)}`
@@ -927,13 +926,13 @@ export const WorkspaceView: React.FC = () => {
                               ? ` · ${effPrice.availabilityNoteUk}`
                               : ''}
                           </span>
+                          {effPrice.isAgedOver30Days && (
+                            <span className="inline-flex items-center gap-1 text-[var(--status-warning)]">
+                              <AlertTriangle className="h-3 w-3 shrink-0" aria-hidden="true" />
+                              <span>може бути неактуальною</span>
+                            </span>
+                          )}
                         </div>
-                        {effPrice.isAgedOver30Days && (
-                          <div className="mt-1 inline-flex items-center gap-1 font-mono text-[12px] text-[var(--status-warning)]">
-                            <AlertTriangle className="h-3 w-3 shrink-0" aria-hidden="true" />
-                            <span>може бути неактуальною</span>
-                          </div>
-                        )}
                       </div>
                     </div>
 
@@ -1012,7 +1011,9 @@ export const WorkspaceView: React.FC = () => {
                           aria-pressed={isCompared}
                           title="Додати до порівняння (до 3 моделей)"
                           className={`forge-btn !min-h-[34px] !px-2.5 !py-1 text-[13px] ${
-                            isCompared ? 'forge-btn-accent' : ''
+                            isCompared
+                              ? 'border-[var(--accent-border)] bg-[var(--accent-muted)] text-[var(--accent)]'
+                              : ''
                           }`}
                         >
                           <GitCompare className="h-3.5 w-3.5" aria-hidden="true" />
@@ -1026,7 +1027,9 @@ export const WorkspaceView: React.FC = () => {
                         type="button"
                         onClick={() => selectComponent(item.category, item.id)}
                         className={`forge-btn !min-h-[36px] shrink-0 whitespace-nowrap !px-3.5 !py-1.5 text-[14px] ${
-                          isSelected ? 'forge-btn-accent' : ''
+                          isSelected
+                            ? 'border-[var(--accent-border)] bg-[var(--accent-muted)] text-[var(--accent)]'
+                            : ''
                         }`}
                       >
                         {isSelected && <Check className="h-3.5 w-3.5" aria-hidden="true" />}
@@ -1047,7 +1050,7 @@ export const WorkspaceView: React.FC = () => {
                   Порівняння характеристик ({compareItems.length}/3)
                 </span>
               </div>
-              <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 2xl:grid-cols-3">
                 {compareItems.map((item) => {
                   const effPrice = resolveEffectiveComponentPrice(
                     item,
@@ -1126,7 +1129,7 @@ export const WorkspaceView: React.FC = () => {
 
       {/* RIGHT COLUMN: Docked 3D Preview + Editable Build, FR09/FR10 Offline Budget & CSV Prices + Diagnostics */}
       <aside className="flex flex-col overflow-hidden bg-[var(--bg-elevated)]">
-        <div className="relative h-[190px] shrink-0 border-b border-[var(--border-subtle)] bg-[var(--bg-canvas)] xl:h-[220px] 2xl:h-[250px]">
+        <div className="relative h-[152px] shrink-0 border-b border-[var(--border-subtle)] bg-[var(--bg-canvas)] xl:h-[212px] 2xl:h-[248px]">
           <Suspense
             fallback={
               <div className="flex h-full w-full items-center justify-center text-[15px] text-[var(--text-muted)]">
