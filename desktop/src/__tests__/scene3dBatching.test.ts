@@ -267,6 +267,108 @@ describe('FR13 / NFR01 Ultra 3D Static Draw-Call Batching & Scene Integrity (#32
     palette.dispose();
   });
 
+  it('distinguishes 3.5" SATA HDD from 2.5" SATA SSD and keeps NVMe heatsink print facing outward (+Z) (#111)', () => {
+    const baseStorage = TEST_CATALOG.find((c) => c.category === 'STORAGE')!;
+    const emptySlots = () =>
+      Object.fromEntries(CATEGORY_ORDER.map((category) => [category, null])) as Record<ComponentCategory, ComponentDto | null>;
+
+    const palette = createForgeMaterialPalette(true);
+    const sata25Slots = emptySlots();
+    sata25Slots.STORAGE = { ...baseStorage, name: 'Samsung 870 EVO 1 TB', specs: { ...baseStorage.specs, storageInterface: 'SATA_25' } };
+    const sata35Slots = emptySlots();
+    sata35Slots.STORAGE = { ...baseStorage, name: 'WD Blue 4 TB', specs: { ...baseStorage.specs, storageInterface: 'SATA_35' } };
+    const nvmeHsSlots = emptySlots();
+    nvmeHsSlots.STORAGE = { ...baseStorage, name: 'Samsung 990 PRO Heatsink 2 TB', specs: { ...baseStorage.specs, storageInterface: 'NVME_M2' } };
+
+    const a25 = buildAssembledPC(sata25Slots, palette);
+    const a35 = buildAssembledPC(sata35Slots, palette);
+    const aHs = buildAssembledPC(nvmeHsSlots, palette);
+    try {
+      a25.root.updateMatrixWorld(true);
+      a35.root.updateMatrixWorld(true);
+      aHs.root.updateMatrixWorld(true);
+
+      const s25 = new THREE.Box3().setFromObject(a25.slotGroups.STORAGE!, true).getSize(new THREE.Vector3());
+      const s35 = new THREE.Box3().setFromObject(a35.slotGroups.STORAGE!, true).getSize(new THREE.Vector3());
+      expect(s35.x).toBeGreaterThan(s25.x * 1.3);
+      expect(s35.y).toBeGreaterThan(s25.y * 2.5);
+
+      const prints: THREE.Mesh[] = [];
+      aHs.slotGroups.STORAGE!.traverse((obj) => {
+        if (obj instanceof THREE.Mesh && obj.userData.surfacePrint) prints.push(obj);
+      });
+      expect(prints).toHaveLength(1);
+      const normal = new THREE.Vector3(0, 0, 1).transformDirection(prints[0].matrixWorld);
+      expect(normal.z).toBeGreaterThan(0.95);
+    } finally {
+      a25.dispose();
+      a35.dispose();
+      aHs.dispose();
+      palette.dispose();
+    }
+  });
+
+  it('builds the #111 reference rig (RTX 5080, AIO 240, Define 7 Compact) strictly under 85 meshes with outward prints', () => {
+    const baseByCat = (cat: ComponentCategory) => TEST_CATALOG.find((c) => c.category === cat)!;
+    const resolved: Record<ComponentCategory, ComponentDto | null> = {
+      CPU: { ...baseByCat('CPU'), name: 'AMD Ryzen 9 7900X', specs: { ...baseByCat('CPU').specs, socket: 'AM5' } },
+      MOTHERBOARD: { ...baseByCat('MOTHERBOARD'), name: 'ASUS ROG STRIX B650E-F GAMING WIFI', brand: 'ASUS', specs: { ...baseByCat('MOTHERBOARD').specs, formFactor: 'ATX', socket: 'AM5' } },
+      GPU: { ...baseByCat('GPU'), name: 'MSI GeForce RTX 5080 16G VENTUS 3X OC', specs: { ...baseByCat('GPU').specs, lengthMm: 303, slotsWidth: 2.5 } },
+      MEMORY: { ...baseByCat('MEMORY'), name: 'Kingston FURY Beast 32 GB (KF560C36BBE2K2-32)', specs: { ...baseByCat('MEMORY').specs, memorySticks: 2 } },
+      STORAGE: { ...baseByCat('STORAGE'), name: 'Samsung 990 PRO 2 TB', specs: { ...baseByCat('STORAGE').specs, storageInterface: 'NVME_M2' } },
+      PSU: { ...baseByCat('PSU'), name: 'Corsair RM850x ATX 3.1', specs: { ...baseByCat('PSU').specs, wattageW: 850, atx31: true } },
+      CASE: { ...baseByCat('CASE'), id: 'fractal-define-7-compact', name: 'Fractal Design Define 7 Compact', model3d: 'case-compact-atx' },
+      COOLER: { ...baseByCat('COOLER'), id: 'arctic-acfre00134a', name: 'ARCTIC Liquid Freezer III 240', specs: { ...baseByCat('COOLER').specs, coolerType: 'AIO', radiatorSizeMm: 240 } },
+    };
+
+    const palette = createForgeMaterialPalette(true);
+    const assembled = buildAssembledPC(resolved, palette);
+    try {
+      assembled.root.updateMatrixWorld(true);
+      let meshCount = 0;
+      let untaggedCount = 0;
+      assembled.root.traverse((obj) => {
+        if (obj instanceof THREE.Mesh) {
+          meshCount += 1;
+          if (!obj.userData.slot) untaggedCount += 1;
+        }
+      });
+      expect(meshCount).toBeLessThan(85);
+      expect(untaggedCount).toBe(0);
+
+      for (const slot of ['MOTHERBOARD', 'CPU', 'STORAGE', 'GPU', 'COOLER', 'PSU'] as const) {
+        const prints: THREE.Mesh[] = [];
+        assembled.slotGroups[slot]!.traverse((obj) => {
+          if (obj instanceof THREE.Mesh && obj.userData.surfacePrint) prints.push(obj);
+        });
+        expect(prints.length).toBeGreaterThanOrEqual(1);
+        for (const print of prints) {
+          const worldNormal = new THREE.Vector3(0, 0, 1).transformDirection(print.matrixWorld);
+          expect(worldNormal.z).toBeGreaterThan(0.95);
+        }
+      }
+
+      // PSU rear grille + IEC inlet + rocker switch must stay attached to PSU housing even in long cases (e.g. Torrent)
+      const torrentSlots: Record<ComponentCategory, ComponentDto | null> = {
+        ...Object.fromEntries(CATEGORY_ORDER.map((c) => [c, null])) as Record<ComponentCategory, ComponentDto | null>,
+        CASE: { ...baseByCat('CASE'), id: 'fractal-torrent-black-solid', name: 'Fractal Design Torrent Black Solid' },
+        PSU: { ...baseByCat('PSU'), name: 'Corsair RM650e ATX 3.1', specs: { ...baseByCat('PSU').specs, wattageW: 650, atx31: true } },
+      };
+      const torrentAsm = buildAssembledPC(torrentSlots, palette);
+      try {
+        torrentAsm.root.updateMatrixWorld(true);
+        const psuSize = new THREE.Box3().setFromObject(torrentAsm.slotGroups.PSU!, true).getSize(new THREE.Vector3());
+        // 140 mm RM650e housing + small rear/modular bezel protrusion must not detach toward case rear wall
+        expect(psuSize.x).toBeLessThan(0.16);
+      } finally {
+        torrentAsm.dispose();
+      }
+    } finally {
+      assembled.dispose();
+      palette.dispose();
+    }
+  });
+
   it('formats UTC Instant timestamps in UTC timezone without local-TZ day shift', () => {
     expect(formatIsoDateShortUk('2026-10-01T00:00:00Z')).toBe('01.10.2026');
     expect(formatIsoDateShortUk('2026-11-30')).toBe('30.11.2026');
