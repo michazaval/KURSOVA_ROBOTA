@@ -226,11 +226,12 @@ function validateField(
           messageUk: 'Вкажіть унікальний ID компонента (латиниця, цифри, дефіс).',
         };
       }
-      if (!/^[a-z0-9][a-z0-9-]*$/.test(trimmed)) {
+      if (!/^[a-z0-9][a-z0-9-]{1,63}$/.test(trimmed)) {
         return {
           inputId: 'cc-id',
           labelUk: 'ID компонента',
-          messageUk: 'Дозволені лише малі латинські літери, цифри та дефіс (напр. cpu-ryzen-7-9700x).',
+          messageUk:
+            '2–64 символи: лише малі латинські літери (a-z), цифри та дефіс, початок з літери або цифри (напр. cpu-ryzen-7-9700x).',
         };
       }
       return null;
@@ -257,12 +258,25 @@ function validateField(
     }
     case 'sourceUrl': {
       const trimmed = form.sourceUrl.trim();
-      if (trimmed.length > 0 && !/^https?:\/\/\S+$/i.test(trimmed)) {
-        return {
-          inputId: 'cc-source-url',
-          labelUk: 'Джерело специфікацій',
-          messageUk: 'Посилання має починатися з https:// або http://.',
-        };
+      if (trimmed.length > 0) {
+        let validHttps = false;
+        try {
+          const parsed = new URL(trimmed);
+          validHttps =
+            parsed.protocol === 'https:' &&
+            parsed.hostname.length > 0 &&
+            parsed.username.length === 0 &&
+            parsed.password.length === 0;
+        } catch {
+          validHttps = false;
+        }
+        if (!validHttps) {
+          return {
+            inputId: 'cc-source-url',
+            labelUk: 'Джерело специфікацій',
+            messageUk: 'Посилання має бути абсолютним https:// URL без облікових даних.',
+          };
+        }
       }
       return null;
     }
@@ -625,30 +639,28 @@ export const CatalogCrudModal: React.FC<CatalogCrudModalProps> = ({
   const placeholders = CATEGORY_PLACEHOLDERS[form.category];
 
   const patchForm = (patch: Partial<CatalogComponentFormState>, revalidateKeys?: string[]) => {
-    setForm((prev) => {
-      const next = { ...prev, ...patch };
-      if (patch.category && patch.category !== prev.category) {
-        setFieldErrors({});
-      } else if (revalidateKeys && revalidateKeys.length > 0) {
-        setFieldErrors((curr) => {
-          let changed = false;
-          const copy = { ...curr };
-          for (const key of revalidateKeys) {
-            if (copy[key]) {
-              const check = validateField(key, next, isEdit);
-              if (check) {
-                copy[key] = check;
-              } else {
-                delete copy[key];
-              }
-              changed = true;
+    const next = { ...form, ...patch };
+    setForm(next);
+    if (patch.category && patch.category !== form.category) {
+      setFieldErrors({});
+    } else if (revalidateKeys && revalidateKeys.length > 0) {
+      setFieldErrors((curr) => {
+        let changed = false;
+        const copy = { ...curr };
+        for (const key of revalidateKeys) {
+          if (copy[key]) {
+            const check = validateField(key, next, isEdit);
+            if (check) {
+              copy[key] = check;
+            } else {
+              delete copy[key];
             }
+            changed = true;
           }
-          return changed ? copy : curr;
-        });
-      }
-      return next;
-    });
+        }
+        return changed ? copy : curr;
+      });
+    }
   };
 
   const handleFieldBlur = (fieldKey: string) => {
@@ -1225,7 +1237,7 @@ export const CatalogCrudModal: React.FC<CatalogCrudModalProps> = ({
 
                     <div className="flex flex-col gap-1">
                       <label htmlFor="cc-id" className={LABEL_CLASS}>
-                        ID компонента * (a-z, 0-9, -)
+                        ID компонента * <span className="normal-case">(a-z, 0-9, -)</span>
                       </label>
                       <input
                         id="cc-id"

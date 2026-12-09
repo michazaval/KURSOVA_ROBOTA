@@ -319,7 +319,23 @@ describe('FR02 Workspace Catalog CRUD & Atomic Import/Export UI (#36)', () => {
     fireEvent.change(idInput, { target: { value: 'BAD ID!' } });
     fireEvent.blur(idInput);
     expect(idInput.getAttribute('aria-invalid')).toBe('true');
-    expect(within(dialog).getByText(/Дозволені лише малі латинські літери/i)).toBeTruthy();
+    expect(within(dialog).getByText(/лише малі латинські літери/i)).toBeTruthy();
+
+    // 1-char ID is rejected just like Java Checks.ID_PATTERN (2..64 chars)
+    fireEvent.change(idInput, { target: { value: 'a' } });
+    fireEvent.blur(idInput);
+    expect(idInput.getAttribute('aria-invalid')).toBe('true');
+
+    // Plain http:// URL is rejected just like Java Checks.httpsUrl
+    const urlInput = within(dialog).getByLabelText(/Джерело специфікацій/i);
+    fireEvent.change(urlInput, { target: { value: 'http://example.com/spec' } });
+    fireEvent.blur(urlInput);
+    expect(urlInput.getAttribute('aria-invalid')).toBe('true');
+    expect(within(dialog).getByText(/абсолютним https:\/\//i)).toBeTruthy();
+
+    // Valid https:// URL clears the error
+    fireEvent.change(urlInput, { target: { value: 'https://example.com/spec' } });
+    expect(urlInput.getAttribute('aria-invalid')).toBe('false');
 
     // Submit with missing required name/manufacturer shows inline errors & summary
     fireEvent.click(within(dialog).getByRole('button', { name: /^Зберегти$/i }));
