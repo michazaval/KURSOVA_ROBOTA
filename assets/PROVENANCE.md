@@ -36,7 +36,14 @@
 - Висота та дифузор модулів Fury Beast. [Звичайний модуль](https://www.kingston.com/datasheets/KF560C36BBE2K2-32.pdf), [варіант RGB](https://www.kingston.com/unitedkingdom/en/memory/gaming/kingston-fury-beast-ddr5-rgb-memory).
 - Фронтальні панелі Define й North та габарит Torrent. Бічна панель Студії лишається прозорим оглядовим зрізом для демонстрації вмісту. [Define 7 Compact](https://www.fractal-design.com/products/cases/define-series/define-7-compact/define-7-compact-black-solid/), [North](https://www.fractal-design.com/products/cases/north-series/north/north-charcoal-black/), [Torrent](https://www.fractal-design.com/products/cases/torrent-series/torrent/torrent-black-solid/).
 
-Фонове й підлогове світло генерується локально на Canvas. М’який відблиск під корпусом запечено в наявній текстурі підлоги.
+Фон повноекранної Студії `desktop/src/scene/assets/studio-cyclorama.webp` створено вбудованим ImageGen для FORGE. Вихідне зображення 1536 × 1024 перекодовано у WebP і включено до збірки. Компактний перегляд та резервний фон використовують локальний Canvas. Підлогове світло лишається окремою процедурною текстурою.
+
+<details>
+<summary>Промпт генерації фону</summary>
+
+Landscape 3:2 backdrop plate for FORGE Studio, a premium interactive PC configurator. Photorealistic empty product photography studio at dusk with an elegant warm charcoal and muted tobacco-bronze palette. Low camera at PC tower tabletop height, facing a seamless gently curved microcement cyclorama. The empty center is positioned for a large real-time 3D black PC tower to sit in front; keep center behind the tower low contrast and clean, with subtle warm lift near the silhouette. Bottom quarter shows continuous matte charcoal floor, soft diffuse ambient light, suitable for compositing the real-time case's contact shadow. Use one very soft off-frame warm key from upper left and a restrained diagonal gradient of its light on the far right wall, with a far-left dark architectural recess blended into shadow for depth. Marble-free, no polished reflection, no horizon seam, no furniture, no hardware, absolutely no computer or props in the image, no neon, no visible lamps, no signs, no text, no marks, no overlay, no chunky sensor grain. High-end understated hardware product photography, tactile dark walls, gently imperfect real material, cinematic but practical neutral exposure.
+
+</details>
 
 ## 2. Іконки та шрифти
 

@@ -46,6 +46,8 @@ const CAMERA_PRESETS: Record<
   cpu: { pos: [0.04, 0.42, 0.43], target: [-0.06, 0.35, -0.02] },
 };
 
+const STUDIO_BACKDROP_URL = new URL('./assets/studio-cyclorama.webp', import.meta.url).href;
+
 export const ForgeViewport3D: React.FC<ForgeViewport3DProps> = ({
   compact = false,
   onSlotPicked,
@@ -202,8 +204,8 @@ export const ForgeViewport3D: React.FC<ForgeViewport3DProps> = ({
     }
 
     const scene = new THREE.Scene();
-    const backdropTex = createBackdropTexture();
-    scene.background = backdropTex;
+    const fallbackBackdrop = createBackdropTexture();
+    scene.background = fallbackBackdrop;
     const envHandle = createStudioEnvironment(renderer);
     scene.environment = envHandle.texture;
     envHandleRef.current = envHandle;
@@ -214,6 +216,23 @@ export const ForgeViewport3D: React.FC<ForgeViewport3DProps> = ({
     const initialPreset = CAMERA_PRESETS[controlsStateRef.current.cameraPreset];
     camera.position.set(...(restored ? restored.pos : initialPreset.pos));
     cameraRef.current = camera;
+
+    const fitBackdrop = (texture: THREE.Texture) => {
+      const { width, height } = texture.image as HTMLImageElement;
+      const imageAspect = width / height;
+      const scaleX = Math.min(1, camera.aspect / imageAspect);
+      const scaleY = Math.min(1, imageAspect / camera.aspect);
+      texture.repeat.set(scaleX, scaleY);
+      texture.offset.set((1 - scaleX) * 0.5, 0); // Keep the photographic floor visible in wide windows.
+    };
+    let disposed = false;
+    const studioBackdrop = compact ? null : new THREE.TextureLoader().load(STUDIO_BACKDROP_URL, (texture) => {
+      if (disposed) return;
+      texture.colorSpace = THREE.SRGBColorSpace;
+      fitBackdrop(texture);
+      scene.background = texture;
+      needsRenderRef.current = true;
+    });
 
     const rt = new THREE.WebGLRenderTarget(initW * dpr, initH * dpr, {
       type: THREE.HalfFloatType,
@@ -387,6 +406,7 @@ export const ForgeViewport3D: React.FC<ForgeViewport3DProps> = ({
         const w = Math.max(Math.floor(entry.contentRect.width), 100);
         const h = Math.max(Math.floor(entry.contentRect.height), 100);
         camera.aspect = w / h;
+        if (studioBackdrop && scene.background === studioBackdrop) fitBackdrop(studioBackdrop);
         camera.updateProjectionMatrix();
         renderer.setSize(w, h, false);
         composer.setSize(w, h);
@@ -545,6 +565,7 @@ export const ForgeViewport3D: React.FC<ForgeViewport3DProps> = ({
     rafId = requestAnimationFrame(animate);
 
     return () => {
+      disposed = true;
       saveCameraState();
       cancelAnimationFrame(rafId);
       resizeObserver.disconnect();
@@ -558,7 +579,8 @@ export const ForgeViewport3D: React.FC<ForgeViewport3DProps> = ({
       floorTex.dispose();
       floorMat.dispose();
       floorMesh.geometry.dispose();
-      backdropTex.dispose();
+      studioBackdrop?.dispose();
+      fallbackBackdrop.dispose();
       assembledRef.current?.dispose();
       assembledRef.current = null;
       paletteRef.current?.dispose();

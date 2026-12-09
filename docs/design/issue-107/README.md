@@ -2,6 +2,8 @@
 
 Кадри з реального Electron і локального Java API на Linux. Початкова версія PR #107 для порівняння — `5f117ac`.
 
+- Фотографічний фон повноекранної Студії — [ізометрія 1440 px](studio-photo-1440.png) та [вікно 1120 px](studio-photo-1120.png).
+- [Рух та деталізація моделей](motion-and-models.md).
 - Ізометрія з RTX 5080, Define 7 Compact та AIO 240 — [до](studio-before.png), [після](studio-after.png).
 - «Розбір» тієї ж збірки — [до](exploded-before.png), [після](exploded-after.png).
 - [North, Mini-ITX, RTX 5060, SATA SSD і баштовий кулер](north-air.png).
