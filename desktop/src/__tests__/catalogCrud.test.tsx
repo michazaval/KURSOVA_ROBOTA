@@ -168,9 +168,9 @@ describe('FR02 Workspace Catalog CRUD & Atomic Import/Export UI (#36)', () => {
     fireEvent.change(within(dialog).getByLabelText(/ID компонента/i), { target: { value: 'cpu-retry' } });
     fireEvent.change(within(dialog).getByLabelText(/Назва моделі/i), { target: { value: 'Retry CPU' } });
     fireEvent.change(within(dialog).getByLabelText(/^Виробник/i), { target: { value: 'AMD' } });
-    fireEvent.click(within(dialog).getByRole('button', { name: /Створити компонент/i }));
+    fireEvent.click(within(dialog).getByRole('button', { name: /^Зберегти$/i }));
     const retry = await within(dialog).findByRole('button', { name: /Повторити оновлення каталогу/i });
-    expect(within(dialog).queryByRole('button', { name: /Створити компонент/i })).toBeNull();
+    expect(within(dialog).queryByRole('button', { name: /^Зберегти$/i })).toBeNull();
     fireEvent.click(retry);
     await waitFor(() => expect(close).toHaveBeenCalledOnce());
     expect(refresh).toHaveBeenCalledTimes(2);
@@ -211,7 +211,7 @@ describe('FR02 Workspace Catalog CRUD & Atomic Import/Export UI (#36)', () => {
       target: { value: '65' },
     });
 
-    fireEvent.click(within(dialog).getByRole('button', { name: /Створити компонент/i }));
+    fireEvent.click(within(dialog).getByRole('button', { name: /^Зберегти$/i }));
 
     await waitFor(() => {
       expect(screen.queryByRole('dialog')).toBeNull();
@@ -232,7 +232,7 @@ describe('FR02 Workspace Catalog CRUD & Atomic Import/Export UI (#36)', () => {
     fireEvent.change(within(editDialog).getByLabelText(/Назва моделі/i), {
       target: { value: 'AMD Ryzen 7 9700X Tray' },
     });
-    fireEvent.click(within(editDialog).getByRole('button', { name: /Зберегти зміни/i }));
+    fireEvent.click(within(editDialog).getByRole('button', { name: /^Зберегти$/i }));
 
     await waitFor(() => {
       expect(screen.queryByRole('dialog')).toBeNull();
@@ -276,25 +276,57 @@ describe('FR02 Workspace Catalog CRUD & Atomic Import/Export UI (#36)', () => {
     fireEvent.change(within(dialog).getByLabelText(/Статус верифікації/i), {
       target: { value: 'VERIFIED' },
     });
-    fireEvent.click(within(dialog).getByRole('button', { name: /Створити компонент/i }));
+    fireEvent.click(within(dialog).getByRole('button', { name: /^Зберегти$/i }));
 
     await waitFor(() => {
       expect(within(dialog).getByTestId('rfc9457-error-code').textContent).toBe('validation');
-      expect(within(dialog).getByRole('alert').textContent).toContain('requires sourceUrl');
+      expect(
+        within(dialog)
+          .getAllByRole('alert')
+          .some((el) => el.textContent?.includes('requires sourceUrl')),
+      ).toBe(true);
     });
 
-    // 2. Duplicate ID -> Java 409 with RFC 9457 code "duplicate-id"
+    // 2. Duplicate ID -> Java 409 with RFC 9457 code "duplicate-id" + inline field error on ID
     fireEvent.change(within(dialog).getByLabelText(/Статус верифікації/i), {
       target: { value: 'UNVERIFIED' },
     });
     fireEvent.change(within(dialog).getByLabelText(/ID компонента/i), {
       target: { value: 'cpu-ryzen-7-7800x3d' },
     });
-    fireEvent.click(within(dialog).getByRole('button', { name: /Створити компонент/i }));
+    fireEvent.click(within(dialog).getByRole('button', { name: /^Зберегти$/i }));
 
     await waitFor(() => {
       expect(within(dialog).getByTestId('rfc9457-error-code').textContent).toBe('duplicate-id');
+      expect(within(dialog).getByLabelText(/ID компонента/i).getAttribute('aria-invalid')).toBe(
+        'true',
+      );
     });
+  });
+
+  it('shows inline field validation errors on blur and submit before calling Java API', () => {
+    const close = vi.fn();
+    const refresh = vi.fn().mockResolvedValue({ ok: true });
+    render(
+      <CatalogCrudModal
+        modal={{ type: 'create', initialCategory: 'GPU' }}
+        onClose={close}
+        onCatalogChanged={refresh}
+      />,
+    );
+    const dialog = screen.getByRole('dialog');
+    const idInput = within(dialog).getByLabelText(/ID компонента/i);
+    fireEvent.change(idInput, { target: { value: 'BAD ID!' } });
+    fireEvent.blur(idInput);
+    expect(idInput.getAttribute('aria-invalid')).toBe('true');
+    expect(within(dialog).getByText(/Дозволені лише малі латинські літери/i)).toBeTruthy();
+
+    // Submit with missing required name/manufacturer shows inline errors & summary
+    fireEvent.click(within(dialog).getByRole('button', { name: /^Зберегти$/i }));
+    expect(within(dialog).getByText(/Перевірте заповнення полів/i)).toBeTruthy();
+    expect(within(dialog).getByLabelText(/Назва моделі/i).getAttribute('aria-invalid')).toBe('true');
+    expect(within(dialog).getByLabelText(/^Виробник/i).getAttribute('aria-invalid')).toBe('true');
+    expect(refresh).not.toHaveBeenCalled();
   });
 
   it('runs all-or-nothing JSON import (rejecting bad batches without mutating catalog) and succeeds on ADD_ONLY / UPSERT + export', async () => {
