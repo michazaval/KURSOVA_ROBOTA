@@ -304,7 +304,8 @@ export const ForgeViewport3D: React.FC<ForgeViewport3DProps> = ({
     let hasRenderedAssembly = false;
 
     const saveCameraState = () => {
-      if (introStartedAt !== null) return;
+      // StrictMode can clean up the initial viewport before it has presented a frame.
+      if (!hasRenderedAssembly || introStartedAt !== null) return;
       savedCameraRef.current = {
         pos: [camera.position.x, camera.position.y, camera.position.z],
         target: [controls.target.x, controls.target.y, controls.target.z],
