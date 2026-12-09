@@ -161,9 +161,10 @@ export function applySafeViewOffset(
   camera.updateProjectionMatrix();
 }
 
-function computeAssemblyBounds(
+export function computeAssemblyBounds(
   assembled: AssembledPCResult,
   mode: 'assembled' | 'exploded' | 'interior' | 'gpu' | 'cpu',
+  options?: { glassRemoved?: boolean },
 ): THREE.Box3 {
   const box = new THREE.Box3();
   const meshBox = new THREE.Box3();
@@ -185,7 +186,7 @@ function computeAssemblyBounds(
   const addSlotGroup = (cat: ComponentCategory, applyExplode: boolean) => {
     const grp = assembled.slotGroups[cat];
     const base = assembled.basePositions.get(cat);
-    if (!grp || !base) return;
+    if (!grp || !base || !grp.visible) return;
     invGroup.copy(grp.matrixWorld).invert();
     const exp = assembled.explodedOffsets[cat];
     shift.set(
@@ -202,9 +203,19 @@ function computeAssemblyBounds(
       }
       return false;
     };
+    const isBranchVisible = (obj: THREE.Object3D): boolean => {
+      let cur: THREE.Object3D | null = obj;
+      while (cur && cur !== grp) {
+        if (!cur.visible) return false;
+        cur = cur.parent;
+      }
+      return true;
+    };
+    const skipSidePanel = mode !== 'assembled' || Boolean(options?.glassRemoved);
     grp.traverse((child) => {
       if (!(child instanceof THREE.Mesh)) return;
-      if (mode !== 'assembled' && isInsideGlassPanel(child)) return;
+      if (!isBranchVisible(child)) return;
+      if (skipSidePanel && isInsideGlassPanel(child)) return;
       if (!child.geometry.boundingBox) child.geometry.computeBoundingBox();
       if (!child.geometry.boundingBox) return;
       relMatrix.multiplyMatrices(invGroup, child.matrixWorld);
@@ -237,6 +248,7 @@ export function computeFramedPose(
   fullH: number,
   safe: SafeStageRect,
   compact: boolean,
+  glassRemoved = false,
 ): { pos: THREE.Vector3; target: THREE.Vector3 } {
   if (!assembled) {
     const fallback = CAMERA_PRESETS[preset];
@@ -251,7 +263,7 @@ export function computeFramedPose(
     : preset === 'interior' || preset === 'gpu' || preset === 'cpu'
       ? preset
       : 'assembled';
-  const box = computeAssemblyBounds(assembled, mode);
+  const box = computeAssemblyBounds(assembled, mode, { glassRemoved });
   const center = box.getCenter(new THREE.Vector3());
   const size = box.getSize(new THREE.Vector3());
 
@@ -451,6 +463,7 @@ export const ForgeViewport3D: React.FC<ForgeViewport3DProps> = ({
       h,
       safe,
       compact,
+      controlsStateRef.current.glassRemoved,
     );
     cameraFlightRef.current = createCameraFlight(
       camera.position,
@@ -647,13 +660,13 @@ export const ForgeViewport3D: React.FC<ForgeViewport3DProps> = ({
     fillLight.position.set(-1.9, 1.15, 1.65);
     scene.add(fillLight);
 
-    // Low-elevation warm champagne rim (#FFE4BD) grazing rear-left vertical edges without warming horizontal PSU shroud
-    const rimLight = new THREE.DirectionalLight(OBSIDIAN_STAGE.rimColor, 1.05);
-    rimLight.position.set(-2.1, 0.28, -1.8);
+    // Neutral-cool silver rim behind rear-left — avoids beige Fresnel cast on horizontal bottom/PSU shroud in Front view
+    const rimLight = new THREE.DirectionalLight(0xdce6f5, 1.08);
+    rimLight.position.set(-2.1, 0.45, -1.8);
     scene.add(rimLight);
 
     // Crisp cool rim kicker behind right to separate front bezel & intake slats cleanly from dark graphite
-    const backRimLight = new THREE.DirectionalLight(0xe4edff, 1.22);
+    const backRimLight = new THREE.DirectionalLight(0xe4edff, 1.24);
     backRimLight.position.set(1.95, 0.95, -1.65);
     scene.add(backRimLight);
 
@@ -794,6 +807,7 @@ export const ForgeViewport3D: React.FC<ForgeViewport3DProps> = ({
           h,
           safe,
           compact,
+          sc.glassRemoved,
         );
         cameraFlightRef.current = null;
         camera.position.copy(pose.pos);
@@ -1083,6 +1097,7 @@ export const ForgeViewport3D: React.FC<ForgeViewport3DProps> = ({
             h,
             safe,
             compact,
+            controlsStateRef.current.glassRemoved,
           );
       assembledCameraRef.current = null;
     }
@@ -1156,7 +1171,9 @@ export const ForgeViewport3D: React.FC<ForgeViewport3DProps> = ({
     scene.add(assembled.root);
 
     // Scale studio floor contact shadow cleanly to match the active chassis footprint (Define 7 vs Torrent).
-    const caseBox = computeAssemblyBounds(assembled, 'assembled');
+    const caseBox = computeAssemblyBounds(assembled, 'assembled', {
+      glassRemoved: controlsStateRef.current.glassRemoved,
+    });
     const caseSize = caseBox.getSize(new THREE.Vector3());
     if (floorMeshRef.current) {
       const scaleX = THREE.MathUtils.clamp(caseSize.x / 0.44, 0.92, 1.42);
@@ -1180,13 +1197,33 @@ export const ForgeViewport3D: React.FC<ForgeViewport3DProps> = ({
       if (!hasInitialFramedRef.current) {
         hasInitialFramedRef.current = true;
         const sc = controlsStateRef.current;
-        const pose = computeFramedPose(sc.cameraPreset, sc.exploded, assembled, camera, w, h, safe, compact);
+        const pose = computeFramedPose(
+          sc.cameraPreset,
+          sc.exploded,
+          assembled,
+          camera,
+          w,
+          h,
+          safe,
+          compact,
+          sc.glassRemoved,
+        );
         camera.position.copy(pose.pos);
         controls.target.copy(pose.target);
         controls.update();
       } else if (caseChanged && !userOrbitedRef.current) {
         const sc = controlsStateRef.current;
-        const pose = computeFramedPose(sc.cameraPreset, sc.exploded, assembled, camera, w, h, safe, compact);
+        const pose = computeFramedPose(
+          sc.cameraPreset,
+          sc.exploded,
+          assembled,
+          camera,
+          w,
+          h,
+          safe,
+          compact,
+          sc.glassRemoved,
+        );
         cameraFlightRef.current = createCameraFlight(
           camera.position,
           controls.target,

@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
 import {
   applySafeViewOffset,
+  computeAssemblyBounds,
   computeFramedPose,
   measureSafeStageRect,
 } from '../scene/ForgeViewport3D';
@@ -176,6 +177,51 @@ describe('Studio stage safe-area selectors and bounding-box framing (#118)', () 
         }
       }
     } finally {
+      assembly.dispose();
+    }
+  });
+
+  it('excludes invisible objects and removed solid side panels from Box3 so Solid cases frame at the same scale as TG cases', () => {
+    const assembly = buildMockTorrentAssembly();
+    const sidePanelGroup = new THREE.Group();
+    const panelGeo = new THREE.BoxGeometry(0.52, 0.48, 0.004);
+    const panelMat = new THREE.MeshBasicMaterial();
+    const panelMesh = new THREE.Mesh(panelGeo, panelMat);
+    panelMesh.position.set(0, 0.265, 0.121);
+    sidePanelGroup.add(panelMesh);
+    assembly.slotGroups.CASE!.add(sidePanelGroup);
+    assembly.glassPanel = sidePanelGroup;
+
+    try {
+      const container = buildMockStageDom(1440, 844, { leftW: 332, rightW: 376, dockH: 48 });
+      const safe = measureSafeStageRect(container, false, 1440, 844);
+      const camera = new THREE.PerspectiveCamera(34, 1440 / 844, 0.04, 18);
+      applySafeViewOffset(camera, 1440, 844, safe, false);
+
+      // Baseline: TG case with flush side panel installed
+      const flushBounds = computeAssemblyBounds(assembly, 'assembled', { glassRemoved: false });
+      const flushPose = computeFramedPose('hero', false, assembly, camera, 1440, 844, safe, false, false);
+
+      // Solid case with removed side panel slid +0.34m outward and hidden (visible = false)
+      sidePanelGroup.position.z = 0.34;
+      sidePanelGroup.visible = false;
+      const hiddenBounds = computeAssemblyBounds(assembly, 'assembled', { glassRemoved: false });
+      const hiddenPose = computeFramedPose('hero', false, assembly, camera, 1440, 844, safe, false, false);
+
+      expect(hiddenBounds.max.z).toBeCloseTo(flushBounds.max.z, 2);
+      expect(hiddenPose.pos.distanceTo(hiddenPose.target)).toBeCloseTo(
+        flushPose.pos.distanceTo(flushPose.target),
+        2,
+      );
+
+      // Even mid-slide while visible = true, glassRemoved = true keeps Box3 tightly bound to the chassis
+      sidePanelGroup.visible = true;
+      sidePanelGroup.position.z = 0.22;
+      const slidingBounds = computeAssemblyBounds(assembly, 'assembled', { glassRemoved: true });
+      expect(slidingBounds.max.z).toBeCloseTo(flushBounds.max.z, 2);
+    } finally {
+      panelGeo.dispose();
+      panelMat.dispose();
       assembly.dispose();
     }
   });
