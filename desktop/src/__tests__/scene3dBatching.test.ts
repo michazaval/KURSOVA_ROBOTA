@@ -151,20 +151,25 @@ describe('FR13 / NFR01 Ultra 3D Static Draw-Call Batching & Scene Integrity (#32
     ['arctic-acfre00135a', 280, 2, true],
     ['arctic-acfre00136a', 360, 3, true],
     ['arctic-acfre00137a', 420, 3, true],
-  ] as const)('builds %s at the correct fan count with clear tubes', (id, millimetres, count, front) => {
+  ] as const)('builds %s at the correct fan count with hoses clear of motherboard, RAM, GPU, and fans', (id, millimetres, count, front) => {
     const components = Object.fromEntries(CATEGORY_ORDER.map(category => [category, null])) as Record<ComponentCategory, ComponentDto | null>;
     const cooler = TEST_CATALOG.find(component => component.category === 'COOLER')!;
     components.COOLER = { ...cooler, id, specs: { ...cooler.specs, coolerType: 'AIO', radiatorSizeMm: millimetres } };
+    components.MOTHERBOARD = TEST_CATALOG.find(component => component.category === 'MOTHERBOARD')!;
+    components.MEMORY = TEST_CATALOG.find(component => component.category === 'MEMORY')!;
     components.GPU = TEST_CATALOG.find(component => component.category === 'GPU')!;
     const palette = createForgeMaterialPalette(true);
     const assembly = buildAssembledPC(components, palette);
     try {
+      assembly.root.updateMatrixWorld(true);
       const pack = assembly.root.getObjectByName('aio-radiator')!;
       expect(pack.rotation.z).toBe(front ? -Math.PI / 2 : 0);
       const fans = assembly.spinningFans.filter(fan => fan.userData.slot === 'COOLER');
       expect(fans).toHaveLength(count);
       const fanBoxes = fans.map(fan => new THREE.Box3().setFromObject(fan, true));
       const graphicsCard = new THREE.Box3().setFromObject(assembly.slotGroups.GPU!, true);
+      const ramBox = new THREE.Box3().setFromObject(assembly.slotGroups.MEMORY!, true);
+      const moboBox = new THREE.Box3().setFromObject(assembly.slotGroups.MOTHERBOARD!, true);
       const vertex = new THREE.Vector3();
       let tubeVertices = 0;
       let overlaps = 0;
@@ -173,7 +178,12 @@ describe('FR13 / NFR01 Ultra 3D Static Draw-Call Batching & Scene Integrity (#32
         const attr = object.geometry.getAttribute('position');
         for (let i = 0; i < attr.count; i += 1) {
           object.localToWorld(vertex.fromBufferAttribute(attr, i));
-          if (graphicsCard.containsPoint(vertex) || fanBoxes.some(box => box.containsPoint(vertex))) {
+          if (
+            graphicsCard.containsPoint(vertex) ||
+            ramBox.containsPoint(vertex) ||
+            moboBox.containsPoint(vertex) ||
+            fanBoxes.some(box => box.containsPoint(vertex))
+          ) {
             overlaps += 1;
           }
           tubeVertices += 1;

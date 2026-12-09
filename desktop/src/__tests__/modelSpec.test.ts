@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
   caseFrontStyle,
+  caseRadiatorSupport,
   caseVisualProfile,
   coolerGeometry,
+  coolerVisualProfile,
   cpuPackageProfile,
   gpuFanCount,
   memoryModuleProfile,
@@ -204,6 +206,52 @@ describe('spec-driven 3D geometry (#102)', () => {
       sidePanel: 'tg',
       hasFrontDrawer: true,
       hasRgbFans: true,
+    });
+  });
+
+  it('distinguishes Freezer 36 Silver, Black, and A-RGB Black finishes and lighting (#121)', () => {
+    expect(coolerVisualProfile('Arctic Freezer 36')).toEqual({
+      finish: 'silver',
+      hasRgb: false,
+      copperHeatpipes: true,
+    });
+    expect(coolerVisualProfile('Arctic Freezer 36 Black')).toEqual({
+      finish: 'black',
+      hasRgb: false,
+      copperHeatpipes: false,
+    });
+    expect(coolerVisualProfile('Arctic Freezer 36 A-RGB Black')).toEqual({
+      finish: 'black',
+      hasRgb: true,
+      copperHeatpipes: false,
+    });
+    expect(coolerVisualProfile('Arctic Liquid Freezer III 360')).toEqual({
+      finish: 'black',
+      hasRgb: false,
+      copperHeatpipes: false,
+    });
+  });
+
+  it('defines accurate per-case radiator mount support for all 7 catalog cases (#121)', () => {
+    expect(caseRadiatorSupport('fractal-torrent-black-solid')).toEqual({
+      topMaxMm: 0,
+      frontMaxMm: 420,
+      frontShroudCutout: true,
+    });
+    expect(caseRadiatorSupport('fractal-meshify-2-compact-black-tg')).toEqual({
+      topMaxMm: 240,
+      frontMaxMm: 360,
+      frontShroudCutout: true,
+    });
+    expect(caseRadiatorSupport('fractal-pop-air-rgb-black-tg')).toEqual({
+      topMaxMm: 240,
+      frontMaxMm: 280,
+      frontShroudCutout: false,
+    });
+    expect(caseRadiatorSupport('fractal-pop-mini-air-rgb')).toEqual({
+      topMaxMm: 240,
+      frontMaxMm: 240,
+      frontShroudCutout: false,
     });
   });
 });
