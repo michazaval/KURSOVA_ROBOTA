@@ -381,7 +381,7 @@ describe('FR14 Upgrade Suggestions API client and UI (#54 + Claude #52)', () => 
     await waitFor(() => expect(screen.getByTestId('mock-viewport-3d')).toBeTruthy());
 
     // 1. In-flight Cancel prevents late response resurrection (P1-1)
-    fireEvent.click(screen.getByRole('button', { name: /^Апгрейд$/ }));
+    fireEvent.click(screen.getByRole('tab', { name: /^Апгрейд$/ }));
     fireEvent.click(screen.getByRole('button', { name: /Знайти апгрейди/i }));
     await waitFor(() => expect(resolveDelayedUpgrades).not.toBeNull());
     fireEvent.click(screen.getByRole('button', { name: /Скасувати перегляд апгрейдів/i }));
@@ -405,15 +405,15 @@ describe('FR14 Upgrade Suggestions API client and UI (#54 + Claude #52)', () => 
     mode = 'ready';
     fireEvent.click(screen.getByRole('button', { name: /Знайти апгрейди/i }));
     await waitFor(() => {
-      expect(screen.getByText(/Java FR14/i)).toBeTruthy();
+      expect(screen.getByText(/^Перевірено$/)).toBeTruthy();
       expect(screen.getByText(/Ядра: 8 → 16 \(\+100%\)/i)).toBeTruthy();
     });
     fireEvent.click(screen.getByRole('button', { name: /Застосувати/i }));
     await waitFor(() => expect(screen.getByText(/Застосовано: AMD Ryzen 9 7950X/i)).toBeTruthy());
 
     // Switch Studio tab to Diagnostics and back to Upgrades: Undo button MUST survive!
-    fireEvent.click(screen.getByRole('button', { name: /Діагностика/i }));
-    fireEvent.click(screen.getByRole('button', { name: /^Апгрейд$/ }));
+    fireEvent.click(screen.getByRole('tab', { name: /Діагностика/i }));
+    fireEvent.click(screen.getByRole('tab', { name: /^Апгрейд$/ }));
     expect(screen.getByText(/Застосовано: AMD Ryzen 9 7950X/i)).toBeTruthy();
 
     fireEvent.click(screen.getByRole('button', { name: /Повернути/i }));
