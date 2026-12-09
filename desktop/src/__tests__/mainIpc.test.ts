@@ -21,6 +21,7 @@ const electron = vi.hoisted(() => {
 vi.mock('electron', () => ({
   ...electron,
   session: { defaultSession: { setPermissionRequestHandler: vi.fn() } },
+  Menu: { setApplicationMenu: vi.fn() },
   BrowserWindow: class {
     webContents = { setWindowOpenHandler: vi.fn(), on: vi.fn() };
     once = vi.fn();

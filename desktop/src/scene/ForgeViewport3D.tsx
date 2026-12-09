@@ -20,6 +20,16 @@ import {
   type StudioEnvironmentHandle,
 } from './materials';
 import { buildAssembledPC, type AssembledPCResult } from './components3d';
+import { createStudioReflection } from './studioReflection';
+import {
+  advanceStage,
+  EXPLODE_DURATION_MS,
+  GLASS_CLEAR_PHASE,
+  GLASS_DURATION_MS,
+  INSTALL_DURATION_MS,
+  INSTALL_TRAVEL,
+  stagePhase,
+} from './studioMotion';
 
 interface ForgeViewport3DProps {
   compact?: boolean;
@@ -36,6 +46,8 @@ const CAMERA_PRESETS: Record<
   gpu: { pos: [0.16, 0.24, 0.45], target: [-0.02, 0.25, 0.03] },
   cpu: { pos: [0.04, 0.42, 0.43], target: [-0.06, 0.35, -0.02] },
 };
+
+const STUDIO_BACKDROP_URL = new URL('./assets/studio-cyclorama.webp', import.meta.url).href;
 
 export const ForgeViewport3D: React.FC<ForgeViewport3DProps> = ({
   compact = false,
@@ -81,8 +93,9 @@ export const ForgeViewport3D: React.FC<ForgeViewport3DProps> = ({
   const installAnimRef = useRef<{ slot: ComponentCategory; startMs: number } | null>(null);
   const targetCamPosRef = useRef<THREE.Vector3 | null>(null);
   const targetCamLookRef = useRef<THREE.Vector3 | null>(null);
+  const assembledCameraRef = useRef<{ pos: THREE.Vector3; target: THREE.Vector3 } | null>(null);
   const explodeProgressRef = useRef(sceneControls.exploded ? 1 : 0);
-  const glassProgressRef = useRef(sceneControls.glassRemoved || sceneControls.exploded ? 1 : 0);
+  const glassProgressRef = useRef(sceneControls.glassRemoved ? 1 : 0);
 
   reducedMotionRef.current = reducedMotion;
   controlsStateRef.current = sceneControls;
@@ -132,7 +145,8 @@ export const ForgeViewport3D: React.FC<ForgeViewport3DProps> = ({
     if (!lastInstalledSlot) return;
     if (lastInstalledSlot.timestamp === handledInstallTsRef.current) return;
     handledInstallTsRef.current = lastInstalledSlot.timestamp;
-    if (!reducedMotionRef.current) {
+    installAnimRef.current = null;
+    if (!reducedMotionRef.current && INSTALL_TRAVEL[lastInstalledSlot.slot]) {
       installAnimRef.current = {
         slot: lastInstalledSlot.slot,
         startMs: performance.now(),
@@ -167,7 +181,7 @@ export const ForgeViewport3D: React.FC<ForgeViewport3DProps> = ({
     renderer.domElement.style.height = '100%';
     renderer.domElement.style.display = 'block';
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.06;
+    renderer.toneMappingExposure = 1.14;
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -191,8 +205,8 @@ export const ForgeViewport3D: React.FC<ForgeViewport3DProps> = ({
     }
 
     const scene = new THREE.Scene();
-    const backdropTex = createBackdropTexture();
-    scene.background = backdropTex;
+    const fallbackBackdrop = createBackdropTexture();
+    scene.background = fallbackBackdrop;
     const envHandle = createStudioEnvironment(renderer);
     scene.environment = envHandle.texture;
     envHandleRef.current = envHandle;
@@ -204,6 +218,23 @@ export const ForgeViewport3D: React.FC<ForgeViewport3DProps> = ({
     camera.position.set(...(restored ? restored.pos : initialPreset.pos));
     cameraRef.current = camera;
 
+    const fitBackdrop = (texture: THREE.Texture) => {
+      const { width, height } = texture.image as HTMLImageElement;
+      const imageAspect = width / height;
+      const scaleX = Math.min(1, camera.aspect / imageAspect);
+      const scaleY = Math.min(1, imageAspect / camera.aspect);
+      texture.repeat.set(scaleX, scaleY);
+      texture.offset.set((1 - scaleX) * 0.5, 0); // Keep the photographic floor visible in wide windows.
+    };
+    let disposed = false;
+    const studioBackdrop = compact ? null : new THREE.TextureLoader().load(STUDIO_BACKDROP_URL, (texture) => {
+      if (disposed) return;
+      texture.colorSpace = THREE.SRGBColorSpace;
+      fitBackdrop(texture);
+      scene.background = texture;
+      needsRenderRef.current = true;
+    });
+
     const rt = new THREE.WebGLRenderTarget(initW * dpr, initH * dpr, {
       type: THREE.HalfFloatType,
       samples: 4,
@@ -212,7 +243,7 @@ export const ForgeViewport3D: React.FC<ForgeViewport3DProps> = ({
     const renderPass = new RenderPass(scene, camera);
     const bloomPass = new UnrealBloomPass(
       new THREE.Vector2(initW * dpr, initH * dpr),
-      0.18,
+      0.10,
       0.38,
       1.28,
     );
@@ -256,11 +287,11 @@ export const ForgeViewport3D: React.FC<ForgeViewport3DProps> = ({
     controls.addEventListener('change', onControlChange);
 
     // Cinema 4-Point Studio Rig
-    const hemi = new THREE.HemisphereLight(0xeef4ff, 0x10131a, 0.52);
+    const hemi = new THREE.HemisphereLight(0xf3eee8, 0x383036, 0.82);
     scene.add(hemi);
 
-    const keyLight = new THREE.DirectionalLight(0xfffcf7, 2.1);
-    keyLight.position.set(1.6, 2.5, 1.9);
+    const keyLight = new THREE.DirectionalLight(0xfff1de, 1.55);
+    keyLight.position.set(1.4, 2.8, 1.7);
     keyLight.castShadow = true;
     keyLight.shadow.mapSize.set(2048, 2048);
     keyLight.shadow.camera.near = 0.5;
@@ -273,21 +304,21 @@ export const ForgeViewport3D: React.FC<ForgeViewport3DProps> = ({
     keyLight.shadow.normalBias = 0.01;
     scene.add(keyLight);
 
-    const fillLight = new THREE.DirectionalLight(0xdbe6f5, 0.85);
+    const fillLight = new THREE.DirectionalLight(0xe7edf6, 0.84);
     fillLight.position.set(-1.9, 1.2, 1.5);
     scene.add(fillLight);
 
-    const rimLight = new THREE.DirectionalLight(OBSIDIAN_STAGE.rimColor, 1.9);
+    const rimLight = new THREE.DirectionalLight(OBSIDIAN_STAGE.rimColor, 1.34);
     rimLight.position.set(1.3, 1.1, -1.7);
     scene.add(rimLight);
 
     const interiorLight = new THREE.PointLight(
       OBSIDIAN_STAGE.interiorTint,
-      controlsStateRef.current.accentLighting ? 0.54 : 0.24,
+      controlsStateRef.current.accentLighting ? OBSIDIAN_STAGE.interiorIntensity : OBSIDIAN_STAGE.interiorQuietIntensity,
       1.2,
       1.55,
     );
-    interiorLight.position.set(-0.02, 0.36, 0.02);
+    interiorLight.position.set(-0.015, 0.42, 0.3);
     scene.add(interiorLight);
     interiorLightRef.current = interiorLight;
 
@@ -300,7 +331,10 @@ export const ForgeViewport3D: React.FC<ForgeViewport3DProps> = ({
     const floorMesh = new THREE.Mesh(new THREE.PlaneGeometry(1.85, 1.85), floorMat);
     floorMesh.rotation.x = -Math.PI / 2;
     floorMesh.position.y = 0.001;
+    floorMesh.renderOrder = -1;
     scene.add(floorMesh);
+    const floorReflection = compact ? null : createStudioReflection(floorMesh);
+    if (floorReflection) scene.add(floorReflection.mesh);
 
     const raycaster = new THREE.Raycaster();
     const pointer = new THREE.Vector2();
@@ -315,7 +349,7 @@ export const ForgeViewport3D: React.FC<ForgeViewport3DProps> = ({
       pointer.y = -((clientY - rect.top) / rect.height) * 2 + 1;
       raycaster.setFromCamera(pointer, camera);
 
-      const hits = raycaster.intersectObjects(assembled.root.children, true);
+      const hits = raycaster.intersectObjects(assembled.root.children.filter((child) => child.visible), true);
       let fallbackCase: ComponentCategory | null = null;
       for (const hit of hits) {
         if (!hit.object.visible) continue;
@@ -376,6 +410,7 @@ export const ForgeViewport3D: React.FC<ForgeViewport3DProps> = ({
         const w = Math.max(Math.floor(entry.contentRect.width), 100);
         const h = Math.max(Math.floor(entry.contentRect.height), 100);
         camera.aspect = w / h;
+        if (studioBackdrop && scene.background === studioBackdrop) fitBackdrop(studioBackdrop);
         camera.updateProjectionMatrix();
         renderer.setSize(w, h, false);
         composer.setSize(w, h);
@@ -399,6 +434,7 @@ export const ForgeViewport3D: React.FC<ForgeViewport3DProps> = ({
       const sc = controlsStateRef.current;
       const assembled = assembledRef.current;
 
+      if (isReduced || sc.exploded || explodeProgressRef.current > 0) installAnimRef.current = null;
       if (isReduced && !needsRenderRef.current && !targetCamPosRef.current) {
         return;
       }
@@ -426,47 +462,53 @@ export const ForgeViewport3D: React.FC<ForgeViewport3DProps> = ({
       controls.update();
 
       if (assembled) {
+        const previousExplode = explodeProgressRef.current;
+        const previousGlass = glassProgressRef.current;
         if (!isReduced) {
           for (const fan of assembled.spinningFans) {
             fan.rotation.z -= dt * 5.6;
           }
         }
 
-        const targetExplode = sc.exploded ? 1 : 0;
-        const targetGlass = sc.glassRemoved || sc.exploded ? 1 : 0;
-        const lerpRate = isReduced ? 1 : 1 - Math.exp(-dt * 7.5);
-        explodeProgressRef.current += (targetExplode - explodeProgressRef.current) * lerpRate;
-        glassProgressRef.current += (targetGlass - glassProgressRef.current) * lerpRate;
+        explodeProgressRef.current = isReduced ? Number(sc.exploded) :
+          advanceStage(explodeProgressRef.current, sc.exploded, rawFrameMs, EXPLODE_DURATION_MS);
+        glassProgressRef.current = isReduced ? Number(sc.glassRemoved) :
+          advanceStage(glassProgressRef.current, sc.glassRemoved, rawFrameMs, GLASS_DURATION_MS);
 
+        const explodePlayhead = explodeProgressRef.current;
+        const parts = stagePhase(explodePlayhead, GLASS_CLEAR_PHASE, 1);
+        const glass = Math.max(stagePhase(explodePlayhead, 0, GLASS_CLEAR_PHASE),
+          stagePhase(glassProgressRef.current, 0, 1));
         if (assembled.glassPanel) {
-          assembled.glassPanel.position.z = glassProgressRef.current * 0.34;
-          assembled.glassPanel.visible = glassProgressRef.current < 0.96;
+          assembled.glassPanel.position.z = glass * 0.34;
+          assembled.glassPanel.visible = glass < 0.96;
         }
 
-        const installAnim = installAnimRef.current;
+        const install = installAnimRef.current;
+        if (previousExplode !== explodePlayhead || previousGlass !== glassProgressRef.current || install) {
+          floorReflection?.invalidate();
+        }
+        let travelFraction = 0;
+        if (install) {
+          travelFraction = 1 - stagePhase(now - install.startMs, 0, INSTALL_DURATION_MS);
+          if (travelFraction === 0) installAnimRef.current = null;
+        }
+        if (assembled.gpuPowerCable) {
+          assembled.gpuPowerCable.visible = parts === 0 && installAnimRef.current?.slot !== 'GPU';
+        }
         for (const cat of CATEGORY_ORDER) {
           const grp = assembled.slotGroups[cat];
           const base = assembled.basePositions.get(cat);
           if (!grp || !base) continue;
 
           const exp = assembled.explodedOffsets[cat];
-          let x = base.x + exp.x * explodeProgressRef.current;
-          let y = base.y + exp.y * explodeProgressRef.current;
-          let z = base.z + exp.z * explodeProgressRef.current;
-
-          if (installAnim && installAnim.slot === cat && !isReduced) {
-            const t = Math.min((now - installAnim.startMs) / 540, 1);
-            const eased = 1 - Math.pow(1 - t, 3);
-            const inv = 1 - eased;
-            if (cat === 'CPU' || cat === 'MEMORY') {
-              y += inv * 0.085;
-              z += inv * 0.06;
-            } else if (cat !== 'CASE') {
-              z += inv * 0.16;
-            }
-            if (t >= 1) {
-              installAnimRef.current = null;
-            }
+          let x = base.x + exp.x * parts;
+          const y = base.y + exp.y * parts;
+          let z = base.z + exp.z * parts;
+          const travel = cat === install?.slot ? INSTALL_TRAVEL[cat] : undefined;
+          if (travel) {
+            x += travel[0] * travelFraction;
+            z += travel[1] * travelFraction;
           }
 
           grp.position.set(x, y, z);
@@ -479,17 +521,17 @@ export const ForgeViewport3D: React.FC<ForgeViewport3DProps> = ({
             | THREE.MeshStandardMaterial[]
             | undefined;
           if (highlightMats) {
-            const pulse = isReduced ? 0.5 : 0.35 + 0.25 * Math.sin(now * 0.006);
+            const pulse = isReduced ? 0.25 : 0.24 + 0.09 * Math.sin(now * 0.006);
             for (const mat of highlightMats) {
               if (isConflict && cat !== 'CASE') {
                 mat.emissive.setHex(0xf87171);
                 mat.emissiveIntensity = pulse;
               } else if (isHovered && cat !== 'CASE') {
                 mat.emissive.setHex(OBSIDIAN_STAGE.accent);
-                mat.emissiveIntensity = 0.24;
+                mat.emissiveIntensity = 0.065;
               } else if (isSelected && cat !== 'CASE') {
                 mat.emissive.setHex(OBSIDIAN_STAGE.accent);
-                mat.emissiveIntensity = 0.12;
+                mat.emissiveIntensity = 0.018;
               } else {
                 mat.emissive.setHex(0x000000);
                 mat.emissiveIntensity = 0;
@@ -499,6 +541,7 @@ export const ForgeViewport3D: React.FC<ForgeViewport3DProps> = ({
         }
       }
 
+      if (needsRenderRef.current) floorReflection?.invalidate();
       renderer.info.reset();
       composer.render();
       needsRenderRef.current = false;
@@ -532,6 +575,7 @@ export const ForgeViewport3D: React.FC<ForgeViewport3DProps> = ({
     rafId = requestAnimationFrame(animate);
 
     return () => {
+      disposed = true;
       saveCameraState();
       cancelAnimationFrame(rafId);
       resizeObserver.disconnect();
@@ -543,9 +587,11 @@ export const ForgeViewport3D: React.FC<ForgeViewport3DProps> = ({
       renderer.domElement.removeEventListener('pointerup', onPointerUp);
       renderer.domElement.removeEventListener('pointerleave', onPointerLeave);
       floorTex.dispose();
+      floorReflection?.dispose();
       floorMat.dispose();
       floorMesh.geometry.dispose();
-      backdropTex.dispose();
+      studioBackdrop?.dispose();
+      fallbackBackdrop.dispose();
       assembledRef.current?.dispose();
       assembledRef.current = null;
       paletteRef.current?.dispose();
@@ -566,14 +612,33 @@ export const ForgeViewport3D: React.FC<ForgeViewport3DProps> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [compact]);
 
+  useEffect(() => {
+    const camera = cameraRef.current;
+    const controls = controlsRef.current;
+    if (compact || !camera || !controls) return;
+    if (sceneControls.exploded) {
+      assembledCameraRef.current ??= { pos: camera.position.clone(), target: controls.target.clone() };
+      targetCamPosRef.current = new THREE.Vector3(0.78, 0.59, 1.3);
+      targetCamLookRef.current = new THREE.Vector3(0, 0.28, 0.07);
+    } else {
+      const previous = assembledCameraRef.current;
+      if (!previous) return;
+      targetCamPosRef.current = previous.pos;
+      targetCamLookRef.current = previous.target;
+      assembledCameraRef.current = null;
+    }
+    needsRenderRef.current = true;
+  }, [compact, sceneControls.exploded]);
+
   // 2a. Accent lighting toggle: zero-cost in-place emissive + interior point light update
   useEffect(() => {
     const palette = paletteRef.current;
     if (!palette) return;
-    palette.accentEmissive.emissiveIntensity = sceneControls.accentLighting ? 1.45 : 0.12;
-    palette.pumpDisplay.emissiveIntensity = sceneControls.accentLighting ? 1.15 : 0.32;
+    palette.accentEmissive.emissiveIntensity = sceneControls.accentLighting ? OBSIDIAN_STAGE.accentIntensity : 0.08;
+    palette.pumpDisplay.emissiveIntensity = sceneControls.accentLighting ? OBSIDIAN_STAGE.pumpIntensity : 0.32;
     if (interiorLightRef.current) {
-      interiorLightRef.current.intensity = sceneControls.accentLighting ? 0.54 : 0.24;
+      interiorLightRef.current.intensity = sceneControls.accentLighting
+        ? OBSIDIAN_STAGE.interiorIntensity : OBSIDIAN_STAGE.interiorQuietIntensity;
     }
     needsRenderRef.current = true;
   }, [sceneControls.accentLighting]);
@@ -587,12 +652,11 @@ export const ForgeViewport3D: React.FC<ForgeViewport3DProps> = ({
       scene.remove(assembledRef.current.root);
       assembledRef.current.dispose();
     }
-    paletteRef.current?.dispose();
-
-    const palette = createForgeMaterialPalette(controlsStateRef.current.accentLighting);
-    paletteRef.current = palette;
-
+    // Keep procedural finishes on the GPU between catalog picks. Only a printed label
+    // that no longer appears in the rebuilt assembly should release its texture.
+    const palette = paletteRef.current ??= createForgeMaterialPalette(controlsStateRef.current.accentLighting);
     const assembled = buildAssembledPC(resolvedComponents, palette);
+    palette.pruneLabels(assembled.root);
 
     const clonedForCleanup: THREE.MeshStandardMaterial[] = [];
     for (const cat of CATEGORY_ORDER) {
@@ -609,6 +673,8 @@ export const ForgeViewport3D: React.FC<ForgeViewport3DProps> = ({
           !(mat instanceof THREE.MeshStandardMaterial) ||
           mat === palette.accentEmissive ||
           mat === palette.pumpDisplay ||
+          mat === palette.ramDiffuse ||
+          mat.emissiveMap ||
           mat === palette.caseGlass
         ) {
           return;
@@ -636,7 +702,7 @@ export const ForgeViewport3D: React.FC<ForgeViewport3DProps> = ({
 
   if (webglError) {
     return (
-      <div className="flex h-full w-full items-center justify-center p-6 text-center text-sm text-[var(--text-secondary)]">
+      <div className="flex h-full w-full items-center justify-center p-6 text-center text-[16px] text-[var(--text-secondary)]">
         <div className="forge-panel max-w-md p-5">
           <p className="text-[var(--text-primary)]">{webglError}</p>
         </div>
@@ -659,15 +725,15 @@ export const ForgeViewport3D: React.FC<ForgeViewport3DProps> = ({
       {/* Hover Tooltip Tag — appears strictly on direct component hover */}
       {hoveredSlot && (
         <div className="pointer-events-none absolute bottom-16 left-1/2 -translate-x-1/2 rounded-[var(--radius-control)] border border-[var(--accent-border)] bg-[color-mix(in_srgb,var(--bg-elevated)_94%,transparent)] px-3.5 py-1.5 shadow-xl backdrop-blur-md">
-          <div className="flex items-center gap-2 text-xs">
-            <span className="font-mono text-[10px] uppercase tracking-wider text-[var(--accent)]">
+          <div className="flex items-center gap-2 text-[15px]">
+            <span className="font-mono text-[13px] uppercase tracking-wider text-[var(--accent)]">
               {CATEGORY_META[hoveredSlot].shortUk}
             </span>
             <span className="font-medium text-[var(--text-primary)]">
               {resolvedComponents[hoveredSlot]?.name ?? `${CATEGORY_META[hoveredSlot].labelUk} не обрано`}
             </span>
             {conflictSlots.has(hoveredSlot) && (
-              <span className="rounded bg-red-500/20 px-1.5 py-0.5 font-mono text-[10px] text-[var(--status-conflict)]">
+              <span className="rounded bg-red-500/20 px-1.5 py-0.5 font-mono text-[13px] text-[var(--status-conflict)]">
                 CONFLICT
               </span>
             )}

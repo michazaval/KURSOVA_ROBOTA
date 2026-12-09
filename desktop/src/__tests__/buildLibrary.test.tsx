@@ -39,7 +39,7 @@ describe('saved build library (FR04)', () => {
     await waitFor(async () => expect((await apiList())[0]?.itemCount).toBe(8));
     const [original] = await apiList();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Збережені збірки' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Мої збірки' }));
     let dialog = await screen.findByRole('dialog', { name: 'Збережені збірки' });
     await within(dialog).findByText(original.name);
     fireEvent.click(within(dialog).getByRole('button', { name: 'Дублювати' }));
@@ -66,7 +66,7 @@ describe('saved build library (FR04)', () => {
 
     fireEvent.click(within(dialog).getByRole('button', { name: 'Закрити' }));
     fireEvent.click(screen.getByRole('button', { name: 'Робоча область' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Збережені збірки' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Мої збірки' }));
     dialog = await screen.findByRole('dialog', { name: 'Збережені збірки' });
     await within(dialog).findByText(original.name);
     fireEvent.click(within(dialog).getByRole('button', { name: 'Видалити' }));
@@ -92,7 +92,7 @@ describe('saved build library (FR04)', () => {
       const response = await mock.bridge.apiRequest({ method: 'GET', path: '/api/v1/builds' });
       expect(JSON.parse(response.body)[0]?.itemCount).toBe(8);
     });
-    const opener = screen.getByRole('button', { name: 'Збережені збірки' });
+    const opener = screen.getByRole('button', { name: 'Мої збірки' });
     fireEvent.click(opener);
     let dialog = await screen.findByRole('dialog');
     fireEvent.click(await within(dialog).findByRole('button', { name: 'Дублювати' }));
@@ -206,7 +206,7 @@ describe('saved build library (FR04)', () => {
     window.forgeBridge = createMockJavaBridge().bridge;
     render(<App />);
     await screen.findByTestId('mock-viewport-3d');
-    const opener = screen.getByRole('button', { name: 'Збережені збірки' });
+    const opener = screen.getByRole('button', { name: 'Мої збірки' });
     await waitFor(() => expect((opener as HTMLButtonElement).disabled).toBe(false));
     fireEvent.click(opener);
     const dialog = await screen.findByRole('dialog');

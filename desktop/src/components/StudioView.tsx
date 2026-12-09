@@ -48,7 +48,7 @@ const StudioTelemetryHud: React.FC = () => {
   const telemetry = useTelemetryValue();
   if (!telemetry) return null;
   return (
-    <div className="forge-panel pointer-events-none absolute bottom-16 left-[272px] z-20 hidden px-3 py-2 font-mono text-[10px] leading-relaxed text-[var(--text-secondary)] xl:left-[308px] lg:block">
+    <div className="forge-panel pointer-events-none absolute bottom-16 left-[272px] z-20 hidden px-3 py-2 font-mono text-[13px] leading-relaxed text-[var(--text-secondary)] xl:left-[308px] lg:block">
       <div className="flex items-center gap-3">
         <span className="font-semibold text-[var(--text-primary)]">{telemetry.fps} FPS</span>
         <span>{telemetry.frameTimeMs} ms</span>
@@ -61,11 +61,19 @@ const StudioTelemetryHud: React.FC = () => {
           {telemetry.width}×{telemetry.height} @{telemetry.dpr}x
         </span>
       </div>
-      <div className="mt-0.5 max-w-[260px] truncate text-[9px] text-[var(--text-muted)]">
+      <div className="mt-0.5 max-w-[260px] truncate text-[12px] text-[var(--text-muted)]">
         {telemetry.gpuRenderer}
       </div>
     </div>
   );
+};
+
+
+const PRICE_SOURCE_LABEL: Record<string, string> = {
+  LOCAL: 'файл цін',
+  MANUAL: 'вручну',
+  LIVE: 'онлайн',
+  STALE: 'застаріла',
 };
 
 export const StudioView: React.FC = () => {
@@ -134,6 +142,7 @@ export const StudioView: React.FC = () => {
     setManualDraft(savedManualPrice !== undefined ? String(savedManualPrice) : '');
   }, [currentComponent?.id, savedManualPrice]);
   const filledSlotCount = CATEGORY_ORDER.filter((c) => build.slots[c]).length;
+  const nextEmptySlot = CATEGORY_ORDER.find((c) => !build.slots[c] && c !== selectedSlot) ?? null;
 
   const handleOpenOfferUrl = async (url: string) => {
     const res = await openSafeExternalUrl(url);
@@ -148,7 +157,7 @@ export const StudioView: React.FC = () => {
       <div className="absolute inset-0">
         <Suspense
           fallback={
-            <div className="flex h-full w-full items-center justify-center text-xs text-[var(--text-muted)]">
+            <div className="flex h-full w-full items-center justify-center text-[15px] text-[var(--text-muted)]">
               Ініціалізація 3D-сцени…
             </div>
           }
@@ -166,14 +175,14 @@ export const StudioView: React.FC = () => {
       {/* Left Architectural Build Rail */}
       <aside
         aria-label="Склад збірки ПК"
-        className="forge-panel forge-enter absolute top-4 bottom-16 left-4 z-20 flex w-[248px] flex-col overflow-hidden xl:bottom-4 xl:w-[280px]"
+        className="forge-panel forge-enter absolute top-4 bottom-16 left-4 z-20 flex w-[300px] flex-col overflow-hidden xl:bottom-4 xl:w-[332px]"
       >
         <div className="border-b border-[var(--border-subtle)] px-4 py-4">
           <div className="flex items-center justify-between">
-            <span className="text-[10px] font-medium tracking-[0.14em] uppercase text-[var(--text-muted)]">
+            <span className="text-[13px] font-medium tracking-[0.14em] uppercase text-[var(--text-muted)]">
               Конфігурація
             </span>
-            <span className="font-mono text-[11px] font-medium text-[var(--accent)]">
+            <span className="font-mono text-[14px] font-medium text-[var(--accent)]">
               {filledSlotCount}/8
             </span>
           </div>
@@ -190,18 +199,18 @@ export const StudioView: React.FC = () => {
                 e.currentTarget.blur();
               }
             }}
-            className="mt-1.5 w-full truncate rounded-[8px] border border-transparent bg-transparent text-[15px] font-semibold tracking-[-0.015em] text-[var(--text-primary)] transition-colors hover:border-[var(--border-subtle)] focus:border-[var(--accent-border)] focus:bg-[var(--bg-canvas)] focus:px-2"
+            className="mt-1.5 w-full truncate rounded-[8px] border border-transparent bg-transparent text-[17px] font-semibold tracking-[-0.015em] text-[var(--text-primary)] transition-colors hover:border-[var(--border-subtle)] focus:border-[var(--accent-border)] focus:bg-[var(--bg-canvas)] focus:px-2"
           />
 
           <div className="mt-2.5 flex items-baseline justify-between gap-2">
             <div>
-              <span className="font-mono text-[14px] font-semibold tracking-[-0.02em] text-[var(--text-primary)]">
+              <span className="font-mono text-[17px] font-semibold tracking-[-0.02em] text-[var(--text-primary)]">
                 {budgetEvaluation.pricesAvailable && budgetEvaluation.knownTotalUah > 0
                   ? formatUah(budgetEvaluation.knownTotalUah)
                   : 'Ціна невідома'}
               </span>
               {budgetEvaluation.pricesAvailable && budgetEvaluation.knownTotalUah > 0 && (
-                <div className="mt-0.5 font-mono text-[9.5px] text-[var(--text-muted)]">
+                <div className="mt-0.5 font-mono text-[12.5px] text-[var(--text-muted)]">
                   {budgetEvaluation.weakestSource === 'LOCAL'
                     ? `ціна станом на ${formatIsoDateShortUk(budgetEvaluation.oldestObservedAt)}`
                     : budgetEvaluation.weakestSource === 'MANUAL'
@@ -213,17 +222,17 @@ export const StudioView: React.FC = () => {
                 </div>
               )}
               {budgetEvaluation.hasAgedLocalPrices && (
-                <div className="mt-0.5 font-mono text-[9.5px] text-[var(--status-warning)]">
+                <div className="mt-0.5 font-mono text-[12.5px] text-[var(--status-warning)]">
                   може бути неактуальною (&gt;30 дн.)
                 </div>
               )}
               {filledSlotCount > 0 && !budgetEvaluation.pricesAvailable && (
-                <div className="mt-1 text-[10px] leading-snug text-[var(--text-muted)]">
+                <div className="mt-1 text-[13px] leading-snug text-[var(--text-muted)]">
                   {STUDIO_NO_PRICES_HINT_UK}
                 </div>
               )}
             </div>
-            <span className="font-mono text-[10px] text-[var(--text-muted)]">
+            <span className="font-mono text-[13px] text-[var(--text-muted)]">
               {validation && validation.estimatedPowerW !== null
                 ? `~${validation.estimatedPowerW} Вт`
                 : '— Вт'}
@@ -231,7 +240,7 @@ export const StudioView: React.FC = () => {
           </div>
 
           {budgetEvaluation.fitStatus !== 'NO_BUDGET' && (
-            <div className="mt-2 rounded-[8px] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 py-1.5 font-mono text-[10px] leading-snug">
+            <div className="mt-2 rounded-[8px] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 py-1.5 font-mono text-[13px] leading-snug">
               <span
                 className={
                   budgetEvaluation.fitStatus === 'FITS'
@@ -292,11 +301,11 @@ export const StudioView: React.FC = () => {
                     </div>
                     <div className="min-w-0">
                       <div className="flex items-center gap-1.5">
-                        <span className="text-[10px] font-medium tracking-[0.06em] uppercase text-[var(--text-muted)]">
+                        <span className="text-[13px] font-medium tracking-[0.06em] uppercase text-[var(--text-muted)]">
                           {CATEGORY_META[cat].labelUk}
                         </span>
                         {catQty > 1 && (
-                          <span className="rounded-[5px] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-1 font-mono text-[9px] text-[var(--accent)]">
+                          <span className="rounded-[5px] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-1 font-mono text-[12px] text-[var(--accent)]">
                             ×{catQty}
                           </span>
                         )}
@@ -314,7 +323,7 @@ export const StudioView: React.FC = () => {
                           />
                         ) : null}
                       </div>
-                      <div className="mt-0.5 truncate text-[12.5px] font-medium tracking-[-0.005em] text-[var(--text-primary)]">
+                      <div className="mt-0.5 line-clamp-2 text-[15.5px] font-medium tracking-[-0.005em] text-[var(--text-primary)]">
                         {comp ? comp.name : build.slots[cat] ? `ID: ${build.slots[cat]}` : 'Не обрано'}
                       </div>
                     </div>
@@ -355,7 +364,7 @@ export const StudioView: React.FC = () => {
                 type="button"
                 onClick={() => updateSceneControls({ cameraPreset: cam.id })}
                 aria-pressed={active}
-                className={`shrink-0 whitespace-nowrap rounded-[8px] px-2.5 py-1 text-[11px] font-medium transition-colors ${
+                className={`shrink-0 whitespace-nowrap rounded-[8px] px-2.5 py-1 text-[14px] font-medium transition-colors ${
                   active
                     ? 'bg-[var(--bg-surface-hover)] text-[var(--text-primary)] shadow-[inset_0_0_0_1px_var(--border-strong)]'
                     : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
@@ -392,7 +401,7 @@ export const StudioView: React.FC = () => {
           title="Режим розбору (Exploded View)"
         >
           <Layers2 className="h-3.5 w-3.5" />
-          <span className="hidden xl:inline">Розбір</span>
+          <span>Розбір</span>
         </button>
 
         <button
@@ -404,6 +413,7 @@ export const StudioView: React.FC = () => {
           title="Стримана внутрішня підсвітка"
         >
           <Sparkles className="h-3.5 w-3.5" />
+          <span className="hidden 2xl:inline">Підсвітка</span>
         </button>
 
         <button
@@ -415,6 +425,7 @@ export const StudioView: React.FC = () => {
           title="Телеметрія кадрів 3D-рендерингу"
         >
           <Gauge className="h-3.5 w-3.5" />
+          <span className="hidden 2xl:inline">FPS</span>
         </button>
       </div>
 
@@ -426,7 +437,7 @@ export const StudioView: React.FC = () => {
           type="button"
           onClick={() => setStudioInspectorOpen(true)}
           aria-label="Відкрити інспектор компонента"
-          className="forge-panel absolute top-4 right-4 z-20 flex items-center gap-2 px-3.5 py-2 text-xs font-medium text-[var(--text-primary)] transition-colors hover:border-[var(--border-strong)]"
+          className="forge-panel absolute top-4 right-4 z-20 flex items-center gap-2 px-3.5 py-2 text-[15px] font-medium text-[var(--text-primary)] transition-colors hover:border-[var(--border-strong)]"
         >
           <PanelRightOpen className="h-4 w-4 text-[var(--accent)]" />
           <span>Інспектор</span>
@@ -436,23 +447,26 @@ export const StudioView: React.FC = () => {
           aria-label="Інспектор компонента та діагностика"
           className="forge-panel forge-enter absolute top-4 right-4 bottom-16 z-20 flex w-[332px] flex-col overflow-hidden xl:bottom-4 xl:w-[376px]"
         >
-          <div className="flex items-center justify-between border-b border-[var(--border-subtle)] px-4 py-3">
-            <div className="flex items-center gap-1 rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-0.5">
+          <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-1 border-b border-[var(--border-subtle)] px-3 py-3">
+            <div className="flex min-w-0 items-center gap-0.5 rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-0.5">
               <button
                 type="button"
                 onClick={() => setStudioInspectorTab('swap')}
-                className={`rounded-[8px] px-3 py-1 text-xs font-medium transition-colors ${
+                aria-label={CATEGORY_META[selectedSlot].labelUk}
+                title={CATEGORY_META[selectedSlot].labelUk}
+                className={`min-w-0 overflow-hidden text-ellipsis whitespace-nowrap rounded-[8px] px-1.5 py-1 text-[15px] font-medium transition-colors ${
                   studioInspectorTab === 'swap'
                     ? 'bg-[var(--bg-surface-hover)] text-[var(--text-primary)]'
                     : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                 }`}
               >
-                {CATEGORY_META[selectedSlot].labelUk}
+                <span className="xl:hidden">{CATEGORY_META[selectedSlot].shortUk}</span>
+                <span className="hidden xl:inline">{CATEGORY_META[selectedSlot].labelUk}</span>
               </button>
               <button
                 type="button"
                 onClick={() => setStudioInspectorTab('diagnostics')}
-                className={`flex items-center gap-1.5 rounded-[8px] px-3 py-1 text-xs font-medium transition-colors ${
+                className={`flex shrink-0 items-center gap-1.5 rounded-[8px] px-2 py-1 text-[15px] font-medium transition-colors ${
                   studioInspectorTab === 'diagnostics'
                     ? 'bg-[var(--bg-surface-hover)] text-[var(--text-primary)]'
                     : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
@@ -479,7 +493,7 @@ export const StudioView: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setStudioInspectorTab('upgrades')}
-                className={`rounded-[8px] px-2.5 py-1 text-xs font-medium transition-colors ${
+                className={`shrink-0 rounded-[8px] px-2 py-1 text-[15px] font-medium transition-colors ${
                   studioInspectorTab === 'upgrades'
                     ? 'bg-[var(--bg-surface-hover)] text-[var(--text-primary)]'
                     : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
@@ -503,8 +517,8 @@ export const StudioView: React.FC = () => {
             {studioInspectorTab === 'swap' ? (
               <div className="flex flex-col gap-3.5">
                 {experience === 'beginner' && (
-                  <div className="rounded-[var(--radius-control)] border border-[var(--accent-border)] bg-[var(--accent-muted)] p-3 text-[11.5px] leading-relaxed text-[var(--text-primary)]">
-                    <div className="text-[10px] font-medium tracking-[0.1em] uppercase text-[var(--accent)]">
+                  <div className="rounded-[var(--radius-control)] border border-[var(--accent-border)] bg-[var(--accent-muted)] p-3 text-[14.5px] leading-relaxed text-[var(--text-primary)]">
+                    <div className="text-[13px] font-medium tracking-[0.1em] uppercase text-[var(--accent)]">
                       Підказка новачку
                     </div>
                     <p className="mt-1">{CATEGORY_META[selectedSlot].descriptionUk}</p>
@@ -514,12 +528,12 @@ export const StudioView: React.FC = () => {
                 {currentComponent && currentPrice ? (
                   <div className="forge-surface p-3.5">
                     <div className="flex items-center justify-between gap-2">
-                      <span className="text-[10px] font-medium tracking-[0.1em] uppercase text-[var(--accent)]">
+                      <span className="text-[13px] font-medium tracking-[0.1em] uppercase text-[var(--accent)]">
                         Обраний компонент
                       </span>
                       <div className="flex items-center gap-1.5">
                         <span
-                          className={`rounded-[6px] px-1.5 py-0.5 font-mono text-[9.5px] ${
+                          className={`rounded-[6px] px-1.5 py-0.5 font-mono text-[12.5px] ${
                             currentPrice.source === 'STALE'
                               ? 'bg-amber-500/15 text-[var(--status-warning)]'
                               : currentPrice.source === 'LIVE'
@@ -530,7 +544,7 @@ export const StudioView: React.FC = () => {
                                   : 'bg-[var(--bg-canvas)] text-[var(--text-muted)]'
                           }`}
                         >
-                          {currentPrice.source}
+                          {PRICE_SOURCE_LABEL[currentPrice.source] ?? currentPrice.source}
                         </span>
                         <button
                           type="button"
@@ -544,19 +558,19 @@ export const StudioView: React.FC = () => {
                       </div>
                     </div>
 
-                    <div className="mt-1.5 text-[14px] font-semibold tracking-[-0.01em] text-[var(--text-primary)]">
+                    <div className="mt-1.5 text-[17px] font-semibold tracking-[-0.01em] text-[var(--text-primary)]">
                       {currentComponent.name}
                     </div>
-                    <p className="mt-1 text-[11.5px] leading-relaxed text-[var(--text-secondary)]">
+                    <p className="mt-1 text-[14.5px] leading-relaxed text-[var(--text-secondary)]">
                       {currentComponent.summaryUk}
                     </p>
 
                     <div className="mt-3 flex items-center justify-between gap-2 border-t border-[var(--border-subtle)] pt-2.5">
                       <div>
-                        <span className="font-mono text-[14px] font-semibold text-[var(--text-primary)]">
+                        <span className="font-mono text-[17px] font-semibold text-[var(--text-primary)]">
                           {formatUah(currentPrice.unitPriceUah)}
                         </span>
-                        <div className="mt-0.5 font-mono text-[10px] text-[var(--text-muted)]">
+                        <div className="mt-0.5 font-mono text-[13px] text-[var(--text-muted)]">
                           {currentPrice.source === 'MANUAL'
                             ? `Вручну (FR09) · ${formatObservedAt(currentPrice.timestamp)}`
                             : currentPrice.source === 'LOCAL'
@@ -566,12 +580,12 @@ export const StudioView: React.FC = () => {
                                 : `${currentPrice.seller ?? 'Ринок'} · ${formatObservedAt(currentPrice.timestamp)}`}
                         </div>
                         {currentPrice.isAgedOver30Days && (
-                          <div className="mt-0.5 font-mono text-[10px] text-[var(--status-warning)]">
+                          <div className="mt-0.5 font-mono text-[13px] text-[var(--status-warning)]">
                             може бути неактуальною
                           </div>
                         )}
                         {currentPrice.source === 'LIVE' && currentPrice.availabilityNoteUk && (
-                          <div className="font-mono text-[10px] text-[var(--text-secondary)]">
+                          <div className="font-mono text-[13px] text-[var(--text-secondary)]">
                             {currentPrice.availabilityNoteUk}
                           </div>
                         )}
@@ -592,7 +606,7 @@ export const StudioView: React.FC = () => {
                     <div className="mt-3 flex items-center gap-2 border-t border-[var(--border-subtle)] pt-2.5">
                       <label
                         htmlFor="forge-studio-manual-price"
-                        className="shrink-0 text-[10px] font-medium tracking-[0.06em] uppercase text-[var(--text-muted)]"
+                        className="shrink-0 text-[13px] font-medium tracking-[0.06em] uppercase text-[var(--text-muted)]"
                       >
                         Ручна ціна (₴)
                       </label>
@@ -637,7 +651,7 @@ export const StudioView: React.FC = () => {
                             savedManualPrice !== undefined ? String(savedManualPrice) : '',
                           );
                         }}
-                        className="min-w-0 flex-1 rounded-[7px] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2 py-1 font-mono text-[11px] text-[var(--text-primary)]"
+                        className="min-w-0 flex-1 rounded-[7px] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2 py-1 font-mono text-[14px] text-[var(--text-primary)]"
                       />
                       {savedManualPrice !== undefined && (
                         <button
@@ -658,7 +672,7 @@ export const StudioView: React.FC = () => {
                     {/* Per-component seller breakdown from Java GET /api/v1/prices/{componentId} (#26 / FR10) */}
                     {currentComponentPrices.length > 0 && (
                       <div className="mt-3 border-t border-[var(--border-subtle)] pt-2.5">
-                        <div className="flex items-center justify-between text-[9.5px] font-medium tracking-[0.08em] uppercase text-[var(--text-muted)]">
+                        <div className="flex items-center justify-between text-[12.5px] font-medium tracking-[0.08em] uppercase text-[var(--text-muted)]">
                           <span>Продавці (локальний файл)</span>
                           <span className="font-mono">{currentComponentPrices.length}</span>
                         </div>
@@ -671,16 +685,16 @@ export const StudioView: React.FC = () => {
                                 className="flex items-center justify-between gap-2 rounded-[7px] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 py-1.5"
                               >
                                 <div className="min-w-0">
-                                  <div className="truncate text-[11px] font-medium text-[var(--text-primary)]">
+                                  <div className="truncate text-[14px] font-medium text-[var(--text-primary)]">
                                     {row.seller}
                                   </div>
-                                  <div className="font-mono text-[9.5px] text-[var(--text-muted)]">
+                                  <div className="font-mono text-[12.5px] text-[var(--text-muted)]">
                                     ціна станом на {formatIsoDateShortUk(row.observedAt)}
                                     {aged ? ' · може бути неактуальною' : ''}
                                   </div>
                                 </div>
                                 <div className="flex shrink-0 items-center gap-1.5">
-                                  <span className="font-mono text-[11.5px] font-semibold text-[var(--text-primary)]">
+                                  <span className="font-mono text-[14.5px] font-semibold text-[var(--text-primary)]">
                                     {formatUah(row.priceUah)}
                                   </span>
                                   {row.url && (
@@ -702,12 +716,12 @@ export const StudioView: React.FC = () => {
                     )}
                   </div>
                 ) : build.slots[selectedSlot] ? (
-                  <div className="forge-surface flex items-center justify-between gap-2 p-3.5 text-xs text-[var(--text-secondary)]">
+                  <div className="forge-surface flex items-center justify-between gap-2 p-3.5 text-[15px] text-[var(--text-secondary)]">
                     <div className="min-w-0">
                       <div className="font-medium text-[var(--status-warning)]">
                         Незнайдений у каталозі компонент
                       </div>
-                      <div className="mt-0.5 truncate font-mono text-[11px] text-[var(--text-muted)]">
+                      <div className="mt-0.5 truncate font-mono text-[14px] text-[var(--text-muted)]">
                         ID: {build.slots[selectedSlot]}
                       </div>
                     </div>
@@ -722,16 +736,16 @@ export const StudioView: React.FC = () => {
                     </button>
                   </div>
                 ) : (
-                  <div className="forge-surface p-3.5 text-xs text-[var(--text-secondary)]">
+                  <div className="forge-surface p-3.5 text-[15px] text-[var(--text-secondary)]">
                     Слот «{CATEGORY_META[selectedSlot].labelUk}» порожній. Оберіть модель нижче.
                   </div>
                 )}
 
                 <div className="flex items-center justify-between pt-0.5">
-                  <span className="text-[10px] font-medium tracking-[0.12em] uppercase text-[var(--text-muted)]">
+                  <span className="text-[13px] font-medium tracking-[0.12em] uppercase text-[var(--text-muted)]">
                     Моделі в категорії ({slotCandidates.length})
                   </span>
-                  <span className="text-[10.5px] text-[var(--text-muted)]">Клік — заміна в 3D</span>
+                  <span className="text-[13.5px] text-[var(--text-muted)]">Клік — заміна в 3D</span>
                 </div>
 
                 <div className="flex flex-col gap-2">
@@ -755,10 +769,10 @@ export const StudioView: React.FC = () => {
                       >
                         <div className="flex items-start justify-between gap-2.5">
                           <div className="min-w-0">
-                            <div className="text-[13px] font-semibold tracking-[-0.005em] text-[var(--text-primary)]">
+                            <div className="text-[16px] font-semibold tracking-[-0.005em] text-[var(--text-primary)]">
                               {item.name}
                             </div>
-                            <div className="mt-0.5 text-[11px] text-[var(--text-secondary)]">
+                            <div className="mt-0.5 text-[14px] text-[var(--text-secondary)]">
                               {item.tierUk}
                             </div>
                           </div>
@@ -768,7 +782,7 @@ export const StudioView: React.FC = () => {
                             </span>
                           )}
                         </div>
-                        <div className="flex items-center justify-between gap-2 border-t border-[var(--border-subtle)] pt-2 font-mono text-[11px]">
+                        <div className="flex items-center justify-between gap-2 border-t border-[var(--border-subtle)] pt-2 font-mono text-[14px]">
                           <span className="truncate text-[var(--text-muted)]">
                             {[
                               item.specs.socket,
@@ -799,8 +813,8 @@ export const StudioView: React.FC = () => {
                                 ? formatUah(effPrice.unitPriceUah)
                                 : '—'}
                             </span>
-                            <span className="ml-1.5 text-[9.5px] text-[var(--text-muted)]">
-                              {effPrice.source}
+                            <span className="ml-1.5 text-[12.5px] text-[var(--text-muted)]">
+                              {PRICE_SOURCE_LABEL[effPrice.source] ?? effPrice.source}
                             </span>
                           </span>
                         </div>
@@ -820,16 +834,35 @@ export const StudioView: React.FC = () => {
             )}
           </div>
 
+          {/* Guided next step (Design 1.0, #101): one obvious primary action */}
+          {build.slots[selectedSlot] && (
+            <div className="border-t border-[var(--border-subtle)] p-3">
+              {nextEmptySlot ? (
+                <button
+                  type="button"
+                  className="forge-btn forge-btn-accent w-full !min-h-[48px] !text-[16px]"
+                  onClick={() => focusSlotIn3D(nextEmptySlot)}
+                >
+                  Далі: {CATEGORY_META[nextEmptySlot].labelUk}
+                </button>
+              ) : (
+                <p className="text-center text-[15px] text-[var(--status-pass)]">
+                  Усі компоненти обрано — перевірте вкладку «Діагностика»
+                </p>
+              )}
+            </div>
+          )}
+
           {/* Quiet FR07 Approximate-Geometry Note inside Inspector Footer */}
           <div
             title="3D-модель є орієнтовною візуалізацією габаритів та розташування вузлів (FR07), а не інженерним CAD-кресленням виробника."
-            className="flex items-center justify-between gap-2 border-t border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-4 py-2.5 text-[10.5px] text-[var(--text-muted)]"
+            className="flex items-center justify-between gap-2 border-t border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-4 py-2.5 text-[13.5px] text-[var(--text-muted)]"
           >
             <span className="flex items-center gap-1.5 truncate">
               <Info className="h-3.5 w-3.5 shrink-0 text-[var(--text-secondary)]" />
               <span className="truncate">3D-геометрія орієнтовна</span>
             </span>
-            <span className="shrink-0 font-mono text-[10px]">Alt+2</span>
+            <span className="shrink-0 font-mono text-[13px]">Alt+2</span>
           </div>
         </aside>
       )}

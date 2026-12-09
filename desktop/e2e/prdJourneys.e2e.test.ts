@@ -238,11 +238,28 @@ describe('FORGE Electron + Java Real E2E — PRD v1.2 Critical User Journeys', (
       })()`,
     );
 
-    // 6. Click TopBar "Експорт збірки у JSON" and wait until complete, valid JSON download finishes
+    // 6. Check keyboard dismissal and export through the visible TopBar disclosure.
     await session.evaluate(`(() => {
-      const btn = document.querySelector('button[aria-label="Експорт збірки у JSON"]');
-      if (!btn) throw new Error('Export JSON button missing');
+      const trigger = [...document.querySelectorAll('header button')].find(button => button.textContent.trim() === 'Ще');
+      if (!trigger) throw new Error('More actions disclosure missing');
+      trigger.click();
+    })()`);
+    await session.waitFor('More actions focuses an enabled action', `
+      Boolean(document.querySelector('#forge-more-actions')?.contains(document.activeElement))
+    `);
+    await session.evaluate(`document.activeElement.dispatchEvent(new KeyboardEvent('keydown', {
+      key: 'Escape', bubbles: true,
+    }))`);
+    await session.waitFor('Escape closes More actions and returns focus', `
+      !document.querySelector('#forge-more-actions') && document.activeElement?.textContent.trim() === 'Ще'
+    `);
+    await session.evaluate('document.activeElement.click()');
+    await session.waitFor('Export JSON selected from More actions', `(() => {
+      const btn = [...document.querySelectorAll('#forge-more-actions button')]
+        .find(button => button.textContent.trim() === 'Експорт збірки (JSON)');
+      if (!btn || btn.disabled) return false;
       btn.click();
+      return true;
     })()`);
 
     let savedJsonRaw = '';
@@ -501,12 +518,12 @@ describe('FORGE Electron + Java Real E2E — PRD v1.2 Critical User Journeys', (
 
     await session.waitFor(
       `CPU ${pair.cpu.name} visible in Workspace table`,
-      `Array.from(document.querySelectorAll('tbody tr')).some((tr) => tr.querySelector('td > div')?.textContent?.trim() === ${JSON.stringify(pair.cpu.name)})`,
+      `Array.from(document.querySelectorAll('tbody tr')).some((tr) => tr.querySelector('th[scope="row"] > div:first-child')?.textContent?.trim() === ${JSON.stringify(pair.cpu.name)})`,
     );
 
     await session.evaluate(`(() => {
       const row = Array.from(document.querySelectorAll('tbody tr')).find(
-        (tr) => tr.querySelector('td > div')?.textContent?.trim() === ${JSON.stringify(pair.cpu.name)},
+        (tr) => tr.querySelector('th[scope="row"] > div:first-child')?.textContent?.trim() === ${JSON.stringify(pair.cpu.name)},
       );
       const actionBtn = Array.from(row.querySelectorAll('button')).find((b) =>
         /У збірку|Обрано/i.test(b.textContent || ''),
@@ -524,12 +541,12 @@ describe('FORGE Electron + Java Real E2E — PRD v1.2 Critical User Journeys', (
 
     await session.waitFor(
       `Incompatible motherboard ${pair.incompatibleBoard.name} visible in Workspace table`,
-      `Array.from(document.querySelectorAll('tbody tr')).some((tr) => tr.querySelector('td > div')?.textContent?.trim() === ${JSON.stringify(pair.incompatibleBoard.name)})`,
+      `Array.from(document.querySelectorAll('tbody tr')).some((tr) => tr.querySelector('th[scope="row"] > div:first-child')?.textContent?.trim() === ${JSON.stringify(pair.incompatibleBoard.name)})`,
     );
 
     await session.evaluate(`(() => {
       const row = Array.from(document.querySelectorAll('tbody tr')).find(
-        (tr) => tr.querySelector('td > div')?.textContent?.trim() === ${JSON.stringify(pair.incompatibleBoard.name)},
+        (tr) => tr.querySelector('th[scope="row"] > div:first-child')?.textContent?.trim() === ${JSON.stringify(pair.incompatibleBoard.name)},
       );
       const actionBtn = Array.from(row.querySelectorAll('button')).find((b) =>
         /У збірку|Обрано/i.test(b.textContent || ''),
@@ -583,10 +600,10 @@ describe('FORGE Electron + Java Real E2E — PRD v1.2 Critical User Journeys', (
       `(() => {
         const rows = Array.from(document.querySelectorAll('tbody tr'));
         const compatibleRow = rows.find(
-          (tr) => tr.querySelector('td > div')?.textContent?.trim() === ${JSON.stringify(pair.compatibleBoard.name)},
+          (tr) => tr.querySelector('th[scope="row"] > div:first-child')?.textContent?.trim() === ${JSON.stringify(pair.compatibleBoard.name)},
         );
         const incompatibleRow = rows.find(
-          (tr) => tr.querySelector('td > div')?.textContent?.trim() === ${JSON.stringify(pair.incompatibleBoard.name)},
+          (tr) => tr.querySelector('th[scope="row"] > div:first-child')?.textContent?.trim() === ${JSON.stringify(pair.incompatibleBoard.name)},
         );
         if (!compatibleRow || incompatibleRow) return null;
         return {
@@ -650,7 +667,7 @@ describe('FORGE Electron + Java Real E2E — PRD v1.2 Critical User Journeys', (
         return Boolean(
           checkbox?.checked &&
           rows.some(
-            (tr) => tr.querySelector('td > div')?.textContent?.trim() === ${JSON.stringify(pair.compatibleBoard.name)},
+            (tr) => tr.querySelector('th[scope="row"] > div:first-child')?.textContent?.trim() === ${JSON.stringify(pair.compatibleBoard.name)},
           ),
         );
       })()`,
@@ -660,7 +677,7 @@ describe('FORGE Electron + Java Real E2E — PRD v1.2 Critical User Journeys', (
     // Apply the compatible alternative -> socket conflict disappears in Java diagnostics
     await session.evaluate(`(() => {
       const row = Array.from(document.querySelectorAll('tbody tr')).find(
-        (tr) => tr.querySelector('td > div')?.textContent?.trim() === ${JSON.stringify(pair.compatibleBoard.name)},
+        (tr) => tr.querySelector('th[scope="row"] > div:first-child')?.textContent?.trim() === ${JSON.stringify(pair.compatibleBoard.name)},
       );
       const actionBtn = Array.from(row.querySelectorAll('button')).find((b) =>
         /У збірку|Обрано/i.test(b.textContent || ''),

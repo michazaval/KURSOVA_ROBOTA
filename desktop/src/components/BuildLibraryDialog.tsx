@@ -73,11 +73,11 @@ export function BuildLibraryDialog({ onClose }: { onClose: () => void }) {
       className="m-auto max-h-[85vh] w-[min(42rem,92vw)] overflow-auto rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-5 text-[var(--text-primary)] backdrop:bg-black/60"
     >
       <div className="mb-4 flex items-center justify-between gap-3">
-        <h2 id="forge-builds-title" className="text-sm font-semibold">Збережені збірки</h2>
+        <h2 id="forge-builds-title" className="text-[16px] font-semibold">Збережені збірки</h2>
         <button type="button" className="forge-btn" disabled={pending} onClick={close}>Закрити</button>
       </div>
-      {error && <p role="alert" className="mb-3 text-sm text-[var(--status-conflict)]">{error}</p>}
-      {notice && <p role="status" className="mb-3 text-sm">{notice}</p>}
+      {error && <p role="alert" className="mb-3 text-[16px] text-[var(--status-conflict)]">{error}</p>}
+      {notice && <p role="status" className="mb-3 text-[16px]">{notice}</p>}
       {confirmation ? (
         <div className="space-y-3">
           <p>Видалити збірку «{confirmation.name}»? Цю дію неможливо скасувати.</p>
@@ -96,7 +96,7 @@ export function BuildLibraryDialog({ onClose }: { onClose: () => void }) {
               <li key={row.id} className="flex flex-wrap items-center justify-between gap-2 rounded-[var(--radius-control)] border border-[var(--border-subtle)] p-3">
                 <div className="min-w-0">
                   <div className="break-all font-medium">{row.name}</div>
-                  <div className="text-xs text-[var(--text-secondary)]">
+                  <div className="text-[15px] text-[var(--text-secondary)]">
                     Деталей: {row.itemCount}{row.id === activeSavedBuildId ? ' · Активна' : ''}
                   </div>
                 </div>

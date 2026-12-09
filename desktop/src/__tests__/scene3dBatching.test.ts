@@ -9,6 +9,184 @@ import type { ComponentCategory, ComponentDto } from '../types/domain';
 import { TEST_CATALOG } from './testFixtures';
 
 describe('FR13 / NFR01 Ultra 3D Static Draw-Call Batching & Scene Integrity (#32)', () => {
+  it('routes the assembled GPU cable through a physical opening in the PSU shroud', () => {
+    const components = Object.fromEntries(CATEGORY_ORDER.map(category => [category, null])) as Record<ComponentCategory, ComponentDto | null>;
+    components.GPU = TEST_CATALOG.find(component => component.category === 'GPU')!;
+    components.PSU = TEST_CATALOG.find(component => component.category === 'PSU')!;
+    const palette = createForgeMaterialPalette(true);
+    const assembly = buildAssembledPC(components, palette);
+    try {
+      assembly.root.updateMatrixWorld(true);
+      const port = assembly.root.getObjectByName('psu-cable-pass-through');
+      const cable = assembly.gpuPowerCable;
+      if (!port || !cable) throw new Error('Missing GPU cable and shroud opening');
+      const center = port.getWorldPosition(new THREE.Vector3());
+      const probe = new THREE.Raycaster(center.clone().add(new THREE.Vector3(0, 0.012, 0)), new THREE.Vector3(0, -1, 0), 0, 0.023);
+      expect(probe.intersectObject(assembly.slotGroups.CASE!, true)).toHaveLength(0);
+      const vertex = new THREE.Vector3();
+      const wireBounds = new THREE.Box3();
+      cable.traverse(object => {
+        if (!(object instanceof THREE.Mesh) || object.material !== palette.braidedCable) return;
+        const attribute = object.geometry.getAttribute('position');
+        for (let i = 0; i < attribute.count; i += 1) {
+          object.localToWorld(vertex.fromBufferAttribute(attribute, i));
+          if (Math.abs(vertex.y - center.y) < 0.004) wireBounds.expandByPoint(vertex);
+        }
+      });
+      expect(wireBounds.isEmpty()).toBe(false);
+      expect(wireBounds.min.x).toBeGreaterThan(center.x - 0.0175);
+      expect(wireBounds.max.x).toBeLessThan(center.x + 0.0175);
+      expect(wireBounds.min.z).toBeGreaterThan(center.z - 0.0145);
+      expect(wireBounds.max.z).toBeLessThan(center.z + 0.0145);
+    } finally {
+      assembly.dispose();
+      palette.dispose();
+    }
+  });
+
+  it('maps the GPU and radiator print textures at the proportions of their model surfaces', () => {
+    const components = Object.fromEntries(CATEGORY_ORDER.map(category => [category, null])) as Record<ComponentCategory, ComponentDto | null>;
+    components.GPU = TEST_CATALOG.find(component => component.category === 'GPU')!;
+    const cooler = TEST_CATALOG.find(component => component.category === 'COOLER')!;
+    components.COOLER = { ...cooler, specs: { ...cooler.specs, coolerType: 'AIO', radiatorSizeMm: 240 } };
+    const palette = createForgeMaterialPalette(true);
+    const assembly = buildAssembledPC(components, palette);
+    try {
+      for (const slot of ['GPU', 'COOLER'] as const) {
+        const marks: THREE.Mesh[] = [];
+        assembly.slotGroups[slot]!.traverse(object => {
+          if (object instanceof THREE.Mesh && object.userData.surfacePrint) marks.push(object);
+        });
+        expect(marks).toHaveLength(1);
+        const [mark] = marks;
+        if (!(mark.geometry instanceof THREE.PlaneGeometry) || !(mark.material instanceof THREE.MeshStandardMaterial)) {
+          throw new Error(`Missing production marking mesh for ${slot}`);
+        }
+        const { width, height } = mark.geometry.parameters;
+        const raster = mark.material.map!.image as HTMLCanvasElement;
+        expect(raster.width / raster.height).toBeCloseTo(width / height, 1);
+        expect(mark.material.alphaTest).toBeGreaterThan(0);
+        expect(mark.castShadow).toBe(false);
+      }
+    } finally {
+      assembly.dispose();
+      palette.dispose();
+    }
+  });
+
+  it('releases the printed material and its shared texture when a build palette is replaced', () => {
+    const components = Object.fromEntries(CATEGORY_ORDER.map(category => [category, null])) as Record<ComponentCategory, ComponentDto | null>;
+    const memory = TEST_CATALOG.find(component => component.category === 'MEMORY')!;
+    components.MEMORY = { ...memory, specs: { ...memory.specs, memorySticks: 2 } };
+    const palette = createForgeMaterialPalette(true);
+    const replacement = createForgeMaterialPalette(true);
+    const assembly = buildAssembledPC(components, palette);
+    const nextAssembly = buildAssembledPC(components, replacement);
+    try {
+      // The two visible DIMMs reuse one label within this build.
+      expect(palette.labels.size).toBe(1);
+      const current = [...palette.labels.values()][0];
+      const next = [...replacement.labels.values()][0];
+      expect(current.map).toBe(current.emissiveMap);
+      expect(next.map).not.toBe(current.map);
+      let disposedMaterials = 0;
+      let disposedTextures = 0;
+      current.addEventListener('dispose', () => { disposedMaterials += 1; });
+      current.map!.addEventListener('dispose', () => { disposedTextures += 1; });
+      palette.dispose();
+      expect(palette.labels.size).toBe(0);
+      expect(replacement.labels.size).toBe(1);
+      expect(disposedMaterials).toBe(1);
+      expect(disposedTextures).toBe(1);
+    } finally {
+      assembly.dispose();
+      nextAssembly.dispose();
+      palette.dispose();
+      replacement.dispose();
+    }
+  });
+
+  it('keeps the batched DIMM label and releases the old GPU label when that card changes', () => {
+    const components = Object.fromEntries(CATEGORY_ORDER.map(category => [category, null])) as Record<ComponentCategory, ComponentDto | null>;
+    const memory = TEST_CATALOG.find(component => component.category === 'MEMORY')!;
+    const [gpu, replacement] = TEST_CATALOG.filter(component => component.category === 'GPU');
+    components.MEMORY = { ...memory, specs: { ...memory.specs, memorySticks: 2 } };
+    components.GPU = gpu;
+    const palette = createForgeMaterialPalette(true);
+    const before = buildAssembledPC(components, palette);
+    const after = buildAssembledPC({ ...components, GPU: replacement }, palette);
+    try {
+      const printedMeshes = (group: THREE.Group) => {
+        const labels = new Set(palette.labels.values());
+        const meshes: THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>[] = [];
+        group.traverse(object => {
+          if (object instanceof THREE.Mesh && labels.has(object.material)) meshes.push(object);
+        });
+        expect(meshes).toHaveLength(1);
+        return meshes[0];
+      };
+      const dimm = printedMeshes(after.slotGroups.MEMORY!);
+      expect(dimm.userData.surfacePrint).toBeUndefined();
+      expect(dimm.material).toBe(printedMeshes(before.slotGroups.MEMORY!).material);
+      const oldGpuLabel = printedMeshes(before.slotGroups.GPU!).material;
+      const newGpuLabel = printedMeshes(after.slotGroups.GPU!).material;
+      const released: string[] = [];
+      dimm.material.map!.addEventListener('dispose', () => released.push('DIMM texture'));
+      oldGpuLabel.map!.addEventListener('dispose', () => released.push('old GPU texture'));
+      oldGpuLabel.addEventListener('dispose', () => released.push('old GPU material'));
+
+      palette.pruneLabels(after.root);
+
+      expect(released).toEqual(['old GPU texture', 'old GPU material']);
+      expect(new Set(palette.labels.values())).toEqual(new Set([dimm.material, newGpuLabel]));
+    } finally {
+      before.dispose();
+      after.dispose();
+      palette.dispose();
+    }
+  });
+
+  it.each([
+    ['arctic-acfre00134a', 240, 2, false],
+    ['arctic-acfre00135a', 280, 2, true],
+    ['arctic-acfre00136a', 360, 3, true],
+    ['arctic-acfre00137a', 420, 3, true],
+  ] as const)('builds %s at the correct fan count with clear tubes', (id, millimetres, count, front) => {
+    const components = Object.fromEntries(CATEGORY_ORDER.map(category => [category, null])) as Record<ComponentCategory, ComponentDto | null>;
+    const cooler = TEST_CATALOG.find(component => component.category === 'COOLER')!;
+    components.COOLER = { ...cooler, id, specs: { ...cooler.specs, coolerType: 'AIO', radiatorSizeMm: millimetres } };
+    components.GPU = TEST_CATALOG.find(component => component.category === 'GPU')!;
+    const palette = createForgeMaterialPalette(true);
+    const assembly = buildAssembledPC(components, palette);
+    try {
+      const pack = assembly.root.getObjectByName('aio-radiator')!;
+      expect(pack.rotation.z).toBe(front ? -Math.PI / 2 : 0);
+      const fans = assembly.spinningFans.filter(fan => fan.userData.slot === 'COOLER');
+      expect(fans).toHaveLength(count);
+      const fanBoxes = fans.map(fan => new THREE.Box3().setFromObject(fan, true));
+      const graphicsCard = new THREE.Box3().setFromObject(assembly.slotGroups.GPU!, true);
+      const vertex = new THREE.Vector3();
+      let tubeVertices = 0;
+      let overlaps = 0;
+      assembly.slotGroups.COOLER!.traverse(object => {
+        if (!(object instanceof THREE.Mesh) || object.material !== palette.braidedCable) return;
+        const attr = object.geometry.getAttribute('position');
+        for (let i = 0; i < attr.count; i += 1) {
+          object.localToWorld(vertex.fromBufferAttribute(attr, i));
+          if (graphicsCard.containsPoint(vertex) || fanBoxes.some(box => box.containsPoint(vertex))) {
+            overlaps += 1;
+          }
+          tubeVertices += 1;
+        }
+      });
+      expect(tubeVertices).toBeGreaterThan(0);
+      expect(overlaps).toBe(0);
+    } finally {
+      assembly.dispose();
+      palette.dispose();
+    }
+  });
+
   it('merges static submeshes sharing material and shadow flags while preserving dynamic rotors', () => {
     const group = new THREE.Group();
     const matA = new THREE.MeshStandardMaterial({ color: 0x222222 });

@@ -5,6 +5,8 @@ export interface ForgeMaterialPalette {
   caseTrim: THREE.MeshStandardMaterial;
   caseChrome: THREE.MeshStandardMaterial;
   caseWoodSlat: THREE.MeshStandardMaterial;
+  /** Perforated steel mesh (alpha cutout); one texture tile = 12 mm, scale UVs per panel. */
+  caseMesh: THREE.MeshStandardMaterial;
   caseGlass: THREE.MeshPhysicalMaterial;
   caseGlassBorder: THREE.MeshStandardMaterial;
   pcbMatte: THREE.MeshStandardMaterial;
@@ -17,21 +19,59 @@ export interface ForgeMaterialPalette {
   gpuBackplate: THREE.MeshStandardMaterial;
   gpuFinStack: THREE.MeshStandardMaterial;
   ramSpread: THREE.MeshStandardMaterial;
+  ramDiffuse: THREE.MeshStandardMaterial;
   fanBlade: THREE.MeshStandardMaterial;
   braidedCable: THREE.MeshStandardMaterial;
   pumpDisplay: THREE.MeshStandardMaterial;
   accentEmissive: THREE.MeshStandardMaterial;
   statusEmissiveConflict: THREE.MeshStandardMaterial;
+  labels: Map<string, THREE.MeshStandardMaterial>;
+  pruneLabels: (root: THREE.Object3D) => void;
   dispose: () => void;
 }
 
 export const OBSIDIAN_STAGE = {
-  bg: 0x07070a,
-  cycloramaPeak: '#161b28',
-  accent: 0x7699ff,
-  rimColor: 0x8aabff,
-  interiorTint: 0xdbe7ff,
+  bg: 0x14161b,
+  cycloramaPeak: '#55504d',
+  accent: 0xf5a524,
+  rimColor: 0xffe4bd,
+  interiorTint: 0xf0e6dc,
+  accentIntensity: 0.62,
+  pumpIntensity: 0.72,
+  interiorIntensity: 0.05,
+  interiorQuietIntensity: 0.018,
 } as const;
+
+function createPerforationTexture(): THREE.CanvasTexture {
+  // White = metal, black = hole; hex pattern of round holes, ~55% open area.
+  const size = 128;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, size, size);
+    ctx.fillStyle = '#000000';
+    const r = size * 0.21;
+    for (const [cx, cy] of [
+      [size * 0.25, size * 0.25],
+      [size * 0.75, size * 0.25],
+      [size * 0.5, size * 0.75],
+      [0, size * 0.75],
+      [size, size * 0.75],
+    ]) {
+      ctx.beginPath();
+      ctx.arc(cx, cy, r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.anisotropy = 8;
+  return tex;
+}
 
 function createBrushedMetalTexture(): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
@@ -70,7 +110,7 @@ function createPcbTexture(): THREE.CanvasTexture {
     ctx.fillStyle = '#0d1016';
     ctx.fillRect(0, 0, 1024, 1024);
 
-    ctx.strokeStyle = 'rgba(148, 168, 200, 0.11)';
+    ctx.strokeStyle = 'rgba(148, 168, 200, 0.2)';
     ctx.lineWidth = 1.5;
     for (let i = 24; i < 1000; i += 18) {
       ctx.beginPath();
@@ -81,7 +121,7 @@ function createPcbTexture(): THREE.CanvasTexture {
       ctx.stroke();
     }
 
-    ctx.strokeStyle = 'rgba(180, 195, 220, 0.08)';
+    ctx.strokeStyle = 'rgba(180, 195, 220, 0.15)';
     for (let y = 520; y < 840; y += 12) {
       ctx.beginPath();
       ctx.moveTo(40, y);
@@ -199,7 +239,7 @@ function createPumpDisplayTexture(): THREE.CanvasTexture {
     ctx.arc(256, 256, 206, 0, Math.PI * 2);
     ctx.stroke();
 
-    ctx.strokeStyle = '#7699ff';
+    ctx.strokeStyle = '#b7a99a';
     ctx.lineWidth = 10;
     ctx.beginPath();
     ctx.arc(256, 256, 206, -Math.PI * 0.75, Math.PI * 0.42);
@@ -219,11 +259,8 @@ function createPumpDisplayTexture(): THREE.CanvasTexture {
 
     ctx.fillStyle = '#f4f4f5';
     ctx.textAlign = 'center';
-    ctx.font = '600 84px monospace';
-    ctx.fillText('38°', 256, 272);
-    ctx.fillStyle = '#7699ff';
-    ctx.font = '600 24px monospace';
-    ctx.fillText('FORGE AIO', 256, 326);
+    ctx.font = '700 58px sans-serif';
+    ctx.fillText('AIO', 256, 275);
   }
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -237,11 +274,31 @@ export function createBackdropTexture(): THREE.CanvasTexture {
   canvas.height = 1024;
   const ctx = canvas.getContext('2d');
   if (ctx) {
-    const grad = ctx.createRadialGradient(512, 460, 40, 512, 500, 620);
-    grad.addColorStop(0, OBSIDIAN_STAGE.cycloramaPeak);
-    grad.addColorStop(0.5, '#0b0d13');
-    grad.addColorStop(1, '#050608');
-    ctx.fillStyle = grad;
+    const wall = ctx.createLinearGradient(0, 0, 0, 1024);
+    wall.addColorStop(0, '#15171b');
+    wall.addColorStop(0.56, '#2b292a');
+    wall.addColorStop(1, '#211e1d');
+    ctx.fillStyle = wall;
+    ctx.fillRect(0, 0, 1024, 1024);
+
+    ctx.save();
+    ctx.translate(594, 480);
+    ctx.rotate(-0.15);
+    ctx.scale(0.96, 1.15);
+    const softbox = ctx.createRadialGradient(0, 0, 40, 0, 0, 480);
+    softbox.addColorStop(0, OBSIDIAN_STAGE.cycloramaPeak);
+    softbox.addColorStop(0.42, 'rgba(116, 100, 87, 0.33)');
+    softbox.addColorStop(1, 'rgba(116, 100, 87, 0)');
+    ctx.fillStyle = softbox;
+    ctx.fillRect(-490, -490, 980, 980);
+    ctx.restore();
+
+    const edge = ctx.createLinearGradient(0, 0, 1024, 0);
+    edge.addColorStop(0, 'rgba(11, 13, 16, 0.68)');
+    edge.addColorStop(0.43, 'rgba(11, 13, 16, 0)');
+    edge.addColorStop(0.78, 'rgba(11, 13, 16, 0.03)');
+    edge.addColorStop(1, 'rgba(11, 13, 16, 0.75)');
+    ctx.fillStyle = edge;
     ctx.fillRect(0, 0, 1024, 1024);
   }
   const tex = new THREE.CanvasTexture(canvas);
@@ -257,34 +314,23 @@ export function createFloorTexture(): THREE.CanvasTexture {
   if (ctx) {
     ctx.clearRect(0, 0, 1024, 1024);
 
-    const grad = ctx.createRadialGradient(512, 512, 55, 512, 512, 490);
-    grad.addColorStop(0, 'rgba(0, 0, 0, 0.84)');
-    grad.addColorStop(0.38, 'rgba(0, 0, 0, 0.44)');
-    grad.addColorStop(0.75, 'rgba(0, 0, 0, 0.12)');
-    grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
-    ctx.fillStyle = grad;
+    // Broad studio bounce and a tight grounding shadow on top of the reflected image.
+    const bounce = ctx.createRadialGradient(590, 545, 45, 535, 515, 484);
+    bounce.addColorStop(0, 'rgba(136, 121, 106, 0.19)');
+    bounce.addColorStop(0.49, 'rgba(108, 94, 82, 0.10)');
+    bounce.addColorStop(1, 'rgba(96, 77, 64, 0)');
+    ctx.fillStyle = bounce;
     ctx.fillRect(0, 0, 1024, 1024);
-
-    // Subtle Obsidian studio turntable calibration rings
-    ctx.strokeStyle = 'rgba(118, 153, 255, 0.18)';
-    ctx.lineWidth = 1.4;
-    ctx.beginPath();
-    ctx.arc(512, 512, 248, 0, Math.PI * 2);
-    ctx.stroke();
-
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.08)';
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.arc(512, 512, 340, 0, Math.PI * 2);
-    ctx.stroke();
-
-    ctx.globalCompositeOperation = 'destination-in';
-    const mask = ctx.createRadialGradient(512, 512, 140, 512, 512, 505);
-    mask.addColorStop(0, 'rgba(255,255,255,1)');
-    mask.addColorStop(0.68, 'rgba(255,255,255,0.75)');
-    mask.addColorStop(1, 'rgba(255,255,255,0)');
-    ctx.fillStyle = mask;
-    ctx.fillRect(0, 0, 1024, 1024);
+    ctx.save();
+    ctx.translate(512, 512);
+    ctx.scale(1.8, 1);
+    const contact = ctx.createRadialGradient(0, 0, 18, 0, 0, 115);
+    contact.addColorStop(0, 'rgba(10, 9, 9, 0.92)');
+    contact.addColorStop(0.59, 'rgba(10, 9, 9, 0.66)');
+    contact.addColorStop(1, 'rgba(12, 9, 8, 0)');
+    ctx.fillStyle = contact;
+    ctx.fillRect(-115, -115, 230, 230);
+    ctx.restore();
   }
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -299,8 +345,6 @@ export interface StudioEnvironmentHandle {
 
 export function createStudioEnvironment(renderer: THREE.WebGLRenderer): StudioEnvironmentHandle {
   const pmrem = new THREE.PMREMGenerator(renderer);
-  pmrem.compileEquirectangularShader();
-
   const envScene = new THREE.Scene();
   envScene.background = new THREE.Color(0x0d1018);
 
@@ -322,14 +366,14 @@ export function createStudioEnvironment(renderer: THREE.WebGLRenderer): StudioEn
     envScene.add(mesh);
   };
 
-  makeSoftbox(10, 4.2, 0xf8fbff, 2.0, [0, 6.4, -0.4]);
-  makeSoftbox(2.2, 6.5, 0xeef4ff, 1.9, [-5.6, 2.4, 3.6]);
-  makeSoftbox(5.0, 3.4, 0xdbe4f0, 0.75, [5.8, 2.8, 3.2]);
-  makeSoftbox(2.4, 6.8, OBSIDIAN_STAGE.rimColor, 2.8, [5.8, 2.0, -2.6]);
-  makeSoftbox(2.8, 5.6, 0xeaf0ff, 2.0, [-4.8, 2.8, -5.0]);
-  makeSoftbox(9, 9, 0x2a3140, 0.7, [0, -5, 0], [0, 0, 0]);
+  makeSoftbox(8.5, 4.5, 0xfff3e5, 1.38, [0, 6.4, -0.4]);
+  makeSoftbox(2.6, 6.5, 0xf0f3ff, 1.38, [-5.6, 2.4, 3.6]);
+  makeSoftbox(5.0, 3.4, 0xe2e7ee, 0.6, [5.8, 2.8, 3.2]);
+  makeSoftbox(1.8, 6.8, OBSIDIAN_STAGE.rimColor, 1.65, [5.8, 2.0, -2.6]);
+  makeSoftbox(2.8, 5.6, 0xeaf0ff, 1.35, [-4.8, 2.8, -5.0]);
+  makeSoftbox(9, 9, 0x413b3c, 0.7, [0, -5, 0], [0, 0, 0]);
 
-  const envRT = pmrem.fromScene(envScene, 0.03);
+  const envRT = pmrem.fromScene(envScene, 0.045);
   pmrem.dispose();
 
   envScene.traverse((obj) => {
@@ -353,20 +397,22 @@ export function createForgeMaterialPalette(accentLighting: boolean): ForgeMateri
   const pcbTex = createPcbTexture();
   const gpuBackTex = createGpuBackplateTexture();
   const pumpTex = createPumpDisplayTexture();
-  const textures = [brushedTex, pcbTex, gpuBackTex, pumpTex];
+  const perforationTex = createPerforationTexture();
+  const textures = [brushedTex, pcbTex, gpuBackTex, pumpTex, perforationTex];
+  const labels = new Map<string, THREE.MeshStandardMaterial>();
 
   const caseChassis = new THREE.MeshStandardMaterial({
-    color: 0x161920,
-    metalness: 0.72,
-    roughness: 0.38,
+    color: 0x1b1e25,
+    metalness: 0.35,
+    roughness: 0.55,
     roughnessMap: brushedTex,
     envMapIntensity: 0.95,
   });
 
   const caseTrim = new THREE.MeshStandardMaterial({
-    color: 0x323744,
-    metalness: 0.88,
-    roughness: 0.24,
+    color: 0x3a3f4b,
+    metalness: 0.6,
+    roughness: 0.34,
     roughnessMap: brushedTex,
     envMapIntensity: 1.35,
   });
@@ -376,6 +422,16 @@ export function createForgeMaterialPalette(accentLighting: boolean): ForgeMateri
     metalness: 0.96,
     roughness: 0.16,
     envMapIntensity: 1.45,
+  });
+
+  const caseMesh = new THREE.MeshStandardMaterial({
+    color: 0x1f232b,
+    metalness: 0.45,
+    roughness: 0.5,
+    alphaMap: perforationTex,
+    alphaTest: 0.5,
+    alphaToCoverage: true,
+    side: THREE.DoubleSide,
   });
 
   const caseWoodSlat = new THREE.MeshStandardMaterial({
@@ -388,16 +444,16 @@ export function createForgeMaterialPalette(accentLighting: boolean): ForgeMateri
   const caseGlass = new THREE.MeshPhysicalMaterial({
     color: 0xcbdcf7,
     metalness: 0.02,
-    roughness: 0.08,
-    transmission: 0.88,
+    roughness: 0.12,
+    transmission: 0.86,
     transparent: true,
-    opacity: 0.17,
+    opacity: 0.195,
     ior: 1.48,
     thickness: 0.006,
     reflectivity: 0.32,
     clearcoat: 0.28,
     clearcoatRoughness: 0.12,
-    envMapIntensity: 0.42,
+    envMapIntensity: 0.58,
     depthWrite: false,
   });
 
@@ -424,31 +480,31 @@ export function createForgeMaterialPalette(accentLighting: boolean): ForgeMateri
   const heatsinkDark = new THREE.MeshStandardMaterial({
     color: 0x252a34,
     metalness: 0.88,
-    roughness: 0.24,
+    roughness: 0.61,
     roughnessMap: brushedTex,
-    envMapIntensity: 1.65,
+    envMapIntensity: 0.88,
   });
 
   const heatsinkBrushed = new THREE.MeshStandardMaterial({
     color: 0xa4acb9,
     metalness: 0.95,
-    roughness: 0.18,
+    roughness: 0.31,
     roughnessMap: brushedTex,
-    envMapIntensity: 1.9,
+    envMapIntensity: 1.28,
   });
 
   const copperPipe = new THREE.MeshStandardMaterial({
     color: 0xd98a5e,
     metalness: 0.96,
-    roughness: 0.16,
-    envMapIntensity: 1.85,
+    roughness: 0.23,
+    envMapIntensity: 1.58,
   });
 
   const nickelIhs = new THREE.MeshStandardMaterial({
     color: 0xd2d8e2,
     metalness: 0.97,
-    roughness: 0.14,
-    envMapIntensity: 2.0,
+    roughness: 0.32,
+    envMapIntensity: 1.25,
   });
 
   const gpuShroud = new THREE.MeshStandardMaterial({
@@ -461,11 +517,11 @@ export function createForgeMaterialPalette(accentLighting: boolean): ForgeMateri
 
   const gpuBackplate = new THREE.MeshStandardMaterial({
     map: gpuBackTex,
-    color: 0xd4dae4,
+    color: 0x68717d,
     metalness: 0.74,
-    roughness: 0.34,
+    roughness: 0.56,
     roughnessMap: brushedTex,
-    envMapIntensity: 0.95,
+    envMapIntensity: 0.73,
   });
 
   const gpuFinStack = new THREE.MeshStandardMaterial({
@@ -483,11 +539,19 @@ export function createForgeMaterialPalette(accentLighting: boolean): ForgeMateri
     envMapIntensity: 1.75,
   });
 
+  const ramDiffuse = new THREE.MeshStandardMaterial({
+    color: 0xdcd9d6,
+    metalness: 0,
+    roughness: 0.62,
+    emissive: 0xcbb9a4,
+    emissiveIntensity: 0.12,
+  });
+
   const fanBlade = new THREE.MeshStandardMaterial({
     color: 0x1b1f28,
-    metalness: 0.35,
-    roughness: 0.36,
-    envMapIntensity: 1.15,
+    metalness: 0.02,
+    roughness: 0.58,
+    envMapIntensity: 0.79,
   });
 
   const braidedCable = new THREE.MeshStandardMaterial({
@@ -501,7 +565,7 @@ export function createForgeMaterialPalette(accentLighting: boolean): ForgeMateri
     map: pumpTex,
     emissiveMap: pumpTex,
     emissive: new THREE.Color(0xffffff),
-    emissiveIntensity: accentLighting ? 1.15 : 0.32,
+    emissiveIntensity: accentLighting ? OBSIDIAN_STAGE.pumpIntensity : 0.32,
     metalness: 0.1,
     roughness: 0.12,
   });
@@ -509,7 +573,7 @@ export function createForgeMaterialPalette(accentLighting: boolean): ForgeMateri
   const accentEmissive = new THREE.MeshStandardMaterial({
     color: OBSIDIAN_STAGE.accent,
     emissive: new THREE.Color(OBSIDIAN_STAGE.accent),
-    emissiveIntensity: accentLighting ? 1.45 : 0.12,
+    emissiveIntensity: accentLighting ? OBSIDIAN_STAGE.accentIntensity : 0.08,
     metalness: 0.2,
     roughness: 0.22,
     toneMapped: false,
@@ -529,6 +593,7 @@ export function createForgeMaterialPalette(accentLighting: boolean): ForgeMateri
     caseTrim,
     caseChrome,
     caseWoodSlat,
+    caseMesh,
     caseGlass,
     caseGlassBorder,
     pcbMatte,
@@ -541,6 +606,7 @@ export function createForgeMaterialPalette(accentLighting: boolean): ForgeMateri
     gpuBackplate,
     gpuFinStack,
     ramSpread,
+    ramDiffuse,
     fanBlade,
     braidedCable,
     pumpDisplay,
@@ -548,11 +614,18 @@ export function createForgeMaterialPalette(accentLighting: boolean): ForgeMateri
     statusEmissiveConflict,
   ];
 
+  const releaseLabel = (label: THREE.MeshStandardMaterial) => {
+    // The color and emissive maps share a single texture.
+    label.map?.dispose();
+    label.dispose();
+  };
+
   return {
     caseChassis,
     caseTrim,
     caseChrome,
     caseWoodSlat,
+    caseMesh,
     caseGlass,
     caseGlassBorder,
     pcbMatte,
@@ -565,12 +638,30 @@ export function createForgeMaterialPalette(accentLighting: boolean): ForgeMateri
     gpuBackplate,
     gpuFinStack,
     ramSpread,
+    ramDiffuse,
     fanBlade,
     braidedCable,
     pumpDisplay,
     accentEmissive,
     statusEmissiveConflict,
+    labels,
+    pruneLabels: (root) => {
+      // The batched meshes keep their material, including when source mesh metadata is gone.
+      const usedMaterials = new Set<THREE.Material>();
+      root.traverse((child) => {
+        if (!(child instanceof THREE.Mesh)) return;
+        if (Array.isArray(child.material)) child.material.forEach((material) => usedMaterials.add(material));
+        else usedMaterials.add(child.material);
+      });
+      for (const [key, label] of labels) {
+        if (usedMaterials.has(label)) continue;
+        releaseLabel(label);
+        labels.delete(key);
+      }
+    },
     dispose: () => {
+      labels.forEach(releaseLabel);
+      labels.clear();
       allMaterials.forEach((m) => m.dispose());
       textures.forEach((t) => t.dispose());
     },

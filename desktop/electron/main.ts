@@ -1,6 +1,6 @@
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { app, BrowserWindow, ipcMain, session, shell, type IpcMainInvokeEvent } from 'electron';
+import { app, BrowserWindow, ipcMain, Menu, session, shell, type IpcMainInvokeEvent } from 'electron';
 import {
   isAllowedApiPath,
   resolveLaunch,
@@ -74,12 +74,14 @@ async function ensureJavaApiStarted(): Promise<void> {
 }
 
 function createMainWindow(): BrowserWindow {
+  // No default File/Edit/View/Window menu bar on Windows/Linux: the app has its own controls.
+  if (process.platform !== 'darwin') Menu.setApplicationMenu(null);
   const win = new BrowserWindow({
     width: 1480,
     height: 920,
     minWidth: 1120,
     minHeight: 720,
-    backgroundColor: '#08080A',
+    backgroundColor: '#14161B',
     title: 'FORGE — Конфігуратор ПК',
     show: !isSmokeTest,
     webPreferences: createSecureWebPreferences(path.join(__dirname, 'preload.cjs')),

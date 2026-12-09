@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Activity,
   AlertTriangle,
@@ -12,6 +12,7 @@ import {
   Upload,
   Wrench,
   X,
+  ChevronDown,
 } from 'lucide-react';
 import { useForge } from '../store/useForgeStore';
 import {
@@ -49,9 +50,21 @@ export const TopBar: React.FC = () => {
   } = useForge();
 
   const [buildLibraryOpen, setBuildLibraryOpen] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
+  const moreButtonRef = useRef<HTMLButtonElement>(null);
+  const moreActionsRef = useRef<HTMLDivElement>(null);
   const jsonInputRef = useRef<HTMLInputElement | null>(null);
   const csvInputRef = useRef<HTMLInputElement | null>(null);
   const isReady = javaApiState === 'ready';
+
+  useEffect(() => {
+    if (moreOpen) moreActionsRef.current?.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus();
+  }, [moreOpen]);
+
+  const closeMoreActions = () => {
+    setMoreOpen(false);
+    moreButtonRef.current?.focus();
+  };
 
   const handleExport = () => {
     const json = exportBuildJson();
@@ -136,7 +149,7 @@ export const TopBar: React.FC = () => {
           onClick={() => setLayout('studio')}
           aria-pressed={layout === 'studio'}
           title="Студія (Alt+1)"
-          className={`flex items-center gap-1.5 rounded-[var(--radius-pill)] px-3.5 py-1 text-[12px] font-medium tracking-[-0.005em] transition-all ${
+          className={`flex items-center gap-1.5 rounded-[var(--radius-pill)] px-3.5 py-1 text-[15px] font-medium tracking-[-0.005em] transition-all ${
             layout === 'studio'
               ? 'bg-[var(--bg-surface-hover)] text-[var(--text-primary)] shadow-[inset_0_0_0_1px_var(--border-strong),0_2px_8px_rgba(0,0,0,0.35)]'
               : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
@@ -150,7 +163,7 @@ export const TopBar: React.FC = () => {
           onClick={() => setLayout('workspace')}
           aria-pressed={layout === 'workspace'}
           title="Робоча область (Alt+2)"
-          className={`flex items-center gap-1.5 rounded-[var(--radius-pill)] px-3.5 py-1 text-[12px] font-medium tracking-[-0.005em] transition-all ${
+          className={`flex items-center gap-1.5 rounded-[var(--radius-pill)] px-3.5 py-1 text-[15px] font-medium tracking-[-0.005em] transition-all ${
             layout === 'workspace'
               ? 'bg-[var(--bg-surface-hover)] text-[var(--text-primary)] shadow-[inset_0_0_0_1px_var(--border-strong),0_2px_8px_rgba(0,0,0,0.35)]'
               : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
@@ -201,56 +214,76 @@ export const TopBar: React.FC = () => {
           className={`forge-btn !px-2.5 ${guideOpen ? 'forge-btn-accent' : ''}`}
           title="Офлайн-гід та глосарій"
         >
-          <Compass className="h-3.5 w-3.5" strokeWidth={1.7} />
-          <span className="hidden xl:inline">Гід</span>
+          <Compass className="h-4 w-4" strokeWidth={1.7} />
+          <span>Гід</span>
         </button>
 
-        <div className="mx-0.5 hidden h-4 w-px bg-[var(--border-subtle)] sm:block" />
+        <button
+          type="button"
+          disabled={!isReady}
+          onClick={() => setBuildLibraryOpen(true)}
+          aria-label="Мої збірки"
+          className="forge-btn"
+          title="Збережені збірки: відкрити, дублювати, видалити"
+        >
+          <FolderOpen className="h-4 w-4" strokeWidth={1.7} />
+          <span>Мої збірки</span>
+        </button>
+        {buildLibraryOpen && <BuildLibraryDialog onClose={() => setBuildLibraryOpen(false)} />}
 
-        <div className="flex items-center gap-1">
+        <div
+          className="relative"
+          onKeyDown={(event) => {
+            if (event.key !== 'Escape' || !moreOpen) return;
+            event.preventDefault();
+            event.stopPropagation();
+            closeMoreActions();
+          }}
+          onBlur={(event) => {
+            if (!event.currentTarget.contains(event.relatedTarget)) setMoreOpen(false);
+          }}
+        >
           <button
+            ref={moreButtonRef}
             type="button"
-            disabled={!isReady}
-            onClick={() => setBuildLibraryOpen(true)}
-            aria-label="Збережені збірки"
-            className="forge-btn !px-2.5"
-            title="Збережені збірки"
+            onClick={() => moreOpen ? closeMoreActions() : setMoreOpen(true)}
+            aria-expanded={moreOpen}
+            aria-controls={moreOpen ? 'forge-more-actions' : undefined}
+            className={`forge-btn ${moreOpen ? 'forge-btn-accent' : ''}`}
+            title="Імпорт, експорт і налаштування"
           >
-            <FolderOpen className="h-3.5 w-3.5" strokeWidth={1.7} />
+            <span>Ще</span>
+            <ChevronDown className="h-4 w-4" strokeWidth={1.7} />
           </button>
-          {buildLibraryOpen && <BuildLibraryDialog onClose={() => setBuildLibraryOpen(false)} />}
-          <button
-            type="button"
-            disabled={!isReady}
-            onClick={() => csvInputRef.current?.click()}
-            aria-label="Імпорт цін з CSV"
-            className="forge-btn !px-2.5"
-            title="Імпорт локальних цін з CSV (FR10: componentId;priceUah;seller;url;observedAt)"
-          >
-            <FileSpreadsheet className="h-3.5 w-3.5" strokeWidth={1.7} />
-            <span className="hidden sm:inline">Ціни CSV</span>
-          </button>
-          <button
-            type="button"
-            disabled={!isReady}
-            onClick={handleExport}
-            aria-label="Експорт збірки у JSON"
-            className="forge-btn !px-2.5"
-            title="Експорт збірки у JSON"
-          >
-            <Download className="h-3.5 w-3.5" strokeWidth={1.7} />
-            <span className="hidden 2xl:inline">JSON</span>
-          </button>
-          <button
-            type="button"
-            disabled={!isReady}
-            onClick={() => jsonInputRef.current?.click()}
-            aria-label="Імпорт збірки з JSON"
-            className="forge-btn !px-2.5"
-            title="Імпорт збірки з JSON (до 1 МБ)"
-          >
-            <Upload className="h-3.5 w-3.5" strokeWidth={1.7} />
-          </button>
+          {moreOpen && (
+            <>
+              <div className="fixed inset-0 z-40" aria-hidden="true" onClick={closeMoreActions} />
+              <div
+                ref={moreActionsRef}
+                id="forge-more-actions"
+                role="group"
+                aria-label="Додаткові дії"
+                className="forge-panel absolute right-0 top-[calc(100%+8px)] z-50 flex w-[280px] flex-col gap-1 p-2"
+              >
+                <button type="button" disabled={!isReady} className="forge-btn !justify-start" onClick={() => { closeMoreActions(); jsonInputRef.current?.click(); }}>
+                  <Upload className="h-4 w-4" strokeWidth={1.7} />
+                  <span>Імпорт збірки (JSON)</span>
+                </button>
+                <button type="button" disabled={!isReady} className="forge-btn !justify-start" onClick={() => { closeMoreActions(); handleExport(); }}>
+                  <Download className="h-4 w-4" strokeWidth={1.7} />
+                  <span>Експорт збірки (JSON)</span>
+                </button>
+                <button type="button" disabled={!isReady} className="forge-btn !justify-start" onClick={() => { closeMoreActions(); csvInputRef.current?.click(); }} title="CSV: componentId;priceUah;seller;url;observedAt">
+                  <FileSpreadsheet className="h-4 w-4" strokeWidth={1.7} />
+                  <span>Імпорт цін (CSV)</span>
+                </button>
+                <button type="button" aria-pressed={reducedMotion} className="forge-btn !justify-start" onClick={() => setReducedMotion(!reducedMotion)} title="Доступність; якість 3D не знижується">
+                  <Activity className="h-4 w-4" strokeWidth={1.7} />
+                  <span>{reducedMotion ? 'Зменшений рух: увімкнено' : 'Зменшений рух: вимкнено'}</span>
+                </button>
+              </div>
+            </>
+          )}
         </div>
 
         <input
@@ -270,24 +303,13 @@ export const TopBar: React.FC = () => {
           onChange={handleImportJson}
         />
 
-        <button
-          type="button"
-          onClick={() => setReducedMotion(!reducedMotion)}
-          aria-label="Перемкнути зменшений рух"
-          aria-pressed={reducedMotion}
-          className={`forge-btn !px-2.5 ${reducedMotion ? 'forge-btn-accent' : ''}`}
-          title="Зменшений рух (доступність; якість 3D-рендерингу не знижується)"
-        >
-          <Activity className="h-3.5 w-3.5" strokeWidth={1.7} />
-          <span className="hidden xl:inline">{reducedMotion ? 'Рух: мін.' : 'Рух'}</span>
-        </button>
       </div>
     </header>
 
     {showBuildImportBanner && buildImportErrorUk && (
       <div
         role="alert"
-        className="relative z-30 flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-red-500/35 bg-red-950/85 px-5 py-2.5 text-xs text-[var(--text-primary)] backdrop-blur-md"
+        className="relative z-30 flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-red-500/35 bg-red-950/85 px-5 py-2.5 text-[15px] text-[var(--text-primary)] backdrop-blur-md"
       >
         <div className="flex min-w-0 items-start gap-2.5">
           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-[var(--status-conflict)]" />
@@ -295,10 +317,10 @@ export const TopBar: React.FC = () => {
             <div className="font-semibold text-[var(--status-conflict)]">
               Не вдалося імпортувати збірку JSON
             </div>
-            <div className="mt-0.5 break-words font-mono text-[11px] text-[var(--text-primary)]">
+            <div className="mt-0.5 break-words font-mono text-[14px] text-[var(--text-primary)]">
               {buildImportErrorUk}
             </div>
-            <div className="mt-0.5 text-[11px] text-[var(--text-secondary)]">
+            <div className="mt-0.5 text-[14px] text-[var(--text-secondary)]">
               {BUILD_IMPORT_NEXT_ACTION_UK}
             </div>
           </div>
@@ -307,7 +329,7 @@ export const TopBar: React.FC = () => {
           <button
             type="button"
             onClick={() => jsonInputRef.current?.click()}
-            className="forge-btn !px-2.5 !py-1 text-[11px]"
+            className="forge-btn !px-2.5 !py-1 text-[14px]"
           >
             Обрати інший JSON
           </button>
@@ -326,7 +348,7 @@ export const TopBar: React.FC = () => {
     {showStudioCsvBanner && csvImportErrorUk && (
       <div
         role="alert"
-        className="relative z-30 flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-red-500/35 bg-red-950/85 px-5 py-2.5 text-xs text-[var(--text-primary)] backdrop-blur-md"
+        className="relative z-30 flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-red-500/35 bg-red-950/85 px-5 py-2.5 text-[15px] text-[var(--text-primary)] backdrop-blur-md"
       >
         <div className="flex min-w-0 items-start gap-2.5">
           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-[var(--status-conflict)]" />
@@ -334,10 +356,10 @@ export const TopBar: React.FC = () => {
             <div className="font-semibold text-[var(--status-conflict)]">
               Помилка імпорту CSV-файлу цін
             </div>
-            <div className="mt-0.5 break-words font-mono text-[11px] text-[var(--text-primary)]">
+            <div className="mt-0.5 break-words font-mono text-[14px] text-[var(--text-primary)]">
               {csvImportErrorUk}
             </div>
-            <div className="mt-0.5 text-[11px] text-[var(--text-secondary)]">
+            <div className="mt-0.5 text-[14px] text-[var(--text-secondary)]">
               {CSV_IMPORT_NEXT_ACTION_UK}
             </div>
           </div>
@@ -346,7 +368,7 @@ export const TopBar: React.FC = () => {
           <button
             type="button"
             onClick={() => csvInputRef.current?.click()}
-            className="forge-btn !px-2.5 !py-1 text-[11px]"
+            className="forge-btn !px-2.5 !py-1 text-[14px]"
           >
             Спробувати інший CSV
           </button>
