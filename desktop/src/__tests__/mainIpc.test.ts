@@ -131,6 +131,28 @@ it('recovers from a stale/dead Java handle on reload health probe (#124)', async
   expect(electron.startJavaApi).toHaveBeenCalledTimes(2);
 });
 
+it('does not kill or respawn a live but slow Java process on health timeout (#126 P2-2)', async () => {
+  const stop = vi.fn();
+  const timeoutErr = Object.assign(new Error('The operation was aborted due to timeout'), {
+    name: 'TimeoutError',
+  });
+  electron.startJavaApi.mockResolvedValueOnce({
+    request: vi.fn().mockRejectedValueOnce(timeoutErr),
+    stop,
+    isAlive: () => true,
+  });
+
+  const { api } = await handlers(false);
+  const devUrl = 'http://localhost:5173/';
+  const res = (await api(event(devUrl), healthRequest)) as { status: number; body: string };
+  expect(res.status).toBe(504);
+  expect(stop).not.toHaveBeenCalled();
+  expect(electron.startJavaApi).toHaveBeenCalledTimes(1);
+  const parsed = JSON.parse(res.body) as { code: string; logPath?: string };
+  expect(parsed.code).toBe('bridge-timeout');
+  expect(parsed.logPath).toContain('desktop-api.log');
+});
+
 it('returns sanitized 503 error with logPath when Java fails to start and never leaks tokens (#124)', async () => {
   electron.startJavaApi.mockRejectedValue(new Error('Startup failed FORGE_API_TOKEN=topsecret999'));
   try {

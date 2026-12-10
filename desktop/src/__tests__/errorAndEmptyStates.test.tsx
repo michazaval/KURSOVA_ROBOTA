@@ -330,11 +330,27 @@ describe('Ukrainian Error & Empty States (#67)', () => {
       expect(screen.getByTestId('forge-api-unavailable')).toBeTruthy();
     });
     expect(screen.getByText(/Локальний сервіс FORGE недоступний/i)).toBeTruthy();
+    expect(screen.getByText(/Чому немає каталогу/i)).toBeTruthy();
     expect(screen.getByText('/tmp/forge-test/logs/desktop-api.log')).toBeTruthy();
     expect(screen.getByRole('button', { name: /Спробувати ще раз/i })).toBeTruthy();
 
-    // Verify probeLocalJavaCoreDetailed times out cleanly instead of hanging forever
-    const { probeLocalJavaCoreDetailed } = await import('../data/apiClient');
+    // Verify "Копіювати шлях" button copies logPath to clipboard (#126 P2-4)
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText },
+      configurable: true,
+    });
+    fireEvent.click(screen.getByRole('button', { name: /Копіювати шлях/i }));
+    await waitFor(() => {
+      expect(writeText).toHaveBeenCalledWith('/tmp/forge-test/logs/desktop-api.log');
+      expect(screen.getByText(/Скопійовано/i)).toBeTruthy();
+    });
+
+    // Verify renderer boot timeout >= START_TIMEOUT_MS (30 s) and respects explicit timeoutMs (#126 P2-1)
+    const { JAVA_BOOT_TIMEOUT_MS, probeLocalJavaCoreDetailed } = await import('../data/apiClient');
+    const { START_TIMEOUT_MS } = await import('../../electron/javaApi');
+    expect(JAVA_BOOT_TIMEOUT_MS).toBeGreaterThanOrEqual(START_TIMEOUT_MS);
+
     window.forgeBridge = {
       platform: 'linux',
       openExternalUrl: async () => ({ ok: true }),

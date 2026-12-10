@@ -3,6 +3,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { app, BrowserWindow, ipcMain, Menu, session, shell, type IpcMainInvokeEvent } from 'electron';
 import {
   isAllowedApiPath,
+  isDeadOrConnectionError,
   resolveLaunch,
   sanitizeJavaLogText,
   START_TIMEOUT_MS,
@@ -243,8 +244,20 @@ app.whenReady().then(async () => {
     try {
       return await forwardRequest();
     } catch (err) {
-      // On reload/health probe, if the cached handle is dead/unresponsive, clear it and respawn once.
+      // On reload/health probe, only stop & respawn if the Java process is actually dead or refused connection.
+      // Never kill a live, slow-responding process on timeout.
       if (isHealthProbe && (!isSmokeTest || smokeWithJava)) {
+        if (!isDeadOrConnectionError(err, javaApi)) {
+          return {
+            status: 504,
+            contentType: 'application/json',
+            body: JSON.stringify({
+              code: 'bridge-timeout',
+              detail: 'Локальний сервіс ще відповідає — спробуйте ще раз за кілька секунд.',
+              logPath: resolveJavaLogPath(),
+            }),
+          };
+        }
         const stale = javaApi;
         javaApi = undefined;
         try {

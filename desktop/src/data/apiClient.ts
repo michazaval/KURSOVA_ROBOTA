@@ -570,7 +570,11 @@ export interface JavaHealthProbeResult {
   timedOut?: boolean;
 }
 
-export const JAVA_BOOT_TIMEOUT_MS = 15_000;
+/**
+ * Renderer boot health-probe timeout. Must be >= Electron's `START_TIMEOUT_MS` (30 s) so a slow cold start
+ * finishes or reports Electron's structured 503 + logPath instead of prematurely showing a client timeout.
+ */
+export const JAVA_BOOT_TIMEOUT_MS = 35_000;
 
 /**
  * Probes Claude's local desktop-api health (`GET /api/v1/health`) via Electron IPC proxy with a finite timeout,

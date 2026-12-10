@@ -20,6 +20,7 @@ export interface JavaApi {
   readonly port: number;
   request(req: ApiRequest): Promise<ApiResponse>;
   stop(): void;
+  isAlive?(): boolean;
 }
 
 export interface LaunchSpec {
@@ -158,13 +159,54 @@ export function sanitizeJavaLogText(text: string, secretToken?: string): string 
   return out;
 }
 
-function appendJavaLog(logPath: string | undefined, line: string, secretToken?: string): void {
+export const MAX_JAVA_LOG_BYTES = 1024 * 1024;
+
+export function isDeadOrConnectionError(err: unknown, api?: JavaApi): boolean {
+  if (api?.isAlive && !api.isAlive()) return true;
+  if (!(err instanceof Error)) return false;
+  if (err.name === 'TimeoutError' || err.name === 'AbortError') return false;
+  const msg = err.message || '';
+  if (/timed?\s*out|aborted/i.test(msg)) return false;
+  const code =
+    (err as { code?: unknown }).code ??
+    (err as { cause?: { code?: unknown } }).cause?.code;
+  if (
+    typeof code === 'string' &&
+    ['ECONNREFUSED', 'ECONNRESET', 'EPIPE', 'UND_ERR_SOCKET', 'UND_ERR_CLOSED'].includes(code)
+  ) {
+    return true;
+  }
+  return /ECONNREFUSED|ECONNRESET|EPIPE|socket hang up|fetch failed/i.test(msg);
+}
+
+export function appendJavaLog(
+  logPath: string | undefined,
+  line: string,
+  secretToken?: string,
+  maxBytes = MAX_JAVA_LOG_BYTES,
+): void {
   if (!logPath) return;
   try {
     fs.mkdirSync(path.dirname(logPath), { recursive: true });
     const safe = sanitizeJavaLogText(line, secretToken).trimEnd();
     if (!safe) return;
-    fs.appendFileSync(logPath, `[${new Date().toISOString()}] ${safe}\n`, 'utf8');
+    let entry = `[${new Date().toISOString()}] ${safe}\n`;
+    const entryBytes = Buffer.byteLength(entry, 'utf8');
+    if (entryBytes > maxBytes) {
+      entry = `${Buffer.from(entry, 'utf8').subarray(0, Math.max(0, maxBytes - 1)).toString('utf8')}\n`;
+    }
+    if (fs.existsSync(logPath)) {
+      const currentSize = fs.statSync(logPath).size;
+      if (currentSize + Buffer.byteLength(entry, 'utf8') > maxBytes) {
+        const rotatedPath = `${logPath}.1`;
+        try {
+          fs.renameSync(logPath, rotatedPath);
+        } catch {
+          fs.truncateSync(logPath, 0);
+        }
+      }
+    }
+    fs.appendFileSync(logPath, entry, 'utf8');
   } catch {
     // Logging must never block startup on read-only or restricted filesystems.
   }
@@ -247,6 +289,7 @@ export function startJavaApi(
 function createApi(child: ChildProcess, port: number, token: string): JavaApi {
   return {
     port,
+    isAlive: () => !child.killed && child.exitCode === null && child.signalCode === null,
     stop: () => {
       if (!child.killed) child.kill();
     },

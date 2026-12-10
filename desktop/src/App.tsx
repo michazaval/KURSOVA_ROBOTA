@@ -1,5 +1,5 @@
-import React from 'react';
-import { AlertTriangle, FileText, RefreshCw, ServerOff } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { AlertTriangle, Check, Copy, FileText, RefreshCw, ServerOff } from 'lucide-react';
 import { ForgeProvider, useForge } from './store/useForgeStore';
 import { TelemetryProvider } from './store/TelemetryContext';
 import { TopBar } from './components/TopBar';
@@ -11,12 +11,40 @@ import { JAVA_START_CHECKLIST_UK } from './data/emptyStateMessages';
 
 const JavaCoreUnavailableView: React.FC = () => {
   const { javaApiErrorUk, javaApiLogPath, retryJavaConnection } = useForge();
+  const [copiedPath, setCopiedPath] = useState(false);
+
+  const handleCopyLogPath = async () => {
+    if (!javaApiLogPath) return;
+    let ok = false;
+    try {
+      await navigator.clipboard.writeText(javaApiLogPath);
+      ok = true;
+    } catch {
+      try {
+        const ta = document.createElement('textarea');
+        ta.value = javaApiLogPath;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        ok = document.execCommand('copy');
+        document.body.removeChild(ta);
+      } catch {
+        ok = false;
+      }
+    }
+    if (ok) {
+      setCopiedPath(true);
+      window.setTimeout(() => setCopiedPath(false), 2000);
+    }
+  };
+
   return (
-    <main className="flex flex-1 items-center justify-center bg-[var(--bg-canvas)] p-6">
+    <main className="flex flex-1 justify-center overflow-y-auto bg-[var(--bg-canvas)] p-6">
       <div
         role="alert"
         data-testid="forge-api-unavailable"
-        className="forge-panel forge-dialog-enter flex w-full max-w-[560px] flex-col gap-4 border-red-500/30 p-6 text-left"
+        className="forge-panel forge-dialog-enter my-auto flex w-full max-w-[560px] flex-col gap-4 border-red-500/30 p-6 text-left"
       >
         <div className="flex items-start gap-3">
           <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[var(--radius-control)] border border-red-500/30 bg-red-500/10 text-[var(--status-conflict)]">
@@ -40,11 +68,30 @@ const JavaCoreUnavailableView: React.FC = () => {
 
         {javaApiLogPath && (
           <div className="rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3.5 py-2.5">
-            <div className="flex items-center gap-1.5 text-[13px] font-medium text-[var(--text-secondary)]">
-              <FileText className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]" aria-hidden="true" />
-              <span>Шлях до файлу журналу</span>
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5 text-[13px] font-medium text-[var(--text-secondary)]">
+                <FileText className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]" aria-hidden="true" />
+                <span>Шлях до файлу журналу</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => void handleCopyLogPath()}
+                className="forge-pressable inline-flex items-center gap-1.5 rounded-[var(--radius-xs)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-1 text-[13px] font-medium text-[var(--text-secondary)] transition-colors hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]"
+              >
+                {copiedPath ? (
+                  <>
+                    <Check className="h-3.5 w-3.5 text-[var(--status-pass)]" aria-hidden="true" />
+                    <span>Скопійовано</span>
+                  </>
+                ) : (
+                  <>
+                    <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Копіювати шлях</span>
+                  </>
+                )}
+              </button>
             </div>
-            <p className="mt-1 break-all select-text font-mono text-[13px] text-[var(--text-primary)]">
+            <p className="mt-1.5 break-all select-text font-mono text-[13px] text-[var(--text-primary)]">
               {javaApiLogPath}
             </p>
           </div>
@@ -53,7 +100,7 @@ const JavaCoreUnavailableView: React.FC = () => {
         <div className="rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3.5 py-3 text-[14px] leading-relaxed text-[var(--text-muted)]">
           <div className="flex items-center gap-1.5 font-medium text-[var(--text-secondary)]">
             <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-[var(--status-warning)]" aria-hidden="true" />
-            <span>Релізний клієнт не показує демонстраційні дані чи вигадані ціни</span>
+            <span>Чому немає каталогу</span>
           </div>
           <p className="mt-1">
             FORGE працює повністю офлайн і отримує каталог, сумісність та розрахунок бюджету
@@ -84,6 +131,13 @@ const JavaCoreUnavailableView: React.FC = () => {
 
 const JavaCoreConnectingView: React.FC = () => {
   const { reducedMotion } = useForge();
+  const [slowBoot, setSlowBoot] = useState(false);
+
+  useEffect(() => {
+    const id = window.setTimeout(() => setSlowBoot(true), 8_000);
+    return () => window.clearTimeout(id);
+  }, []);
+
   return (
     <main className="flex flex-1 items-center justify-center bg-[var(--bg-canvas)] p-6">
       <div
@@ -101,10 +155,12 @@ const JavaCoreConnectingView: React.FC = () => {
           </div>
           <div className="min-w-0">
             <div className="forge-display text-[16px] font-semibold text-[var(--text-primary)]">
-              Запуск локального сервісу FORGE…
+              {slowBoot ? 'Сервіс ще запускається…' : 'Запуск локального сервісу FORGE…'}
             </div>
             <p className="mt-0.5 text-[13px] text-[var(--text-muted)]">
-              Зазвичай це триває кілька секунд
+              {slowBoot
+                ? 'Перший запуск може тривати до 30 секунд'
+                : 'Зазвичай це триває кілька секунд'}
             </p>
           </div>
         </div>
