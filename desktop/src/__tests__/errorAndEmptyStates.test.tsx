@@ -31,7 +31,7 @@ describe('Ukrainian Error & Empty States (#67)', () => {
     render(<App />);
 
     await waitFor(() => {
-      expect(screen.getByText(/Локальний сервіс Java Core недоступний/i)).toBeTruthy();
+      expect(screen.getByText(/Локальний сервіс FORGE недоступний/i)).toBeTruthy();
     });
     expect(screen.getByText(/Що перевірити:/i)).toBeTruthy();
     expect(screen.getByText(/jre\/ та файл api\/forge-desktop-api\.jar/i)).toBeTruthy();
@@ -39,7 +39,7 @@ describe('Ukrainian Error & Empty States (#67)', () => {
     expect(screen.queryByText(/AMD Ryzen 7 7800X3D/i)).toBeNull();
 
     mock.setAvailable(true);
-    fireEvent.click(screen.getByRole('button', { name: /Повторити підключення/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Спробувати ще раз/i }));
 
     await waitFor(() => {
       expect(screen.getByText(/Каталог і порівняння/i)).toBeTruthy();
@@ -308,5 +308,57 @@ describe('Ukrainian Error & Empty States (#67)', () => {
     const optimal = describeNoUpgradeState({});
     expect(optimal.titleUk).toMatch(/не знайдено/i);
     expect(optimal.nextActionUk).toMatch(/каталогу/i);
+  });
+
+  it('displays logPath on API error screen and times out cleanly instead of hanging (#124)', async () => {
+    window.forgeBridge = {
+      platform: 'linux',
+      openExternalUrl: async () => ({ ok: true }),
+      apiRequest: async () => ({
+        status: 503,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          code: 'java-unavailable',
+          detail: 'Failed to launch bundled JRE',
+          logPath: '/tmp/forge-test/logs/desktop-api.log',
+        }),
+      }),
+    };
+
+    render(<App />);
+    await waitFor(() => {
+      expect(screen.getByTestId('forge-api-unavailable')).toBeTruthy();
+    });
+    expect(screen.getByText(/Локальний сервіс FORGE недоступний/i)).toBeTruthy();
+    expect(screen.getByText(/Чому немає каталогу/i)).toBeTruthy();
+    expect(screen.getByText('/tmp/forge-test/logs/desktop-api.log')).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Спробувати ще раз/i })).toBeTruthy();
+
+    // Verify "Копіювати шлях" button copies logPath to clipboard (#126 P2-4)
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText },
+      configurable: true,
+    });
+    fireEvent.click(screen.getByRole('button', { name: /Копіювати шлях/i }));
+    await waitFor(() => {
+      expect(writeText).toHaveBeenCalledWith('/tmp/forge-test/logs/desktop-api.log');
+      expect(screen.getByText(/Скопійовано/i)).toBeTruthy();
+    });
+
+    // Verify renderer boot timeout >= START_TIMEOUT_MS (30 s) and respects explicit timeoutMs (#126 P2-1)
+    const { JAVA_BOOT_TIMEOUT_MS, probeLocalJavaCoreDetailed } = await import('../data/apiClient');
+    const { START_TIMEOUT_MS } = await import('../../electron/javaApi');
+    expect(JAVA_BOOT_TIMEOUT_MS).toBeGreaterThanOrEqual(START_TIMEOUT_MS);
+
+    window.forgeBridge = {
+      platform: 'linux',
+      openExternalUrl: async () => ({ ok: true }),
+      apiRequest: () => new Promise(() => {}),
+    };
+    const timedOut = await probeLocalJavaCoreDetailed(undefined, 40);
+    expect(timedOut.ok).toBe(false);
+    expect(timedOut.timedOut).toBe(true);
+    expect(timedOut.detailUk).toMatch(/не відповів протягом/i);
   });
 });

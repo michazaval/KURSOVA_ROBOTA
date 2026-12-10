@@ -501,7 +501,7 @@ const InlineProblemBanner: React.FC<{
       <span className="font-semibold text-red-200">Не вдалося зберегти</span>
       <span
         data-testid="rfc9457-error-code"
-        className="rounded-[6px] border border-red-400/40 bg-red-500/15 px-1.5 py-0.5 font-mono text-[12px] text-red-200"
+        className="rounded-[var(--radius-xs)] border border-red-400/40 bg-red-500/15 px-1.5 py-0.5 font-mono text-[12px] text-red-200"
       >
         {error.code}
       </span>
@@ -699,7 +699,7 @@ export const CatalogCrudModal: React.FC<CatalogCrudModalProps> = ({
   const refreshAfterMutation = async (refresh: CatalogRefresh) => {
     const refreshed = await onCatalogChanged(refresh.messageUk, refresh.switchCategory);
     if (!refreshed.ok) {
-      const messageUk = `Зміни збережено у Java Core, але не вдалося оновити каталог: ${refreshed.errorUk}`;
+      const messageUk = `Зміни збережено, але не вдалося оновити каталог: ${refreshed.errorUk}`;
       setPendingRefresh(refresh);
       setError({ code: 'reload-failed', detail: messageUk, messageUk });
       return;
@@ -1167,21 +1167,21 @@ export const CatalogCrudModal: React.FC<CatalogCrudModalProps> = ({
                 className="flex flex-col gap-4"
               >
                 <div className="text-[14px] text-[var(--text-secondary)]">
-                  Завантаження повних специфікацій із Java Core…
+                  Завантаження повних специфікацій…
                 </div>
                 <div className="forge-surface flex flex-col gap-3 p-4" aria-hidden="true">
-                  <div className="h-3 w-36 animate-pulse rounded-[6px] bg-white/[0.08] motion-reduce:animate-none" />
+                  <div className="forge-skeleton h-3 w-36 rounded-[var(--radius-xs)]" />
                   <div className="grid grid-cols-2 gap-3">
-                    <div className="h-10 animate-pulse rounded-[var(--radius-control)] bg-white/[0.06] motion-reduce:animate-none" />
-                    <div className="h-10 animate-pulse rounded-[var(--radius-control)] bg-white/[0.06] motion-reduce:animate-none" />
-                    <div className="col-span-2 h-10 animate-pulse rounded-[var(--radius-control)] bg-white/[0.06] motion-reduce:animate-none" />
+                    <div className="forge-skeleton h-10" />
+                    <div className="forge-skeleton h-10" />
+                    <div className="forge-skeleton col-span-2 h-10" />
                   </div>
                 </div>
                 <div className="forge-surface flex flex-col gap-3 p-4" aria-hidden="true">
-                  <div className="h-3 w-48 animate-pulse rounded-[6px] bg-white/[0.08] motion-reduce:animate-none" />
+                  <div className="forge-skeleton h-3 w-48 rounded-[var(--radius-xs)]" />
                   <div className="grid grid-cols-2 gap-3">
-                    <div className="h-10 animate-pulse rounded-[var(--radius-control)] bg-white/[0.06] motion-reduce:animate-none" />
-                    <div className="h-10 animate-pulse rounded-[var(--radius-control)] bg-white/[0.06] motion-reduce:animate-none" />
+                    <div className="forge-skeleton h-10" />
+                    <div className="forge-skeleton h-10" />
                   </div>
                 </div>
               </div>
@@ -1507,7 +1507,7 @@ export const CatalogCrudModal: React.FC<CatalogCrudModalProps> = ({
                               {MEMORY_TYPES.map((mt) => (
                                 <label
                                   key={mt}
-                                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-[6px] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 py-1.5 font-mono text-[13px] transition-colors hover:border-[var(--border-strong)]"
+                                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-[var(--radius-xs)] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 py-1.5 font-mono text-[13px] transition-colors hover:border-[var(--border-strong)]"
                                 >
                                   <input
                                     type="checkbox"
@@ -2323,7 +2323,7 @@ export const CatalogCrudModal: React.FC<CatalogCrudModalProps> = ({
                             {FORM_FACTORS.map((ff) => (
                               <label
                                 key={ff}
-                                className="inline-flex cursor-pointer items-center gap-1.5 rounded-[6px] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 py-1.5 font-mono text-[13px] transition-colors hover:border-[var(--border-strong)]"
+                                className="inline-flex cursor-pointer items-center gap-1.5 rounded-[var(--radius-xs)] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 py-1.5 font-mono text-[13px] transition-colors hover:border-[var(--border-strong)]"
                               >
                                 <input
                                   type="checkbox"
@@ -2349,7 +2349,7 @@ export const CatalogCrudModal: React.FC<CatalogCrudModalProps> = ({
                             {PSU_FORM_FACTORS.map((ff) => (
                               <label
                                 key={ff}
-                                className="inline-flex cursor-pointer items-center gap-1.5 rounded-[6px] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 py-1.5 font-mono text-[13px] transition-colors hover:border-[var(--border-strong)]"
+                                className="inline-flex cursor-pointer items-center gap-1.5 rounded-[var(--radius-xs)] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 py-1.5 font-mono text-[13px] transition-colors hover:border-[var(--border-strong)]"
                               >
                                 <input
                                   type="checkbox"

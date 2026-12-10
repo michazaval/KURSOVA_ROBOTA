@@ -20,6 +20,7 @@ export interface JavaApi {
   readonly port: number;
   request(req: ApiRequest): Promise<ApiResponse>;
   stop(): void;
+  isAlive?(): boolean;
 }
 
 export interface LaunchSpec {
@@ -149,12 +150,76 @@ async function readTextCapped(res: Response, maxBytes: number): Promise<string> 
   return new TextDecoder('utf-8').decode(merged);
 }
 
+export function sanitizeJavaLogText(text: string, secretToken?: string): string {
+  let out = text;
+  if (secretToken && secretToken.length > 0) {
+    out = out.split(secretToken).join('[REDACTED]');
+  }
+  out = out.replace(/(FORGE_API_TOKEN|X-Forge-Token)\s*[:=]\s*\S+/gi, '$1=[REDACTED]');
+  return out;
+}
+
+export const MAX_JAVA_LOG_BYTES = 1024 * 1024;
+
+export function isDeadOrConnectionError(err: unknown, api?: JavaApi): boolean {
+  if (api?.isAlive && !api.isAlive()) return true;
+  if (!(err instanceof Error)) return false;
+  if (err.name === 'TimeoutError' || err.name === 'AbortError') return false;
+  const msg = err.message || '';
+  if (/timed?\s*out|aborted/i.test(msg)) return false;
+  const code =
+    (err as { code?: unknown }).code ??
+    (err as { cause?: { code?: unknown } }).cause?.code;
+  if (
+    typeof code === 'string' &&
+    ['ECONNREFUSED', 'ECONNRESET', 'EPIPE', 'UND_ERR_SOCKET', 'UND_ERR_CLOSED'].includes(code)
+  ) {
+    return true;
+  }
+  return /ECONNREFUSED|ECONNRESET|EPIPE|socket hang up|fetch failed/i.test(msg);
+}
+
+export function appendJavaLog(
+  logPath: string | undefined,
+  line: string,
+  secretToken?: string,
+  maxBytes = MAX_JAVA_LOG_BYTES,
+): void {
+  if (!logPath) return;
+  try {
+    fs.mkdirSync(path.dirname(logPath), { recursive: true });
+    const safe = sanitizeJavaLogText(line, secretToken).trimEnd();
+    if (!safe) return;
+    let entry = `[${new Date().toISOString()}] ${safe}\n`;
+    const entryBytes = Buffer.byteLength(entry, 'utf8');
+    if (entryBytes > maxBytes) {
+      entry = `${Buffer.from(entry, 'utf8').subarray(0, Math.max(0, maxBytes - 1)).toString('utf8')}\n`;
+    }
+    if (fs.existsSync(logPath)) {
+      const currentSize = fs.statSync(logPath).size;
+      if (currentSize + Buffer.byteLength(entry, 'utf8') > maxBytes) {
+        const rotatedPath = `${logPath}.1`;
+        try {
+          fs.renameSync(logPath, rotatedPath);
+        } catch {
+          fs.truncateSync(logPath, 0);
+        }
+      }
+    }
+    fs.appendFileSync(logPath, entry, 'utf8');
+  } catch {
+    // Logging must never block startup on read-only or restricted filesystems.
+  }
+}
+
 export function startJavaApi(
   spec: LaunchSpec,
   timeoutMs = START_TIMEOUT_MS,
   onExit?: (code: number | null) => void,
+  logPath?: string,
 ): Promise<JavaApi> {
   const token = randomBytes(32).toString('hex');
+  appendJavaLog(logPath, `Starting local FORGE service (${spec.command})`, token);
   return new Promise<JavaApi>((resolve, reject) => {
     const child: ChildProcess = spawn(spec.command, spec.args, {
       // stdin stays an open pipe: the API exits when it closes (FORGE_EXIT_ON_STDIN_CLOSE), i.e. whenever this
@@ -176,20 +241,24 @@ export function startJavaApi(
       if (settled) return;
       settled = true;
       clearTimeout(timer);
+      const safeMsg = sanitizeJavaLogText(message, token);
+      appendJavaLog(logPath, `Startup failed: ${safeMsg}`, token);
       child.kill();
-      reject(new Error(message));
+      reject(new Error(safeMsg));
     };
     const timer = setTimeout(
-      () => fail(`Java API did not start within ${timeoutMs / 1000} s`),
+      () => fail(`Сервіс не запустився протягом ${Math.round(timeoutMs / 1000)} с.`),
       timeoutMs,
     );
 
-    child.once('error', (e) => fail(`Cannot start Java (${spec.command}): ${e.message}`));
+    child.once('error', (e) => fail(`Не вдалося запустити Java (${spec.command}): ${e.message}`));
     child.once('exit', (code) =>
-      fail(`Java API exited with code ${code}${stderrTail ? `: ${stderrTail.trim()}` : ''}`),
+      fail(`Локальний сервіс завершився з кодом ${code}${stderrTail ? `: ${stderrTail.trim()}` : ''}`),
     );
     child.stderr?.on('data', (chunk: Buffer) => {
-      stderrTail = (stderrTail + chunk.toString('utf8')).slice(-2000);
+      const safeChunk = sanitizeJavaLogText(chunk.toString('utf8'), token);
+      stderrTail = (stderrTail + safeChunk).slice(-2000);
+      appendJavaLog(logPath, `STDERR: ${safeChunk}`, token);
     });
     child.stdout?.on('data', (chunk: Buffer) => {
       stdoutBuffer += chunk.toString('utf8');
@@ -198,13 +267,15 @@ export function startJavaApi(
         const line = stdoutBuffer.slice(0, newline).replace(/\r$/, '');
         stdoutBuffer = stdoutBuffer.slice(newline + 1);
         const parsed = parseStartupLine(line);
-        if (parsed?.failure) return fail(`Java API failed to start: ${parsed.failure}`);
+        if (parsed?.failure) return fail(`Помилка запуску сервісу: ${parsed.failure}`);
         if (parsed?.port && !settled) {
           settled = true;
           clearTimeout(timer);
+          appendJavaLog(logPath, `Service ready on 127.0.0.1:${parsed.port}`, token);
           child.removeAllListeners('exit');
           // Propagate post-ready unexpected exit so Electron main clears stale handle & allows Retry (P1-2)
           child.once('exit', (code) => {
+            appendJavaLog(logPath, `Service exited unexpectedly (code=${code ?? 'unknown'})`, token);
             onExit?.(code);
           });
           resolve(createApi(child, parsed.port, token));
@@ -218,6 +289,7 @@ export function startJavaApi(
 function createApi(child: ChildProcess, port: number, token: string): JavaApi {
   return {
     port,
+    isAlive: () => !child.killed && child.exitCode === null && child.signalCode === null,
     stop: () => {
       if (!child.killed) child.kill();
     },

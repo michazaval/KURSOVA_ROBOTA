@@ -1,6 +1,17 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { isAllowedLocalApiPath } from '../../electron/security';
-import { isAllowedApiPath, parseStartupLine, resolveLaunch, startJavaApi } from '../../electron/javaApi';
+import {
+  appendJavaLog,
+  isAllowedApiPath,
+  isDeadOrConnectionError,
+  MAX_JAVA_LOG_BYTES,
+  parseStartupLine,
+  resolveLaunch,
+  startJavaApi,
+} from '../../electron/javaApi';
 
 describe('javaApi bridge', () => {
   it('parses the startup lines of the Java API', () => {
@@ -158,9 +169,9 @@ describe('javaApi bridge', () => {
     await expect(
       startJavaApi({ command: process.execPath, args: ['-e', "console.log('FORGE_API_FAILED reason=Boom'); setTimeout(()=>{},5000)"] }, 5000),
     ).rejects.toThrow(/Boom/);
-    await expect(startJavaApi({ command: process.execPath, args: ['-e', 'process.exit(3)'] }, 5000)).rejects.toThrow(/code 3/);
-    await expect(startJavaApi({ command: 'definitely-not-a-binary-xyz', args: [] }, 5000)).rejects.toThrow(/Cannot start/);
-    await expect(startJavaApi({ command: process.execPath, args: ['-e', 'setTimeout(()=>{},5000)'] }, 300)).rejects.toThrow(/did not start/);
+    await expect(startJavaApi({ command: process.execPath, args: ['-e', 'process.exit(3)'] }, 5000)).rejects.toThrow(/кодом 3|code 3/);
+    await expect(startJavaApi({ command: 'definitely-not-a-binary-xyz', args: [] }, 5000)).rejects.toThrow(/Не вдалося запустити|Cannot start/);
+    await expect(startJavaApi({ command: process.execPath, args: ['-e', 'setTimeout(()=>{},5000)'] }, 300)).rejects.toThrow(/не запустився|did not start/);
   });
 
   it('sends exact UTF-8 Content-Length, enforces FORGE_NETWORK_ENABLED=false, and notifies onExit after ready', async () => {
@@ -202,5 +213,38 @@ describe('javaApi bridge', () => {
     } finally {
       api.stop();
     }
+  });
+
+  it('rotates desktop-api.log when exceeding maxBytes and redacts tokens (#126 P2-3)', () => {
+    expect(MAX_JAVA_LOG_BYTES).toBe(1024 * 1024);
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'forge-log-rot-'));
+    const logPath = path.join(tmpDir, 'logs', 'desktop-api.log');
+    try {
+      const secret = 'supersecret64hextoken';
+      for (let i = 0; i < 8; i++) {
+        appendJavaLog(logPath, `line-${i} ${'x'.repeat(60)} token=${secret}`, secret, 200);
+      }
+      expect(fs.existsSync(logPath)).toBe(true);
+      expect(fs.existsSync(`${logPath}.1`)).toBe(true);
+      expect(fs.statSync(logPath).size).toBeLessThanOrEqual(200);
+      expect(fs.readFileSync(logPath, 'utf8')).not.toContain(secret);
+      expect(fs.readFileSync(`${logPath}.1`, 'utf8')).not.toContain(secret);
+      expect(fs.readFileSync(logPath, 'utf8')).toContain('[REDACTED]');
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it('classifies connection/dead-process errors vs live timeouts (#126 P2-2)', () => {
+    const timeoutErr = Object.assign(new Error('The operation was aborted due to timeout'), {
+      name: 'TimeoutError',
+    });
+    const connErr = new Error('fetch failed: ECONNREFUSED');
+    const liveApi = { port: 1234, request: vi.fn(), stop: vi.fn(), isAlive: () => true };
+    const deadApi = { port: 1234, request: vi.fn(), stop: vi.fn(), isAlive: () => false };
+
+    expect(isDeadOrConnectionError(timeoutErr, liveApi)).toBe(false);
+    expect(isDeadOrConnectionError(connErr, liveApi)).toBe(true);
+    expect(isDeadOrConnectionError(timeoutErr, deadApi)).toBe(true);
   });
 });

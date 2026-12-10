@@ -148,7 +148,7 @@ export const UpgradePanel: React.FC = () => {
                   setLocalInputError(null);
                 }}
                 aria-label="Очистити ліміт вартості"
-                className="absolute right-1.5 flex h-7 w-7 items-center justify-center rounded-[6px] text-[var(--text-muted)] transition-colors hover:bg-[var(--bg-surface)] hover:text-[var(--text-primary)]"
+                className="absolute right-1.5 flex h-7 w-7 items-center justify-center rounded-[var(--radius-xs)] text-[var(--text-muted)] transition-colors hover:bg-[var(--bg-surface)] hover:text-[var(--text-primary)]"
               >
                 <X className="h-3.5 w-3.5" aria-hidden="true" />
               </button>
@@ -251,8 +251,8 @@ export const UpgradePanel: React.FC = () => {
             <span>Перевіряємо сумісні покращення для поточної збірки…</span>
           </div>
           <div className="flex flex-col gap-2" aria-hidden="true">
-            <div className="h-4 w-2/3 animate-pulse rounded-[6px] bg-white/[0.08] motion-reduce:animate-none" />
-            <div className="h-12 w-full animate-pulse rounded-[var(--radius-control)] bg-white/[0.05] motion-reduce:animate-none" />
+            <div className="forge-skeleton h-4 w-2/3 rounded-[var(--radius-xs)]" />
+            <div className="forge-skeleton h-12 w-full" />
           </div>
         </div>
       )}
@@ -327,7 +327,7 @@ export const UpgradePanel: React.FC = () => {
                 >
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-1.5">
-                      <span className="rounded-[6px] border border-[var(--accent-border)] bg-[var(--accent-muted)] px-1.5 py-0.5 font-mono text-[12px] font-semibold text-[var(--accent)]">
+                      <span className="rounded-[var(--radius-xs)] border border-[var(--accent-border)] bg-[var(--accent-muted)] px-1.5 py-0.5 font-mono text-[12px] font-semibold text-[var(--accent)]">
                         #{prop.rank}
                       </span>
                       <span className="text-[13px] font-medium tracking-[0.06em] uppercase text-[var(--text-muted)]">
@@ -391,7 +391,7 @@ export const UpgradePanel: React.FC = () => {
                       {prop.gains.map((g) => (
                         <span
                           key={g.attribute}
-                          className="rounded-[6px] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2 py-0.5 font-mono text-[12px] text-[var(--text-secondary)]"
+                          className="rounded-[var(--radius-xs)] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2 py-0.5 font-mono text-[12px] text-[var(--text-secondary)]"
                         >
                           {g.labelUk}: {g.from} → {g.to} (+{g.percent}%)
                         </span>
