@@ -17,6 +17,24 @@ export interface CoolerGeometry {
   heightMm: number;
 }
 
+export interface CoolerVisualProfile {
+  /** Tower/shroud finish: silver aluminum (Freezer 36) vs stealth matte black (Black / A-RGB Black / LF III). */
+  finish: 'silver' | 'black';
+  /** Whether cooler fans / top accent have A-RGB lighting. */
+  hasRgb: boolean;
+  /** Whether heatpipes on air towers are bare copper (silver Freezer 36) or black-coated (Black / A-RGB Black). */
+  copperHeatpipes: boolean;
+}
+
+export interface CaseRadiatorSupport {
+  /** Maximum radiator size (mm) supported in the roof mount (0 = front-only, e.g. Torrent). */
+  topMaxMm: number;
+  /** Maximum radiator size (mm) supported in the front mount. */
+  frontMaxMm: number;
+  /** Whether the PSU shroud has a front radiator cutout bay allowing full-height 360/420 front radiators. */
+  frontShroudCutout: boolean;
+}
+
 export interface CpuPackageProfile {
   variant: 'AM5' | 'LGA1700' | 'AM4';
   /** Substrate width in metres. */
@@ -356,6 +374,45 @@ export function coolerGeometry(specs: ComponentSpecs): CoolerGeometry {
   const radiatorMm = nearest(specs.radiatorSizeMm ?? fallback, AIO_SIZES);
   const fanMm = radiatorMm % 140 === 0 ? 140 : 120;
   return { kind: 'AIO', radiatorMm, fanMm, fanCount: Math.max(1, Math.round(radiatorMm / fanMm)), heightMm: 0 };
+}
+
+/** Visual differentiation for cooler variants (e.g. Freezer 36 Silver vs Black vs A-RGB Black). */
+export function coolerVisualProfile(name: string): CoolerVisualProfile {
+  const hasRgb = /\bA-?RGB\b|\bRGB\b/i.test(name);
+  const isExplicitBlack = /\bBlack\b|\bDark\b|\bStealth\b|\bChroma\b/i.test(name);
+  const isLiquidFreezer = /\bLiquid\s+Freezer\b/i.test(name);
+  const isSilverFreezer36 = /\bFreezer\s+36\b/i.test(name) && !isExplicitBlack && !hasRgb;
+  const finish: CoolerVisualProfile['finish'] = isSilverFreezer36 ? 'silver' : 'black';
+  return {
+    finish,
+    hasRgb,
+    copperHeatpipes: !isLiquidFreezer && !isExplicitBlack && !hasRgb,
+  };
+}
+
+/** Per-case radiator mount support (top vs front) for all 7 Fractal Design cases + generic fallback. */
+export function caseRadiatorSupport(caseId?: string, caseName?: string): CaseRadiatorSupport {
+  const id = (caseId ?? '').toLowerCase();
+  const n = (caseName ?? '').toLowerCase();
+  if (id === 'fractal-torrent-black-solid' || /\btorrent\b/.test(n)) {
+    return { topMaxMm: 0, frontMaxMm: 420, frontShroudCutout: true };
+  }
+  if (id === 'fractal-pop-mini-air-rgb' || /\bpop\s+mini\b/.test(n)) {
+    return { topMaxMm: 240, frontMaxMm: 240, frontShroudCutout: false };
+  }
+  if (id === 'fractal-pop-air-rgb-black-tg' || /\bpop\s+air\b/.test(n)) {
+    return { topMaxMm: 240, frontMaxMm: 280, frontShroudCutout: false };
+  }
+  if (
+    id === 'fractal-meshify-2-compact-black-tg' ||
+    id === 'fractal-define-7-compact-black-solid' ||
+    id === 'fractal-north-charcoal-black' ||
+    id === 'fractal-focus-2-black-solid' ||
+    /\b(meshify|define|north|focus)\b/.test(n)
+  ) {
+    return { topMaxMm: 240, frontMaxMm: 360, frontShroudCutout: true };
+  }
+  return { topMaxMm: 240, frontMaxMm: 360, frontShroudCutout: false };
 }
 
 /** Number of memory sticks from the kit's module count (1–4, default 2). */
