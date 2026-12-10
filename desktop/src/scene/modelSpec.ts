@@ -62,15 +62,29 @@ export interface PsuProfile {
   /** Chassis height in metres. */
   height: number;
   formFactor: 'ATX' | 'SFX' | 'SFX_L';
+  /** Full/semi modular connector bay vs fixed non-modular exit grommet bundle. */
+  modular: 'FULL' | 'SEMI' | 'NON_MODULAR';
   has12v2x6: boolean;
   /** Concise readable model badge printed on the PSU side. */
   modelBadge: string;
 }
 
+export interface GpuPowerSpec {
+  connector: '12V_2X6' | 'PCIE_8PIN';
+  /** Number of physical power plugs on the GPU top edge (1 for 12V-2x6; 1–3 for 8-pin). */
+  count: number;
+}
+
 export interface MotherboardVisualStyle {
-  line: 'STRIX' | 'TUF' | 'STANDARD';
+  line: 'STRIX' | 'TUF' | 'MSI' | 'GIGABYTE' | 'STANDARD';
   /** Silver-accented VRM / I/O armor (e.g. ROG STRIX B650-A). */
   silverArmor: boolean;
+  /** Number of 8-pin EPS CPU power connectors at top-left VRM edge (1 for ITX/mATX, 2 for ATX flagship). */
+  eps8PinCount: 1 | 2;
+  /** Whether rear I/O includes dual Wi-Fi SMA antenna jacks. */
+  hasWifi: boolean;
+  /** Whether board features flagship POST 2-digit debug LED & full lower M.2 armor (e.g. B650E-E). */
+  flagshipArmor: boolean;
   /** Short chipset / series text for the chipset heatsink print. */
   chipsetPrint: string;
 }
@@ -150,17 +164,27 @@ export function motherboardVisualStyle(
   brand = '',
 ): MotherboardVisualStyle {
   const upper = name.toUpperCase();
+  const brandUpper = brand.toUpperCase();
   const line: MotherboardVisualStyle['line'] = /\bSTRIX\b|\bROG\b/.test(upper)
     ? 'STRIX'
     : /\bTUF\b/.test(upper)
       ? 'TUF'
-      : 'STANDARD';
-  const silverArmor = /\bB650-A\b|\bX670E-A\b|\bZ790-A\b|\bSNOW\b|\bWHITE\b|\bSILVER\b/.test(upper);
+      : /\bMSI\b|\bMAG\b|\bMPG\b|\bTOMAHAWK\b|\bMORTAR\b/.test(upper) || brandUpper === 'MSI'
+        ? 'MSI'
+        : /\bGIGABYTE\b|\bAORUS\b|\bEAGLE\b/.test(upper) || brandUpper === 'GIGABYTE'
+          ? 'GIGABYTE'
+          : 'STANDARD';
+  const silverArmor = /\bB650-A\b|\bX670E-A\b|\bZ790-A\b|\bSNOW\b|\bWHITE\b|\bSILVER\b|\bICE\b/.test(upper);
+  const isItx = specs.formFactor === 'MINI_ITX' || /\bB\d{3}E?-I\b|\bITX\b/.test(upper);
+  const isMatx = specs.formFactor === 'MICRO_ATX' || /\bB\d{3}M\b|\bMORTAR\b/.test(upper);
+  const eps8PinCount: 1 | 2 = isItx || isMatx ? 1 : 2;
+  const hasWifi = /\bWIFI\b|\bWI-FI\b|\bAX\b/.test(upper);
+  const flagshipArmor = /\bB650E-E\b|\bX670E\b|\bX870E\b|\bHERO\b|\bMASTER\b|\bCARBON\b/.test(upper);
   const matchedSeries = name
     .match(/\b[A-Z]\d{3}[A-Z]?(?:-[A-Z0-9]+)?/i)?.[0]
     ?.toUpperCase();
   const chipsetPrint = (matchedSeries ?? specs.socket ?? brand ?? 'ATX').slice(0, 12);
-  return { line, silverArmor, chipsetPrint };
+  return { line, silverArmor, eps8PinCount, hasWifi, flagshipArmor, chipsetPrint };
 }
 
 export function cpuPackageProfile(socket: string | undefined): CpuPackageProfile {
@@ -218,6 +242,21 @@ export function psuProfile(name: string, specs: ComponentSpecs): PsuProfile {
     Boolean(specs.atx31) ||
     /\bATX\s*3\.[01]\b|\b12V-2X6\b|\b12VHPWR\b/.test(upper);
 
+  const isNonModular = /\bNON[\s-]*MODULAR\b|\bSYSTEM\s*POWER\b|\bCV\d{3}\b|\bVS\d{3}\b|\bSMART\s+BX\b/.test(upper);
+  const isSemiModular = !isNonModular && /\bSEMI[\s-]*MODULAR\b|\bCX\d{3,4}M\b|\bTX\d{3,4}M\b/.test(upper);
+  const isFullModular =
+    !isNonModular &&
+    !isSemiModular &&
+    (has12v2x6 ||
+      /\bFULL[\s-]*MODULAR\b|\bMODULAR\b|\bRM\d{3,4}[EX]?\b|\bHX\d{3,4}\b|\bSF\d{3,4}\b|\bVERTEX\b|\bFOCUS\s*GX\b|\bLOKI\b/.test(
+        upper,
+      ));
+  const modular: PsuProfile['modular'] = isFullModular
+    ? 'FULL'
+    : isSemiModular
+      ? 'SEMI'
+      : 'NON_MODULAR';
+
   const corsairModel = /\bRM\d{3,4}[EX]\b/i.exec(name)?.[0]?.toUpperCase();
   const genericModel = name
     .replace(/^(corsair|seasonic|be quiet!?|asus|msi|evga|cooler master|thermaltake|chieftec)\s+/i, '')
@@ -228,7 +267,7 @@ export function psuProfile(name: string, specs: ComponentSpecs): PsuProfile {
     .toUpperCase();
   const modelBadge = (corsairModel ?? (genericModel || `${watts} W`)).slice(0, 14);
 
-  return { depth, width, height, formFactor, has12v2x6, modelBadge };
+  return { depth, width, height, formFactor, modular, has12v2x6, modelBadge };
 }
 
 export function caseFrontStyle(
@@ -445,6 +484,22 @@ export function gpuFanCount(name: string, specs: ComponentSpecs): number {
   if (/\bTRIO\b/.test(n)) return 3;
   if (/\bDUAL\b|\bTWIN\b/.test(n)) return 2;
   return (specs.lengthMm ?? 300) < 240 ? 2 : 3;
+}
+
+/** GPU power connector type and plug count from model family and board power. */
+export function gpuPowerSpec(name: string, specs: ComponentSpecs): GpuPowerSpec {
+  const n = name.toUpperCase();
+  const watts = specs.tdpW ?? specs.maxPowerW ?? 0;
+  // RTX 5070 / 5070 Ti / 5080 / 5090 & RTX 4070 Ti / 4080 / 4090 use native 12V-2x6 (16-pin)
+  const uses12v2x6 =
+    /\bRTX\s*(5070|5080|5090|4070\s*TI|4080|4090)\b/.test(n) ||
+    /\b12V-?2X6\b|\b12VHPWR\b/.test(n);
+  if (uses12v2x6) return { connector: '12V_2X6', count: 1 };
+  // RTX 5050 / 5060 / 5060 Ti use a single 8-pin PCIe connector
+  if (/\bRTX\s*(5050|5060)\b/.test(n)) return { connector: 'PCIE_8PIN', count: 1 };
+  if (watts >= 320) return { connector: 'PCIE_8PIN', count: 3 };
+  if (watts >= 210) return { connector: 'PCIE_8PIN', count: 2 };
+  return { connector: 'PCIE_8PIN', count: 1 };
 }
 
 function clamp(v: number, lo: number, hi: number): number {

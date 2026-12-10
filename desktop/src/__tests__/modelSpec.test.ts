@@ -7,6 +7,7 @@ import {
   coolerVisualProfile,
   cpuPackageProfile,
   gpuFanCount,
+  gpuPowerSpec,
   memoryModuleProfile,
   memorySlotIndices,
   memoryStickCount,
@@ -73,15 +74,25 @@ describe('spec-driven 3D geometry (#102)', () => {
     expect(gpuFanCount('Some GPU', { lengthMm: 320 })).toBe(3);
   });
 
-  it('derives motherboard line, silver armor finish, and chipset print from catalog fields (#111)', () => {
-    expect(motherboardVisualStyle('ASUS ROG STRIX B650E-F GAMING WIFI', { socket: 'AM5' }, 'ASUS'))
-      .toEqual({ line: 'STRIX', silverArmor: false, chipsetPrint: 'B650E-F' });
-    expect(motherboardVisualStyle('ASUS ROG STRIX B650-A GAMING WIFI', { socket: 'AM5' }, 'ASUS'))
-      .toEqual({ line: 'STRIX', silverArmor: true, chipsetPrint: 'B650-A' });
-    expect(motherboardVisualStyle('ASUS TUF GAMING B760M-PLUS WIFI', { socket: 'LGA1700' }, 'ASUS'))
-      .toEqual({ line: 'TUF', silverArmor: false, chipsetPrint: 'B760M-PLUS' });
-    expect(motherboardVisualStyle('Generic Board', { socket: 'AM5' }, 'MSI'))
-      .toEqual({ line: 'STANDARD', silverArmor: false, chipsetPrint: 'AM5' });
+  it('derives motherboard line, silver armor, EPS count, Wi-Fi, flagship armor, and chipset print (#111, #125)', () => {
+    expect(motherboardVisualStyle('ASUS ROG STRIX B650E-E GAMING WIFI', { socket: 'AM5', formFactor: 'ATX' }, 'ASUS'))
+      .toEqual({ line: 'STRIX', silverArmor: false, eps8PinCount: 2, hasWifi: true, flagshipArmor: true, chipsetPrint: 'B650E-E' });
+    expect(motherboardVisualStyle('ASUS ROG STRIX B650E-F GAMING WIFI', { socket: 'AM5', formFactor: 'ATX' }, 'ASUS'))
+      .toEqual({ line: 'STRIX', silverArmor: false, eps8PinCount: 2, hasWifi: true, flagshipArmor: false, chipsetPrint: 'B650E-F' });
+    expect(motherboardVisualStyle('ASUS ROG STRIX B650-A GAMING WIFI', { socket: 'AM5', formFactor: 'ATX' }, 'ASUS'))
+      .toEqual({ line: 'STRIX', silverArmor: true, eps8PinCount: 2, hasWifi: true, flagshipArmor: false, chipsetPrint: 'B650-A' });
+    expect(motherboardVisualStyle('ASUS ROG STRIX B650E-I GAMING WIFI', { socket: 'AM5', formFactor: 'MINI_ITX' }, 'ASUS'))
+      .toEqual({ line: 'STRIX', silverArmor: false, eps8PinCount: 1, hasWifi: true, flagshipArmor: false, chipsetPrint: 'B650E-I' });
+    expect(motherboardVisualStyle('ASUS TUF GAMING B650M-PLUS WIFI', { socket: 'AM5', formFactor: 'MICRO_ATX' }, 'ASUS'))
+      .toEqual({ line: 'TUF', silverArmor: false, eps8PinCount: 1, hasWifi: true, flagshipArmor: false, chipsetPrint: 'B650M-PLUS' });
+    expect(motherboardVisualStyle('ASUS TUF GAMING B650-PLUS', { socket: 'AM5', formFactor: 'ATX' }, 'ASUS'))
+      .toEqual({ line: 'TUF', silverArmor: false, eps8PinCount: 2, hasWifi: false, flagshipArmor: false, chipsetPrint: 'B650-PLUS' });
+    expect(motherboardVisualStyle('MSI MAG B650 TOMAHAWK WIFI', { socket: 'AM5', formFactor: 'ATX' }, 'MSI'))
+      .toMatchObject({ line: 'MSI', hasWifi: true, eps8PinCount: 2 });
+    expect(motherboardVisualStyle('Gigabyte B650 AORUS ELITE AX', { socket: 'AM5', formFactor: 'ATX' }, 'Gigabyte'))
+      .toMatchObject({ line: 'GIGABYTE', hasWifi: true, eps8PinCount: 2 });
+    expect(motherboardVisualStyle('Generic Board', { socket: 'AM5' }, 'ASRock'))
+      .toEqual({ line: 'STANDARD', silverArmor: false, eps8PinCount: 2, hasWifi: false, flagshipArmor: false, chipsetPrint: 'AM5' });
   });
 
   it('distinguishes AM5, AM4, and rectangular LGA1700 CPU package profiles (#111)', () => {
@@ -127,8 +138,16 @@ describe('spec-driven 3D geometry (#102)', () => {
     expect(psuProfile('Corsair RM750e ATX 3.1', { wattageW: 750, atx31: true })).toMatchObject({
       depth: 0.14,
       formFactor: 'ATX',
+      modular: 'FULL',
       has12v2x6: true,
       modelBadge: 'RM750E',
+    });
+    expect(psuProfile('be quiet! System Power 10 650W', { wattageW: 650 })).toMatchObject({
+      modular: 'NON_MODULAR',
+      has12v2x6: false,
+    });
+    expect(psuProfile('Corsair CX750M Semi-Modular', { wattageW: 750 })).toMatchObject({
+      modular: 'SEMI',
     });
     expect(psuProfile('Corsair RM850x ATX 3.1', { wattageW: 850, atx31: true })).toMatchObject({
       depth: 0.16,
@@ -253,5 +272,14 @@ describe('spec-driven 3D geometry (#102)', () => {
       frontMaxMm: 240,
       frontShroudCutout: false,
     });
+  });
+
+  it('derives GPU power connector type (12V-2x6 vs 1–3x 8-pin) by model (#125)', () => {
+    expect(gpuPowerSpec('MSI GeForce RTX 5080 16G VENTUS 3X OC PLUS', {})).toEqual({ connector: '12V_2X6', count: 1 });
+    expect(gpuPowerSpec('MSI GeForce RTX 5070 12G VENTUS 2X OC', {})).toEqual({ connector: '12V_2X6', count: 1 });
+    expect(gpuPowerSpec('MSI GeForce RTX 5060 Ti 16G VENTUS 2X OC PLUS', {})).toEqual({ connector: 'PCIE_8PIN', count: 1 });
+    expect(gpuPowerSpec('MSI GeForce RTX 5050 8G VENTUS 2X OC', {})).toEqual({ connector: 'PCIE_8PIN', count: 1 });
+    expect(gpuPowerSpec('AMD Radeon RX 7900 XTX', { tdpW: 355 })).toEqual({ connector: 'PCIE_8PIN', count: 3 });
+    expect(gpuPowerSpec('AMD Radeon RX 7800 XT', { tdpW: 263 })).toEqual({ connector: 'PCIE_8PIN', count: 2 });
   });
 });

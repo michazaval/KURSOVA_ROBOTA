@@ -197,6 +197,42 @@ describe('FR13 / NFR01 Ultra 3D Static Draw-Call Batching & Scene Integrity (#32
     }
   });
 
+  it('renders an incompatible 420 mm AIO inside Define 7 Compact as a semi-transparent ghost with a red contour (#123 P2)', () => {
+    const components = Object.fromEntries(CATEGORY_ORDER.map(category => [category, null])) as Record<ComponentCategory, ComponentDto | null>;
+    const baseCase = TEST_CATALOG.find(c => c.category === 'CASE')!;
+    const baseCooler = TEST_CATALOG.find(c => c.category === 'COOLER')!;
+    components.CASE = {
+      ...baseCase,
+      id: 'fractal-define-7-compact-black-solid',
+      name: 'Fractal Design Define 7 Compact Black Solid',
+      specs: { ...baseCase.specs, maxRadiatorMm: 360 },
+    };
+    components.COOLER = {
+      ...baseCooler,
+      id: 'arctic-acfre00137a',
+      name: 'Arctic Liquid Freezer III 420',
+      specs: { ...baseCooler.specs, coolerType: 'AIO', radiatorSizeMm: 420 },
+    };
+    const palette = createForgeMaterialPalette(true);
+    const assembly = buildAssembledPC(components, palette);
+    try {
+      assembly.root.updateMatrixWorld(true);
+      const pack = assembly.root.getObjectByName('aio-radiator')!;
+      const dims = caseDims(components.CASE.model3d, components.CASE.id);
+      const packWorld = pack.getWorldPosition(new THREE.Vector3());
+      // Must remain strictly inside the case width (never sticking out at z = 0.24)
+      expect(Math.abs(packWorld.z)).toBeLessThan(dims.W / 2);
+      let hasContour = false;
+      assembly.slotGroups.COOLER!.traverse(obj => {
+        if (obj instanceof THREE.LineSegments && obj.userData.conflictContour) hasContour = true;
+      });
+      expect(hasContour).toBe(true);
+    } finally {
+      assembly.dispose();
+      palette.dispose();
+    }
+  });
+
   it('merges static submeshes sharing material and shadow flags while preserving dynamic rotors', () => {
     const group = new THREE.Group();
     const matA = new THREE.MeshStandardMaterial({ color: 0x222222 });
