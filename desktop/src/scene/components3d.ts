@@ -1683,23 +1683,23 @@ function buildStorage(component: ComponentDto, pal: ForgeMaterialPalette): THREE
   }
 
   if (drive.kind === 'SATA_25') {
-    // 2.5" SATA SSD (e.g. Samsung 870 EVO): slim 100 x 70 x 7 mm chamfered metal shell + split SATA edge connector
+    // 2.5" SATA SSD (e.g. Samsung 870 EVO): matte jet-black 100 x 70 x 7 mm shell + grey accent square + SATA edge connector
     const L = drive.lengthMm / 1000;
     const W = drive.widthMm / 1000;
     const H = drive.thicknessMm / 1000;
     const body = new THREE.Mesh(
       createBeveledBoxGeometry(L, W, H, 0.0015, 0.003),
-      pal.caseChassis,
+      pal.pcbMatte,
     );
     const inset = new THREE.Mesh(
       createBeveledBoxGeometry(L - 0.01, W - 0.01, 0.0014, 0.0005, 0.002),
-      pal.heatsinkDark,
+      pal.caseChassis,
     );
     inset.position.z = H / 2 - 0.0002;
-    const accentDot = new THREE.Mesh(new THREE.BoxGeometry(0.008, 0.008, 0.001), pal.caseTrim);
-    accentDot.position.set(0.032, -0.02, H / 2 + 0.0008);
+    const accentDot = new THREE.Mesh(new THREE.BoxGeometry(0.009, 0.009, 0.0012), pal.heatsinkBrushed);
+    accentDot.position.set(0.032, -0.019, H / 2 + 0.0009);
     const label = surfacePrint(pal, new THREE.PlaneGeometry(0.074, 0.042), title, sub);
-    label.position.set(-0.004, 0.002, H / 2 + 0.001);
+    label.position.set(-0.004, 0.002, H / 2 + 0.0012);
     const sataPower = new THREE.Mesh(new THREE.BoxGeometry(0.003, 0.022, 0.0032), pal.copperPipe);
     sataPower.position.set(-L / 2 - 0.0005, -0.006, 0.0004);
     const sataData = new THREE.Mesh(new THREE.BoxGeometry(0.003, 0.012, 0.0032), pal.copperPipe);
@@ -1933,15 +1933,26 @@ function buildGpuPowerCable(
   const clearanceZ = dims.W / 2 - 0.013;
   if (socket.z + 0.012 >= clearanceZ || socket.y - shroud.top < 0.07) return null;
   const bendZ = Math.min(socket.z + 0.022, clearanceZ);
-  const midX = THREE.MathUtils.lerp(socket.x, shroud.passX, 0.48);
-  const points = [
-    socket,
-    new THREE.Vector3(socket.x, socket.y - 0.012, bendZ),
-    new THREE.Vector3(socket.x + 0.013, socket.y - 0.049, bendZ),
-    new THREE.Vector3(midX, shroud.top + 0.048, shroud.passZ + 0.017),
-    new THREE.Vector3(shroud.passX, shroud.top + 0.019, shroud.passZ),
-    new THREE.Vector3(shroud.passX, shroud.top - 0.023, shroud.passZ),
-  ];
+  const isShortCard = socket.x < shroud.passX - 0.07;
+  const clearChipsetX = Math.min(shroud.passX - 0.012, socket.x + 0.076);
+  const midX = isShortCard ? clearChipsetX : THREE.MathUtils.lerp(socket.x, shroud.passX, 0.48);
+  const points = isShortCard
+    ? [
+        socket,
+        new THREE.Vector3(socket.x + 0.008, socket.y - 0.016, bendZ),
+        new THREE.Vector3(clearChipsetX, socket.y - 0.026, bendZ),
+        new THREE.Vector3(shroud.passX, shroud.top + 0.056, shroud.passZ + 0.014),
+        new THREE.Vector3(shroud.passX, shroud.top + 0.019, shroud.passZ),
+        new THREE.Vector3(shroud.passX, shroud.top - 0.023, shroud.passZ),
+      ]
+    : [
+        socket,
+        new THREE.Vector3(socket.x, socket.y - 0.012, bendZ),
+        new THREE.Vector3(socket.x + 0.013, socket.y - 0.049, bendZ),
+        new THREE.Vector3(midX, shroud.top + 0.048, shroud.passZ + 0.017),
+        new THREE.Vector3(shroud.passX, shroud.top + 0.019, shroud.passZ),
+        new THREE.Vector3(shroud.passX, shroud.top - 0.023, shroud.passZ),
+      ];
 
   const is12v2x6 = powerSpec.connector === '12V_2X6';
   const plugCount = is12v2x6 ? 1 : Math.min(3, Math.max(1, powerSpec.count));
@@ -2725,20 +2736,31 @@ export function buildAssembledPC(
           const drivePos = basePositions.get('STORAGE');
           if (drivePos) {
             const rearX = drivePos.x - driveProfile.lengthMm / 2000;
-            const leadY = Math.max(shroud.top + 0.007, drivePos.y);
-            // Neat L-plug + thin SATA data & flat power ribbon tucked back into the tray gap
-            const sataPoints = [
-              new THREE.Vector3(rearX - 0.002, leadY, drivePos.z),
-              new THREE.Vector3(rearX - 0.022, leadY + 0.002, drivePos.z - 0.012),
-              new THREE.Vector3(rearX - 0.032, leadY + 0.001, zt + 0.006),
-              new THREE.Vector3(rearX - 0.024, leadY + 0.001, zt - 0.006),
+            const leadY = Math.max(shroud.top + 0.01, drivePos.y);
+            // Visible SATA power (3-strand flat ribbon) + SATA data lead with metallic clip curving cleanly to the tray seam
+            const sataPowerPts = [
+              new THREE.Vector3(rearX - 0.002, leadY, drivePos.z - 0.008),
+              new THREE.Vector3(rearX - 0.024, leadY + 0.008, drivePos.z - 0.004),
+              new THREE.Vector3(rearX - 0.046, shroud.top + 0.009, zt + 0.018),
+              new THREE.Vector3(rearX - 0.038, shroud.top + 0.007, zt - 0.004),
+            ];
+            const sataDataPts = [
+              new THREE.Vector3(rearX - 0.002, leadY, drivePos.z + 0.014),
+              new THREE.Vector3(rearX - 0.022, leadY + 0.014, drivePos.z + 0.018),
+              new THREE.Vector3(rearX - 0.042, shroud.top + 0.014, zt + 0.026),
+              new THREE.Vector3(rearX - 0.034, shroud.top + 0.008, zt - 0.004),
             ];
             cableHarness.add(
-              cableBundle(sataPoints, 2, new THREE.Vector3(0, 0, 0.012), 0.0015, pal, 14),
+              cableBundle(sataPowerPts, 3, new THREE.Vector3(0, 0, 0.0032), 0.0016, pal, 16),
+              cableBundle(sataDataPts, 1, new THREE.Vector3(), 0.0022, pal, 16),
             );
-            const sataPlug = new THREE.Mesh(new THREE.BoxGeometry(0.008, 0.006, 0.028), pal.caseChassis);
-            sataPlug.position.set(rearX - 0.004, leadY, drivePos.z);
-            cableHarness.add(sataPlug);
+            const sataPowerPlug = new THREE.Mesh(new THREE.BoxGeometry(0.009, 0.006, 0.019), pal.caseChassis);
+            sataPowerPlug.position.set(rearX - 0.004, leadY, drivePos.z - 0.008);
+            const sataDataPlug = new THREE.Mesh(new THREE.BoxGeometry(0.01, 0.0065, 0.012), pal.caseTrim);
+            sataDataPlug.position.set(rearX - 0.004, leadY, drivePos.z + 0.014);
+            const sataClip = new THREE.Mesh(new THREE.BoxGeometry(0.005, 0.0022, 0.005), pal.caseChrome);
+            sataClip.position.set(rearX - 0.005, leadY + 0.0038, drivePos.z + 0.014);
+            cableHarness.add(sataPowerPlug, sataDataPlug, sataClip);
           }
         }
       }
