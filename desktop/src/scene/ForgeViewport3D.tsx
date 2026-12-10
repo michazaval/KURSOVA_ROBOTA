@@ -24,17 +24,24 @@ import { createStudioReflection } from './studioReflection';
 import {
   advanceStage,
   CAMERA_DURATION_MS,
+  computeInstallOffset,
+  computeIntroState,
+  computeRetireOffset,
+  createAdaptiveQualityState,
+  easeEditorial,
   EXPLODE_DURATION_MS,
+  getAdaptiveQualityConfig,
   GLASS_CLEAR_PHASE,
   GLASS_DURATION_MS,
   INSTALL_DURATION_MS,
   INSTALL_TRAVEL,
-  installSeatFraction,
+  stepAdaptiveQuality,
   STUDIO_INTRO_DURATION_MS,
   STUDIO_INTRO_FRAME,
   STUDIO_OVERLAY_ATTR,
   STUDIO_OVERLAY_ROLE,
   stagePhase,
+  type AdaptiveQualityTierConfig,
 } from './studioMotion';
 
 interface ForgeViewport3DProps {
@@ -335,7 +342,8 @@ function createCameraFlight(
   const orbit = new THREE.Spherical();
   return {
     update(now: number, immediate: boolean, outputPosition: THREE.Vector3, outputTarget: THREE.Vector3) {
-      const progress = immediate ? 1 : stagePhase(now - startMs, 0, durationMs);
+      const raw = durationMs > 0 ? Math.max(0, Math.min(1, (now - startMs) / durationMs)) : 1;
+      const progress = immediate ? 1 : easeEditorial(raw);
       outputTarget.lerpVectors(previousTarget, nextTarget, progress);
       orbit.set(
         THREE.MathUtils.lerp(start.radius, end.radius, progress),
@@ -343,9 +351,144 @@ function createCameraFlight(
         start.theta + angle * progress,
       );
       outputPosition.setFromSpherical(orbit).add(outputTarget);
-      return progress === 1;
+      return raw >= 1 || immediate;
     },
   };
+}
+
+const SLOT_FOCUS_DIRECTIONS: Record<ComponentCategory, THREE.Vector3> = {
+  CASE: new THREE.Vector3(0.55, 0.24, 0.80).normalize(),
+  MOTHERBOARD: new THREE.Vector3(0.08, 0.12, 0.99).normalize(),
+  CPU: new THREE.Vector3(0.12, 0.20, 0.97).normalize(),
+  COOLER: new THREE.Vector3(0.18, 0.22, 0.96).normalize(),
+  MEMORY: new THREE.Vector3(0.14, 0.24, 0.96).normalize(),
+  STORAGE: new THREE.Vector3(0.10, 0.22, 0.97).normalize(),
+  GPU: new THREE.Vector3(0.26, 0.10, 0.96).normalize(),
+  PSU: new THREE.Vector3(-0.48, 0.18, 0.86).normalize(),
+};
+
+export function computeSlotFramedPose(
+  slot: ComponentCategory,
+  assembled: AssembledPCResult | null,
+  camera: THREE.PerspectiveCamera,
+  fullW: number,
+  fullH: number,
+  safe: SafeStageRect,
+  compact: boolean,
+  glassRemoved = false,
+): { pos: THREE.Vector3; target: THREE.Vector3 } {
+  if (!assembled || slot === 'CASE') {
+    return computeFramedPose('hero', false, assembled, camera, fullW, fullH, safe, compact, glassRemoved);
+  }
+  const grp = assembled.slotGroups[slot];
+  if (!grp || !grp.visible) {
+    return computeFramedPose('hero', false, assembled, camera, fullW, fullH, safe, compact, glassRemoved);
+  }
+  assembled.root.updateMatrixWorld(true);
+  const box = new THREE.Box3().setFromObject(grp);
+  if (box.isEmpty()) {
+    return computeFramedPose('hero', false, assembled, camera, fullW, fullH, safe, compact, glassRemoved);
+  }
+  const center = box.getCenter(new THREE.Vector3());
+  const forward = SLOT_FOCUS_DIRECTIONS[slot].clone();
+  const right = new THREE.Vector3().crossVectors(WORLD_UP, forward).normalize();
+  const up = new THREE.Vector3().crossVectors(forward, right).normalize();
+  const corners = [
+    new THREE.Vector3(box.min.x, box.min.y, box.min.z),
+    new THREE.Vector3(box.min.x, box.min.y, box.max.z),
+    new THREE.Vector3(box.min.x, box.max.y, box.min.z),
+    new THREE.Vector3(box.min.x, box.max.y, box.max.z),
+    new THREE.Vector3(box.max.x, box.min.y, box.min.z),
+    new THREE.Vector3(box.max.x, box.min.y, box.max.z),
+    new THREE.Vector3(box.max.x, box.max.y, box.min.z),
+    new THREE.Vector3(box.max.x, box.max.y, box.max.z),
+  ];
+  const vFov = THREE.MathUtils.degToRad(camera.fov);
+  const tanHalfV = Math.tan(vFov * 0.5);
+  const tanHalfH = tanHalfV * (fullW / fullH);
+  const availFracW = Math.max(0.18, (safe.width / fullW) * 0.62);
+  const availFracH = Math.max(0.18, (safe.height / fullH) * 0.62);
+
+  let requiredDist = 0.36;
+  const delta = new THREE.Vector3();
+  for (const c of corners) {
+    delta.subVectors(c, center);
+    const rx = Math.abs(delta.dot(right));
+    const ry = Math.abs(delta.dot(up));
+    const rz = delta.dot(forward);
+    const dx = rz + rx / (tanHalfH * availFracW);
+    const dy = rz + ry / (tanHalfV * availFracH);
+    if (dx > requiredDist) requiredDist = dx;
+    if (dy > requiredDist) requiredDist = dy;
+  }
+  const dist = THREE.MathUtils.clamp(requiredDist, 0.36, 1.35);
+  return {
+    pos: center.clone().addScaledVector(forward, dist),
+    target: center,
+  };
+}
+
+interface CachedSlotEntry {
+  slot: ComponentCategory;
+  group: THREE.Group;
+  basePos: THREE.Vector3;
+  explodedOffset: THREE.Vector3;
+  fans: THREE.Object3D[];
+  gpuPowerCable: THREE.Group | null;
+  highlightMats: THREE.MeshStandardMaterial[];
+  dispose: () => void;
+}
+
+const MAX_SLOT_CACHE_ENTRIES = 28;
+
+function collectSubtreeFans(root: THREE.Object3D, allFans: THREE.Object3D[]): THREE.Object3D[] {
+  const fanSet = new Set(allFans);
+  const owned: THREE.Object3D[] = [];
+  root.traverse((obj) => {
+    if (fanSet.has(obj)) owned.push(obj);
+  });
+  return owned;
+}
+
+function disposeObjectGeometries(obj: THREE.Object3D): void {
+  obj.traverse((child) => {
+    if (child instanceof THREE.Mesh) {
+      child.geometry.dispose();
+    }
+  });
+}
+
+function attachSlotHighlights(
+  cat: ComponentCategory,
+  grp: THREE.Group,
+  palette: ForgeMaterialPalette,
+): THREE.MeshStandardMaterial[] {
+  if (cat === 'CASE') return [];
+  const cloneMap = new Map<THREE.MeshStandardMaterial, THREE.MeshStandardMaterial>();
+  const slotHighlights: THREE.MeshStandardMaterial[] = [];
+  grp.traverse((child) => {
+    if (!(child instanceof THREE.Mesh)) return;
+    const mat = child.material;
+    if (
+      !(mat instanceof THREE.MeshStandardMaterial) ||
+      mat === palette.accentEmissive ||
+      mat === palette.pumpDisplay ||
+      mat === palette.ramDiffuse ||
+      mat.emissiveMap ||
+      mat === palette.caseGlass
+    ) {
+      return;
+    }
+    let cloned = cloneMap.get(mat);
+    if (!cloned) {
+      cloned = mat.clone();
+      cloneMap.set(mat, cloned);
+      slotHighlights.push(cloned);
+    }
+    child.material = cloned;
+  });
+  grp.userData.highlightMats = slotHighlights;
+  return slotHighlights;
 }
 
 export const ForgeViewport3D: React.FC<ForgeViewport3DProps> = ({
@@ -408,6 +551,16 @@ export const ForgeViewport3D: React.FC<ForgeViewport3DProps> = ({
   const hoveredSlotRef = useRef<ComponentCategory | null>(null);
   const conflictSlotsRef = useRef<Set<ComponentCategory>>(new Set());
   const installAnimRef = useRef<{ slot: ComponentCategory; startMs: number } | null>(null);
+  const retireAnimRef = useRef<{
+    slot: ComponentCategory;
+    group: THREE.Group;
+    basePos: THREE.Vector3;
+    startMs: number;
+  } | null>(null);
+  const slotCacheRef = useRef<Map<string, CachedSlotEntry>>(new Map());
+  const prevResolvedRef = useRef<Record<ComponentCategory, ComponentDto | null> | null>(null);
+  const adaptiveQualityRef = useRef(createAdaptiveQualityState());
+  const appliedQualityTierRef = useRef<number>(0);
   const cameraFlightRef = useRef<CameraFlight | null>(null);
   const assembledCameraRef = useRef<{ pos: THREE.Vector3; target: THREE.Vector3 } | null>(null);
   const explodeProgressRef = useRef(sceneControls.exploded ? 1 : 0);
@@ -626,7 +779,7 @@ export const ForgeViewport3D: React.FC<ForgeViewport3DProps> = ({
       userOrbitedRef.current = true;
       introPending = false;
       introStartedAt = null;
-      renderer.toneMappingExposure = STUDIO_EXPOSURE;
+      restoreStudioLights();
       controls.enableDamping = !reducedMotionRef.current;
       needsRenderRef.current = true;
     };
@@ -776,10 +929,51 @@ export const ForgeViewport3D: React.FC<ForgeViewport3DProps> = ({
       }
     };
 
+    const onDoubleClick = (e: MouseEvent) => {
+      const slot = pickSlotAtClientPos(e.clientX, e.clientY);
+      if (!slot) return;
+      setSelectedSlot(slot);
+      onSlotPicked?.(slot);
+      userOrbitedRef.current = true;
+      const { w, h } = viewportSizeRef.current;
+      const safe = measureSafeStageRect(container, compact, w, h);
+      safeRectRef.current = safe;
+      applySafeViewOffset(camera, w, h, safe, compact);
+      const pose = computeSlotFramedPose(
+        slot,
+        assembledRef.current,
+        camera,
+        w,
+        h,
+        safe,
+        compact,
+        controlsStateRef.current.glassRemoved,
+      );
+      cameraFlightRef.current = createCameraFlight(
+        camera.position,
+        controls.target,
+        pose.pos,
+        pose.target,
+        performance.now(),
+        CAMERA_DURATION_MS,
+      );
+      needsRenderRef.current = true;
+    };
+
+    const onWheelInterrupt = () => {
+      if (cameraFlightRef.current) {
+        cameraFlightRef.current = null;
+        userOrbitedRef.current = true;
+        needsRenderRef.current = true;
+      }
+    };
+
     renderer.domElement.addEventListener('pointermove', onPointerMove);
     renderer.domElement.addEventListener('pointerdown', onPointerDown);
     renderer.domElement.addEventListener('pointerup', onPointerUp);
     renderer.domElement.addEventListener('pointerleave', onPointerLeave);
+    renderer.domElement.addEventListener('dblclick', onDoubleClick);
+    renderer.domElement.addEventListener('wheel', onWheelInterrupt, { passive: true });
 
     const syncStageLayout = (reframe: boolean) => {
       const w = Math.max(Math.floor(container.clientWidth), 100);
@@ -834,6 +1028,47 @@ export const ForgeViewport3D: React.FC<ForgeViewport3DProps> = ({
       layoutMutationObserver.observe(mainParent, { childList: true });
     }
 
+    const baseLightIntensities = {
+      hemi: hemi.intensity,
+      key: keyLight.intensity,
+      fill: fillLight.intensity,
+      rim: rimLight.intensity,
+      backRim: backRimLight.intensity,
+    };
+
+    const restoreStudioLights = () => {
+      renderer.toneMappingExposure = STUDIO_EXPOSURE;
+      hemi.intensity = baseLightIntensities.hemi;
+      keyLight.intensity = baseLightIntensities.key;
+      fillLight.intensity = baseLightIntensities.fill;
+      rimLight.intensity = baseLightIntensities.rim;
+      backRimLight.intensity = baseLightIntensities.backRim;
+      interiorLight.intensity = controlsStateRef.current.accentLighting
+        ? OBSIDIAN_STAGE.interiorIntensity
+        : OBSIDIAN_STAGE.interiorQuietIntensity;
+    };
+
+    const applyQualityTier = (cfg: AdaptiveQualityTierConfig) => {
+      appliedQualityTierRef.current = cfg.tier;
+      if (floorReflection) {
+        floorReflection.mesh.visible = cfg.reflection;
+        if (cfg.reflection) floorReflection.invalidate();
+      }
+      renderer.shadowMap.enabled = cfg.shadows;
+      keyLight.castShadow = cfg.shadows;
+      shadowCatcher.visible = cfg.shadows;
+      const baseDpr = Math.min(window.devicePixelRatio || 1, 2);
+      const targetDpr = Math.max(0.75, Number((baseDpr * cfg.pixelRatioScale).toFixed(2)));
+      if (Math.abs(renderer.getPixelRatio() - targetDpr) > 0.01) {
+        renderer.setPixelRatio(targetDpr);
+        composer.setPixelRatio(targetDpr);
+        const { w, h } = viewportSizeRef.current;
+        renderer.setSize(w, h, false);
+        composer.setSize(w, h);
+      }
+      needsRenderRef.current = true;
+    };
+
     let rafId = 0;
     let lastFrameTime = performance.now();
     const frameTimeWindow: number[] = [];
@@ -849,7 +1084,13 @@ export const ForgeViewport3D: React.FC<ForgeViewport3DProps> = ({
       const sc = controlsStateRef.current;
       const assembled = assembledRef.current;
 
-      if (isReduced || sc.exploded || explodeProgressRef.current > 0) installAnimRef.current = null;
+      if (isReduced || sc.exploded || explodeProgressRef.current > 0) {
+        installAnimRef.current = null;
+        if (retireAnimRef.current && assembled) {
+          assembled.root.remove(retireAnimRef.current.group);
+          retireAnimRef.current = null;
+        }
+      }
       if (isReduced && !needsRenderRef.current && !cameraFlightRef.current) {
         return;
       }
@@ -867,10 +1108,19 @@ export const ForgeViewport3D: React.FC<ForgeViewport3DProps> = ({
         if (canPlayIntro && !cameraFlightRef.current && !sc.exploded) {
           const endPosition = camera.position.clone();
           const endTarget = controls.target.clone();
-          const offsetFromTarget = endPosition.clone().sub(endTarget);
-          camera.position.copy(endTarget).addScaledVector(offsetFromTarget, 1.18).add(new THREE.Vector3(0.08, 0.05, 0));
-          cameraFlightRef.current = createCameraFlight(camera.position, controls.target,
-            endPosition, endTarget, now, STUDIO_INTRO_DURATION_MS);
+          const startSph = new THREE.Spherical().setFromVector3(endPosition.clone().sub(endTarget));
+          startSph.radius *= 1.24;
+          startSph.theta += 0.36;
+          startSph.phi = Math.min(Math.PI * 0.48, startSph.phi + 0.09);
+          camera.position.setFromSpherical(startSph).add(endTarget);
+          cameraFlightRef.current = createCameraFlight(
+            camera.position,
+            controls.target,
+            endPosition,
+            endTarget,
+            now,
+            STUDIO_INTRO_DURATION_MS,
+          );
           introStartedAt = now;
           firstIntroFrame = true;
         }
@@ -884,10 +1134,19 @@ export const ForgeViewport3D: React.FC<ForgeViewport3DProps> = ({
       if (introStartedAt !== null) {
         if (skipIntro || now - introStartedAt >= STUDIO_INTRO_DURATION_MS) {
           introStartedAt = null;
-          renderer.toneMappingExposure = STUDIO_EXPOSURE;
+          restoreStudioLights();
         } else {
-          const light = stagePhase(now - introStartedAt, 0, STUDIO_INTRO_DURATION_MS * 0.87);
-          renderer.toneMappingExposure = THREE.MathUtils.lerp(0.46, STUDIO_EXPOSURE, light);
+          const intro = computeIntroState(now - introStartedAt, STUDIO_EXPOSURE);
+          renderer.toneMappingExposure = intro.exposure;
+          hemi.intensity = baseLightIntensities.hemi * (0.12 + 0.88 * intro.fillGain);
+          keyLight.intensity = baseLightIntensities.key * intro.keyGain;
+          fillLight.intensity = baseLightIntensities.fill * intro.fillGain;
+          rimLight.intensity = baseLightIntensities.rim * intro.rimGain;
+          backRimLight.intensity = baseLightIntensities.backRim * intro.rimGain;
+          const targetInterior = sc.accentLighting
+            ? OBSIDIAN_STAGE.interiorIntensity
+            : OBSIDIAN_STAGE.interiorQuietIntensity;
+          interiorLight.intensity = targetInterior * intro.interiorGain;
         }
       }
 
@@ -919,13 +1178,41 @@ export const ForgeViewport3D: React.FC<ForgeViewport3DProps> = ({
         }
 
         const install = installAnimRef.current;
-        if (previousExplode !== explodePlayhead || previousGlass !== glassProgressRef.current || install) {
+        const retire = retireAnimRef.current;
+        if (
+          previousExplode !== explodePlayhead ||
+          previousGlass !== glassProgressRef.current ||
+          install ||
+          retire
+        ) {
           floorReflection?.invalidate();
         }
-        let travelFraction = 0;
+
+        if (retire) {
+          const retState = computeRetireOffset(retire.slot, now - retire.startMs);
+          if (retState.done) {
+            assembled.root.remove(retire.group);
+            retire.group.position.copy(retire.basePos);
+            retire.group.scale.setScalar(1);
+            retireAnimRef.current = null;
+          } else {
+            retire.group.position.set(
+              retire.basePos.x + retState.offset[0],
+              retire.basePos.y + retState.offset[1],
+              retire.basePos.z + retState.offset[2],
+            );
+            retire.group.scale.setScalar(0.88 + 0.12 * retState.opacity);
+          }
+        }
+
+        let installOffset: readonly [number, number, number] = [0, 0, 0];
         if (install) {
-          travelFraction = installSeatFraction(now - install.startMs);
-          if (travelFraction === 0) installAnimRef.current = null;
+          const elapsed = now - install.startMs;
+          if (elapsed >= INSTALL_DURATION_MS) {
+            installAnimRef.current = null;
+          } else {
+            installOffset = computeInstallOffset(install.slot, elapsed);
+          }
         }
         if (assembled.gpuPowerCable) {
           assembled.gpuPowerCable.visible = parts === 0 && installAnimRef.current?.slot !== 'GPU';
@@ -939,15 +1226,10 @@ export const ForgeViewport3D: React.FC<ForgeViewport3DProps> = ({
           let x = base.x + exp.x * parts;
           let y = base.y + exp.y * parts;
           let z = base.z + exp.z * parts;
-          const travel = cat === install?.slot ? INSTALL_TRAVEL[cat] : undefined;
-          if (travel) {
-            x += travel[0] * travelFraction;
-            z += travel[1] * travelFraction;
-            if (cat === 'GPU' && install) {
-              const alignment = 1 - stagePhase(now - install.startMs, 0, INSTALL_DURATION_MS * 0.36);
-              x += 0.012 * alignment;
-              y += 0.006 * alignment;
-            }
+          if (cat === installAnimRef.current?.slot) {
+            x += installOffset[0];
+            y += installOffset[1];
+            z += installOffset[2];
           }
 
           grp.position.set(x, y, z);
@@ -988,12 +1270,31 @@ export const ForgeViewport3D: React.FC<ForgeViewport3DProps> = ({
       needsRenderRef.current = false;
 
       if (!compact && now - lastTelemetryEmit >= 500 && frameTimeWindow.length >= 4) {
+        const sampleWindowMs = now - lastTelemetryEmit;
         lastTelemetryEmit = now;
         const avgMs =
           frameTimeWindow.reduce((sum, v) => sum + v, 0) / frameTimeWindow.length;
         const sorted = [...frameTimeWindow].sort((a, b) => a - b);
         const p95Ms = sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * 0.95))];
         const fps = avgMs > 0 ? Math.min(Math.round(1000 / avgMs), 240) : 60;
+
+        // Adaptive quality ladder (tier 0..3) with optional test hook for benchmark verification
+        const forcedTier = (window as unknown as { __FORGE_FORCE_QUALITY_TIER__?: number })
+          .__FORGE_FORCE_QUALITY_TIER__;
+        let activeTierCfg: AdaptiveQualityTierConfig;
+        if (typeof forcedTier === 'number' && Number.isFinite(forcedTier)) {
+          activeTierCfg = getAdaptiveQualityConfig(forcedTier);
+        } else {
+          adaptiveQualityRef.current = stepAdaptiveQuality(
+            adaptiveQualityRef.current,
+            p95Ms,
+            sampleWindowMs,
+          );
+          activeTierCfg = getAdaptiveQualityConfig(adaptiveQualityRef.current.tier);
+        }
+        if (activeTierCfg.tier !== appliedQualityTierRef.current) {
+          applyQualityTier(activeTierCfg);
+        }
 
         const telemetrySnapshot = {
           fps,
@@ -1006,6 +1307,8 @@ export const ForgeViewport3D: React.FC<ForgeViewport3DProps> = ({
           dpr: renderer.getPixelRatio(),
           gpuRenderer,
           modeLabel: 'ULTRA' as const,
+          qualityTier: activeTierCfg.tier,
+          qualityLabel: activeTierCfg.label,
         };
         setTelemetry(telemetrySnapshot);
         (window as unknown as { __FORGE_PERF__?: typeof telemetrySnapshot }).__FORGE_PERF__ =
@@ -1029,6 +1332,8 @@ export const ForgeViewport3D: React.FC<ForgeViewport3DProps> = ({
       renderer.domElement.removeEventListener('pointerdown', onPointerDown);
       renderer.domElement.removeEventListener('pointerup', onPointerUp);
       renderer.domElement.removeEventListener('pointerleave', onPointerLeave);
+      renderer.domElement.removeEventListener('dblclick', onDoubleClick);
+      renderer.domElement.removeEventListener('wheel', onWheelInterrupt);
       floorTex.dispose();
       floorReflection?.dispose();
       floorMat.dispose();
@@ -1038,6 +1343,10 @@ export const ForgeViewport3D: React.FC<ForgeViewport3DProps> = ({
       shadowCatcherGeo.dispose();
       studioBackdrop?.dispose();
       fallbackBackdrop.dispose();
+      slotCacheRef.current.forEach((entry) => entry.dispose());
+      slotCacheRef.current.clear();
+      prevResolvedRef.current = null;
+      retireAnimRef.current = null;
       assembledRef.current?.dispose();
       assembledRef.current = null;
       paletteRef.current?.dispose();
@@ -1119,55 +1428,249 @@ export const ForgeViewport3D: React.FC<ForgeViewport3DProps> = ({
     needsRenderRef.current = true;
   }, [sceneControls.accentLighting]);
 
-  // 2b. Hardware assembly rebuild when selected components change
+  // 2b. Hardware assembly rebuild / incremental slot-cached swap when selected components change
   useEffect(() => {
     const scene = sceneRef.current;
     if (!scene) return;
 
-    if (assembledRef.current) {
-      scene.remove(assembledRef.current.root);
-      assembledRef.current.dispose();
-    }
-    // Keep procedural finishes on the GPU between catalog picks. Only a printed label
-    // that no longer appears in the rebuilt assembly should release its texture.
     const palette = paletteRef.current ??= createForgeMaterialPalette(controlsStateRef.current.accentLighting);
-    const assembled = buildAssembledPC(resolvedComponents, palette);
-    palette.pruneLabels(assembled.root);
+    const cache = slotCacheRef.current;
+    const prev = prevResolvedRef.current;
+    const caseKey = `${resolvedComponents.CASE?.id ?? 'default'}|${resolvedComponents.CASE?.model3d ?? ''}`;
+    const prevCaseKey = prev ? `${prev.CASE?.id ?? 'default'}|${prev.CASE?.model3d ?? ''}` : null;
+    const moboFormKey = String(resolvedComponents.MOTHERBOARD?.specs.formFactor ?? 'ATX');
+    const prevMoboFormKey = prev ? String(prev.MOTHERBOARD?.specs.formFactor ?? 'ATX') : null;
 
-    const clonedForCleanup: THREE.MeshStandardMaterial[] = [];
+    const makeSlotCacheKey = (cat: ComponentCategory, compId: string) =>
+      `${caseKey}|${moboFormKey}|${cat}|${compId}|${cat === 'GPU' ? (resolvedComponents.PSU ? 'psu1' : 'psu0') : ''}`;
+
+    const putCacheEntry = (key: string, entry: CachedSlotEntry, activeGroups: Set<THREE.Object3D>) => {
+      if (cache.has(key)) {
+        cache.delete(key);
+      }
+      cache.set(key, entry);
+      if (cache.size > MAX_SLOT_CACHE_ENTRIES) {
+        for (const [oldKey, oldEntry] of cache) {
+          if (cache.size <= MAX_SLOT_CACHE_ENTRIES) break;
+          if (activeGroups.has(oldEntry.group) || retireAnimRef.current?.group === oldEntry.group) {
+            continue;
+          }
+          oldEntry.dispose();
+          cache.delete(oldKey);
+        }
+      }
+    };
+
+    const existing = assembledRef.current;
+    const canIncrementalSwap =
+      Boolean(existing && prev) &&
+      caseKey === prevCaseKey &&
+      moboFormKey === prevMoboFormKey;
+
+    if (canIncrementalSwap && existing && prev) {
+      const changedSlots = CATEGORY_ORDER.filter(
+        (cat) => cat !== 'CASE' && (prev[cat]?.id ?? null) !== (resolvedComponents[cat]?.id ?? null),
+      );
+      if (changedSlots.length > 0) {
+        // Clear any in-flight retire animation before starting a new swap
+        if (retireAnimRef.current) {
+          existing.root.remove(retireAnimRef.current.group);
+          retireAnimRef.current.group.position.copy(retireAnimRef.current.basePos);
+          retireAnimRef.current.group.scale.setScalar(1);
+          retireAnimRef.current = null;
+        }
+
+        const activeGroups = new Set<THREE.Object3D>(
+          Object.values(existing.slotGroups).filter((g): g is THREE.Group => Boolean(g)),
+        );
+
+        // If PSU toggled while GPU is installed, GPU power cable needs refreshing too
+        const slotsToRefresh = new Set<ComponentCategory>(changedSlots);
+        if (slotsToRefresh.has('PSU') && resolvedComponents.GPU) {
+          slotsToRefresh.add('GPU');
+        }
+
+        for (const cat of slotsToRefresh) {
+          const oldGrp = existing.slotGroups[cat];
+          const oldBase = existing.basePositions.get(cat)?.clone();
+          const nextComp = resolvedComponents[cat];
+
+          if (oldGrp) {
+            existing.root.remove(oldGrp);
+            activeGroups.delete(oldGrp);
+            // Animate outgoing component sliding away when replacing an existing part
+            if (
+              !reducedMotionRef.current &&
+              nextComp &&
+              oldBase &&
+              INSTALL_TRAVEL[cat] &&
+              changedSlots.includes(cat) &&
+              !controlsStateRef.current.exploded
+            ) {
+              existing.root.add(oldGrp);
+              retireAnimRef.current = {
+                slot: cat,
+                group: oldGrp,
+                basePos: oldBase,
+                startMs: performance.now(),
+              };
+            }
+          }
+
+          if (cat === 'GPU' && existing.gpuPowerCable) {
+            existing.root.remove(existing.gpuPowerCable);
+            existing.gpuPowerCable = null;
+          }
+
+          if (!nextComp) {
+            delete existing.slotGroups[cat];
+            existing.basePositions.delete(cat);
+            continue;
+          }
+
+          const key = makeSlotCacheKey(cat, nextComp.id);
+          let entry = cache.get(key);
+          if (entry) {
+            // LRU bump — instant O(1) cache hit (< 0.5 ms, zero geometry/material creation)
+            cache.delete(key);
+            cache.set(key, entry);
+          } else {
+            // Cold cache miss: build only this slot with minimal context, keeping all other 7 slots untouched
+            const minimal = {} as Record<ComponentCategory, ComponentDto | null>;
+            for (const c of CATEGORY_ORDER) minimal[c] = null;
+            minimal.CASE = resolvedComponents.CASE;
+            if (cat === 'MOTHERBOARD' || cat === 'MEMORY' || cat === 'STORAGE' || cat === 'GPU') {
+              minimal.MOTHERBOARD = resolvedComponents.MOTHERBOARD;
+            }
+            if (cat === 'GPU' || cat === 'PSU') {
+              minimal.PSU = resolvedComponents.PSU;
+            }
+            minimal[cat] = nextComp;
+
+            const temp = buildAssembledPC(minimal, palette);
+            const builtGrp = temp.slotGroups[cat];
+            const builtBase = temp.basePositions.get(cat)?.clone() ?? new THREE.Vector3();
+            const builtExp = temp.explodedOffsets[cat].clone();
+            const builtCable = cat === 'GPU' ? temp.gpuPowerCable : null;
+
+            if (builtGrp) {
+              temp.root.remove(builtGrp);
+              if (builtCable) temp.root.remove(builtCable);
+              const fans = collectSubtreeFans(builtGrp, temp.spinningFans);
+              const highlightMats = attachSlotHighlights(cat, builtGrp, palette);
+              entry = {
+                slot: cat,
+                group: builtGrp,
+                basePos: builtBase,
+                explodedOffset: builtExp,
+                fans,
+                gpuPowerCable: builtCable,
+                highlightMats,
+                dispose: () => {
+                  disposeObjectGeometries(builtGrp);
+                  if (builtCable) disposeObjectGeometries(builtCable);
+                  highlightMats.forEach((m) => m.dispose());
+                },
+              };
+              putCacheEntry(key, entry, activeGroups);
+            }
+            temp.dispose();
+          }
+
+          if (entry) {
+            entry.group.position.copy(entry.basePos);
+            entry.group.scale.setScalar(1);
+            existing.root.add(entry.group);
+            existing.slotGroups[cat] = entry.group;
+            existing.basePositions.set(cat, entry.basePos.clone());
+            existing.explodedOffsets[cat] = entry.explodedOffset.clone();
+            activeGroups.add(entry.group);
+            if (cat === 'GPU' && entry.gpuPowerCable) {
+              existing.root.add(entry.gpuPowerCable);
+              existing.gpuPowerCable = entry.gpuPowerCable;
+            }
+          }
+        }
+
+        // Rebuild spinningFans list cleanly from active case + active slot groups
+        const caseFans = existing.slotGroups.CASE
+          ? collectSubtreeFans(existing.slotGroups.CASE, existing.spinningFans)
+          : [];
+        const nextFans: THREE.Object3D[] = [...caseFans];
+        for (const cat of CATEGORY_ORDER) {
+          if (cat === 'CASE') continue;
+          const comp = resolvedComponents[cat];
+          if (!comp) continue;
+          const cached = cache.get(makeSlotCacheKey(cat, comp.id));
+          if (cached) nextFans.push(...cached.fans);
+        }
+        existing.spinningFans.length = 0;
+        existing.spinningFans.push(...nextFans);
+
+        palette.pruneLabels(existing.root, Array.from(cache.values(), (e) => e.group));
+        prevResolvedRef.current = resolvedComponents;
+        needsRenderRef.current = true;
+        return;
+      }
+      prevResolvedRef.current = resolvedComponents;
+      return;
+    }
+
+    // Full assembly rebuild (initial mount or CASE / motherboard form-factor change)
+    if (retireAnimRef.current && existing) {
+      existing.root.remove(retireAnimRef.current.group);
+      retireAnimRef.current = null;
+    }
+    if (existing) {
+      // Detach any cached slot groups before disposing the old root so cached geometries stay intact
+      const cachedGroupSet = new Set<THREE.Object3D>();
+      cache.forEach((e) => {
+        cachedGroupSet.add(e.group);
+        if (e.gpuPowerCable) cachedGroupSet.add(e.gpuPowerCable);
+      });
+      for (const child of [...existing.root.children]) {
+        if (cachedGroupSet.has(child)) existing.root.remove(child);
+      }
+      scene.remove(existing.root);
+      existing.dispose();
+    }
+
+    const assembled = buildAssembledPC(resolvedComponents, palette);
+    const activeGroups = new Set<THREE.Object3D>();
     for (const cat of CATEGORY_ORDER) {
       if (cat === 'CASE') continue;
       const grp = assembled.slotGroups[cat];
-      if (!grp) continue;
-      const cloneMap = new Map<THREE.MeshStandardMaterial, THREE.MeshStandardMaterial>();
-      const slotHighlights: THREE.MeshStandardMaterial[] = [];
-
-      grp.traverse((child) => {
-        if (!(child instanceof THREE.Mesh)) return;
-        const mat = child.material;
-        if (
-          !(mat instanceof THREE.MeshStandardMaterial) ||
-          mat === palette.accentEmissive ||
-          mat === palette.pumpDisplay ||
-          mat === palette.ramDiffuse ||
-          mat.emissiveMap ||
-          mat === palette.caseGlass
-        ) {
-          return;
-        }
-        let cloned = cloneMap.get(mat);
-        if (!cloned) {
-          cloned = mat.clone();
-          cloneMap.set(mat, cloned);
-          slotHighlights.push(cloned);
-          clonedForCleanup.push(cloned);
-        }
-        child.material = cloned;
-      });
-      grp.userData.highlightMats = slotHighlights;
+      const comp = resolvedComponents[cat];
+      if (!grp || !comp) continue;
+      const highlightMats = attachSlotHighlights(cat, grp, palette);
+      activeGroups.add(grp);
+      const key = makeSlotCacheKey(cat, comp.id);
+      if (!cache.has(key)) {
+        const cable = cat === 'GPU' ? assembled.gpuPowerCable : null;
+        putCacheEntry(
+          key,
+          {
+            slot: cat,
+            group: grp,
+            basePos: assembled.basePositions.get(cat)?.clone() ?? grp.position.clone(),
+            explodedOffset: assembled.explodedOffsets[cat].clone(),
+            fans: collectSubtreeFans(grp, assembled.spinningFans),
+            gpuPowerCable: cable,
+            highlightMats,
+            dispose: () => {
+              disposeObjectGeometries(grp);
+              if (cable) disposeObjectGeometries(cable);
+              highlightMats.forEach((m) => m.dispose());
+            },
+          },
+          activeGroups,
+        );
+      }
     }
 
+    palette.pruneLabels(assembled.root, Array.from(cache.values(), (e) => e.group));
     assembledRef.current = assembled;
+    prevResolvedRef.current = resolvedComponents;
     scene.add(assembled.root);
 
     // Scale studio floor contact shadow cleanly to match the active chassis footprint (Define 7 vs Torrent).
@@ -1235,10 +1738,6 @@ export const ForgeViewport3D: React.FC<ForgeViewport3DProps> = ({
     }
 
     needsRenderRef.current = true;
-
-    return () => {
-      clonedForCleanup.forEach((m) => m.dispose());
-    };
   }, [resolvedComponents]);
 
   if (webglError) {

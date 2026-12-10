@@ -26,7 +26,7 @@ export interface ForgeMaterialPalette {
   accentEmissive: THREE.MeshStandardMaterial;
   statusEmissiveConflict: THREE.MeshStandardMaterial;
   labels: Map<string, THREE.MeshStandardMaterial>;
-  pruneLabels: (root: THREE.Object3D) => void;
+  pruneLabels: (root: THREE.Object3D, extraRoots?: Iterable<THREE.Object3D>) => void;
   dispose: () => void;
 }
 
@@ -696,14 +696,20 @@ export function createForgeMaterialPalette(accentLighting: boolean): ForgeMateri
     accentEmissive,
     statusEmissiveConflict,
     labels,
-    pruneLabels: (root) => {
+    pruneLabels: (root, extraRoots) => {
       // The batched meshes keep their material, including when source mesh metadata is gone.
       const usedMaterials = new Set<THREE.Material>();
-      root.traverse((child) => {
-        if (!(child instanceof THREE.Mesh)) return;
-        if (Array.isArray(child.material)) child.material.forEach((material) => usedMaterials.add(material));
-        else usedMaterials.add(child.material);
-      });
+      const collect = (obj: THREE.Object3D) => {
+        obj.traverse((child) => {
+          if (!(child instanceof THREE.Mesh)) return;
+          if (Array.isArray(child.material)) child.material.forEach((material) => usedMaterials.add(material));
+          else usedMaterials.add(child.material);
+        });
+      };
+      collect(root);
+      if (extraRoots) {
+        for (const extra of extraRoots) collect(extra);
+      }
       for (const [key, label] of labels) {
         if (usedMaterials.has(label)) continue;
         releaseLabel(label);
