@@ -1,0 +1,44 @@
+# Докази тестування вимог PRD (FORGE Desktop, Electron + Java)
+
+Цей документ фіксує реальні результати автоматизованого наскрізного тестування (**Electron + локальний Spring Boot Java `forge-desktop-api`**) для всіх вимог `docs/PRD.md` (FR01–FR14) та відновлення після збою сервісу.
+
+## Середовище та команда прогону
+
+- **Дата прогону:** `2026-12-10`
+- **Стенд:** Linux (NVIDIA GeForce RTX 2070, Electron + реальний `desktop-api/target/forge-desktop-api-0.1.0-SNAPSHOT.jar`)
+- **Ізоляція:** кожен тест запускається з власною тимчасовою `FORGE_DATA_DIR`, `userDataDir` та `downloadDir`, без залежності від порядку виконання і без прихованих тестових хуків у релізному коді.
+- **Команди перевірки (`desktop/`):**
+  ```bash
+  npm run typecheck
+  npm test
+  npm run build
+  DISPLAY=:0 FORGE_API_JAR=../desktop-api/target/forge-desktop-api-0.1.0-SNAPSHOT.jar npx vitest run --config vitest.e2e.config.ts
+  ```
+- **Зведений результат:**
+  - `npm run typecheck` — **PASS**
+  - `npm test` (Vitest unit/integration) — **15/15 файлів, 137/137 тестів PASS**
+  - `npm run build` — **PASS**
+  - Реальний Electron + Java E2E (`vitest.e2e.config.ts`) — **6/6 файлів, 12/12 тестів PASS (~70 с)**
+
+---
+
+## Матриця відповідності: Вимога → Тест → Результат
+
+| Вимога | Пріоритет | Опис перевірки | Автоматизований тест / Підтвердження | Результат | Дата прогону |
+|---|---|---|---|---|---|
+| **FR01** | P0 | Встановлення та запуск Windows-додатка із вбудованою Java (без IDE та окремої Java) | **Поза автотестами** (Windows portable build & clean-machine smoke check; див. релізний архів `FORGE-portable-win-x64.zip` та `desktop/electron/javaApi.ts` `resolveLaunch` unit-тести у `src/__tests__/javaApi.test.ts`) | Поза E2E (підтверджено збіркою portable + unit-тестами запуску) | 2026-12-10 |
+| **FR02** | P0 | CRUD каталогу: створення, валідація ID та `https`, відхилення дубліката ID (409), редагування, збереження після перезапуску, видалення | `desktop/e2e/catalogAndSearch.e2e.test.ts` → *FR02: creates, validates (ID & https), rejects duplicate ID, edits, persists across restart, and deletes a component* | **PASS** | 2026-12-10 |
+| **FR03** | P0 | Текстовий пошук, ≥2 фільтри категорії (VRAM + довжина GPU), сортування (`power_desc`), «Приховати несумісні» | `desktop/e2e/catalogAndSearch.e2e.test.ts` → *FR03: combines text search, >=2 category filters, sort order, and compatibleOnly against real Java catalog* | **PASS** | 2026-12-10 |
+| **FR04** | P0 | «Мої збірки» (перейменування, дублювання, перемикання, видалення), експорт/імпорт JSON, пошкоджений JSON без псування збірки, перезапуск | `desktop/e2e/buildsAndLayouts.e2e.test.ts` → *FR04: renames, duplicates, switches, deletes in "Мої збірки", rejects corrupted JSON safely, and persists across restart*; `desktop/e2e/prdJourneys.e2e.test.ts` → *Journey 1* (експорт/імпорт JSON + холодний перезапуск) | **PASS** | 2026-12-10 |
+| **FR05** | P0 | Перевірка сумісності в Java-рушії: конфлікт сокетів (`CONFLICT`), показ сумісних альтернатив (`compatibleWith`), зняття конфлікту | `desktop/e2e/prdJourneys.e2e.test.ts` → *Journey 2 (Expert): selects incompatible CPU + Motherboard, sees real Java socket CONFLICT & alternatives, and switches layout without state loss* (+ Java JUnit тести в `core/`) | **PASS** | 2026-12-10 |
+| **FR06** | P0 | Багаторазове перемикання `Студія ↔ Робоча область` без втрати вибору, пошукового запиту та фільтрів | `desktop/e2e/buildsAndLayouts.e2e.test.ts` → *FR06: repeated Studio <-> Workspace switching preserves active selections, search query, and filters*; `desktop/e2e/prdJourneys.e2e.test.ts` → *Journey 2* | **PASS** | 2026-12-10 |
+| **FR07** | P0 | Інтерактивна 3D-сцена: обертання та зум мишею по canvas, клік по сцені, «Розбір», «Боковина»/«Скло», ракурси камери (перевірка через `aria-pressed` і 0 помилок консолі) | `desktop/e2e/studio3dAndMotion.e2e.test.ts` → *FR07: verifies 3D orbit drag, wheel zoom, canvas click, explode, side panel, and camera presets via UI state with zero console errors* | **PASS** | 2026-12-10 |
+| **FR08** | P0 | Гід новачка від початку до кінця, вкладка «Крок за кроком», пошук у глосарії, перемикання режимів `Новачок ↔ Експерт` | `desktop/e2e/guideBudgetPricesUpgrade.e2e.test.ts` → *FR08 & FR09: beginner guide end-to-end, glossary search, both modes, feasible budget, and "no solution" budget state*; `desktop/e2e/prdJourneys.e2e.test.ts` → *Journey 1* | **PASS** | 2026-12-10 |
+| **FR09** | P0 | Офлайн-підбір за бюджетом (досяжний бюджет + випадок «немає рішення» з чесним поясненням без вигаданих даних) | `desktop/e2e/guideBudgetPricesUpgrade.e2e.test.ts` → *FR08 & FR09* (5 000 ₴ → чесне пояснення; 190 000 ₴ → сумісна збірка); `desktop/e2e/prdJourneys.e2e.test.ts` → *Journey 1* | **PASS** | 2026-12-10 |
+| **FR10** | P0 | Імпорт CSV-файлу локальних цін: коректний CSV оновлює ціну, некоректний CSV показує помилку і зберігає попередні ціни | `desktop/e2e/guideBudgetPricesUpgrade.e2e.test.ts` → *FR10 & FR14: imports valid & malformed CSV prices atomically, and runs Upgrade advisor with limit, without limit, and empty state* | **PASS** | 2026-12-10 |
+| **FR11** | Бонус B2 | Локальний Qwen Copilot на RTX 2070 | **Поза автотестами** (відкладений бонус B2 за PRD v1.2, не входить до офлайн-релізу; архітектурні точки розширення задокументовані у `docs/PRD.md`) | Поза E2E (бонус B2) | 2026-12-10 |
+| **FR12** | Бонус B2 | Клієнт підключення / Cloudflare Tunnel (FR12a/b/c) | **Поза автотестами** (відкладений бонус B2 за PRD v1.2; офлайн-режим гарантовано `FORGE_NETWORK_ENABLED=false` у `src/__tests__/javaApi.test.ts`) | Поза E2E (бонус B2) | 2026-12-10 |
+| **FR13** | P1 | 3D-полірування та `reduced motion`: вимкнення анімацій (`data-reduced-motion="true"`, `transitionDuration <= 1 ms`) при збереженні повної працездатності дій | `desktop/e2e/studio3dAndMotion.e2e.test.ts` → *FR13: enables reduced motion, disables CSS animations, and confirms all core actions still work* (+ `src/__tests__/studioMotion.test.ts`) | **PASS** | 2026-12-10 |
+| **FR14** | P1 | Пропозиції апгрейду: запуск без ліміту, запуск із жорстким лімітом (100 ₴) та чесний порожній стан | `desktop/e2e/guideBudgetPricesUpgrade.e2e.test.ts` → *FR10 & FR14* (+ `src/__tests__/upgradeSuggestions.test.tsx`) | **PASS** | 2026-12-10 |
+| **Стійкість Java** | NFR | Аварійне завершення процесу Java (`SIGKILL`) → перезавантаження вікна відновлює сервіс із новим PID | `desktop/e2e/javaRecoveryAndErrors.e2e.test.ts` → *recovers automatically after killing the Java backend process and reloading the window* | **PASS** | 2026-12-10 |
+| **Екран помилки API** | NFR | Невірний шлях `FORGE_JAVA` → зрозумілий екран помилки з шляхом до `desktop-api.log`, «Копіювати шлях», «Спробувати ще раз», без витоку токена | `desktop/e2e/javaRecoveryAndErrors.e2e.test.ts` → *shows actionable Ukrainian error screen with log path and retry button when FORGE_JAVA is invalid* | **PASS** | 2026-12-10 |
