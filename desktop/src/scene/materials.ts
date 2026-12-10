@@ -414,8 +414,10 @@ export function createStudioEnvironment(renderer: THREE.WebGLRenderer): StudioEn
   makeSoftbox(8.5, 8.5, 0xe2ebfa, 0.96, [-6.2, 2.2, 4.2]);
   // Wide front-right neutral studio softbox — broad sheen across Define 7 / Focus 2 / Torrent front faces.
   makeSoftbox(9.5, 7.5, 0xeef3fa, 0.82, [6.2, 2.2, 4.0]);
-  // Low-elevation warm champagne rim strip (#FFE4BD) — grazes rear-left vertical edges without warming upward PSU shroud.
-  makeSoftbox(3.4, 4.0, OBSIDIAN_STAGE.rimColor, 1.15, [-6.0, 0.55, -4.8]);
+  // Rear-left cool titanium rim strip — keeps Front-view grazing reflection on PSU shroud & case floor pure graphite.
+  makeSoftbox(4.2, 5.4, 0xdfe8f6, 1.25, [-6.0, 0.75, -4.8]);
+  // Restrained high-elevation warm-neutral edge hint — subtle studio warmth on top/rear bezels without tinting the floor.
+  makeSoftbox(3.8, 3.6, 0xf2eae0, 0.68, [-4.6, 3.4, -5.2]);
   // Rear-right broad cool rim bank — clean silhouette separation on front-right bezel & intake slats.
   makeSoftbox(4.8, 7.6, 0xe4edff, 1.55, [6.0, 1.9, -3.6]);
   // Cool graphite floor bounce.
