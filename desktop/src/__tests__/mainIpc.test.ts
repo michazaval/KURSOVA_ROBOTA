@@ -95,3 +95,55 @@ it('retries Java after a synchronous packaged launch validation failure', async 
   expect(await api(event(ownUrl), healthRequest)).toMatchObject({ status: 200 });
   expect(electron.startJavaApi).toHaveBeenCalledOnce();
 });
+
+it('serves reloaded renderer frames against the running Java API without restarting or leaking tokens (#124)', async () => {
+  const { api } = await handlers(false);
+  const devUrl = 'http://localhost:5173/';
+
+  // Initial load health probe
+  const first = (await api(event(devUrl), healthRequest)) as { status: number; body: string };
+  expect(first.status).toBe(200);
+  expect(electron.startJavaApi).toHaveBeenCalledTimes(1);
+
+  // Simulated Ctrl+R / location.reload(): new main-frame sender at same origin
+  const reloaded = (await api(event(devUrl), healthRequest)) as { status: number; body: string };
+  expect(reloaded.status).toBe(200);
+  expect(electron.startJavaApi).toHaveBeenCalledTimes(1);
+  expect(reloaded.body).not.toMatch(/FORGE_API_TOKEN|X-Forge-Token/i);
+});
+
+it('recovers from a stale/dead Java handle on reload health probe (#124)', async () => {
+  const stop = vi.fn();
+  electron.startJavaApi
+    .mockResolvedValueOnce({
+      request: vi.fn().mockRejectedValueOnce(new Error('fetch failed: ECONNREFUSED X-Forge-Token=secret123')),
+      stop,
+    })
+    .mockResolvedValueOnce({ request: electron.request, stop: vi.fn() });
+
+  const { api } = await handlers(false);
+  const devUrl = 'http://localhost:5173/';
+
+  // Health probe after reload detects dead handle, stops it, respawns Java, and succeeds
+  const recovered = (await api(event(devUrl), healthRequest)) as { status: number; body: string };
+  expect(recovered.status).toBe(200);
+  expect(stop).toHaveBeenCalledOnce();
+  expect(electron.startJavaApi).toHaveBeenCalledTimes(2);
+});
+
+it('returns sanitized 503 error with logPath when Java fails to start and never leaks tokens (#124)', async () => {
+  electron.startJavaApi.mockRejectedValue(new Error('Startup failed FORGE_API_TOKEN=topsecret999'));
+  try {
+    const { api } = await handlers(false);
+    const devUrl = 'http://localhost:5173/';
+    const res = (await api(event(devUrl), healthRequest)) as { status: number; body: string };
+    expect(res.status).toBe(503);
+    const parsed = JSON.parse(res.body) as { code: string; detail: string; logPath?: string };
+    expect(parsed.code).toBe('java-unavailable');
+    expect(parsed.logPath).toContain('desktop-api.log');
+    expect(parsed.detail).not.toContain('topsecret999');
+    expect(parsed.detail).toContain('[REDACTED]');
+  } finally {
+    electron.startJavaApi.mockReset().mockResolvedValue({ request: electron.request });
+  }
+});

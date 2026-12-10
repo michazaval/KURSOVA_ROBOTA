@@ -78,21 +78,52 @@ async function invokeJavaBridge(req: {
   path: string;
   body?: unknown;
   contentType?: string;
+  signal?: AbortSignal;
+  timeoutMs?: number;
 }): Promise<NormalizedApiResponse | null> {
   const apiRequest = typeof window !== 'undefined' ? window.forgeBridge?.apiRequest : undefined;
-  if (!apiRequest) return null;
+  if (!apiRequest || req.signal?.aborted) return null;
   const serializedBody =
     req.body === undefined
       ? undefined
       : typeof req.body === 'string'
         ? req.body
         : JSON.stringify(req.body);
-  const res = await apiRequest({
+  const ipcPromise = apiRequest({
     method: req.method,
     path: req.path,
     body: serializedBody,
     contentType: req.contentType ?? (serializedBody !== undefined ? 'application/json' : undefined),
   });
+
+  const racePromises: Array<Promise<BridgeApiResponse>> = [ipcPromise];
+  let timeoutId: ReturnType<typeof setTimeout> | undefined;
+  let onAbort: (() => void) | undefined;
+
+  if (typeof req.timeoutMs === 'number' && req.timeoutMs > 0) {
+    racePromises.push(
+      new Promise<BridgeApiResponse>((_, reject) => {
+        timeoutId = setTimeout(() => reject(new Error('BRIDGE_TIMEOUT')), req.timeoutMs);
+      }),
+    );
+  }
+  if (req.signal) {
+    racePromises.push(
+      new Promise<BridgeApiResponse>((_, reject) => {
+        onAbort = () => reject(new Error('BRIDGE_ABORTED'));
+        req.signal!.addEventListener('abort', onAbort, { once: true });
+      }),
+    );
+  }
+
+  let res: BridgeApiResponse;
+  try {
+    res = racePromises.length === 1 ? await ipcPromise : await Promise.race(racePromises);
+  } finally {
+    if (timeoutId !== undefined) clearTimeout(timeoutId);
+    if (req.signal && onAbort) req.signal.removeEventListener('abort', onAbort);
+  }
+
   return {
     ok: res.status >= 200 && res.status < 300,
     status: res.status,
@@ -532,21 +563,83 @@ export async function openSafeExternalUrl(
   return { ok: false, reason: 'NO_WINDOW' };
 }
 
+export interface JavaHealthProbeResult {
+  ok: boolean;
+  detailUk?: string;
+  logPath?: string;
+  timedOut?: boolean;
+}
+
+export const JAVA_BOOT_TIMEOUT_MS = 15_000;
+
+/**
+ * Probes Claude's local desktop-api health (`GET /api/v1/health`) via Electron IPC proxy with a finite timeout,
+ * returning structured Ukrainian error details and optional log path without exposing auth tokens.
+ */
+export async function probeLocalJavaCoreDetailed(
+  externalSignal?: AbortSignal,
+  timeoutMs = JAVA_BOOT_TIMEOUT_MS,
+): Promise<JavaHealthProbeResult> {
+  if (externalSignal?.aborted) return { ok: false };
+  try {
+    const res = await invokeJavaBridge({
+      method: 'GET',
+      path: '/api/v1/health',
+      signal: externalSignal,
+      timeoutMs,
+    });
+    if (!res || externalSignal?.aborted) {
+      return {
+        ok: false,
+        detailUk: 'Міст застосунку недоступний — запустіть FORGE через десктопну програму.',
+      };
+    }
+    if (!res.ok) {
+      try {
+        const errObj = JSON.parse(res.bodyText) as { detail?: unknown; logPath?: unknown };
+        return {
+          ok: false,
+          detailUk:
+            typeof errObj.detail === 'string' && errObj.detail.trim().length > 0
+              ? errObj.detail.trim()
+              : `Локальний сервіс відповів помилкою (HTTP ${res.status}).`,
+          logPath:
+            typeof errObj.logPath === 'string' && errObj.logPath.trim().length > 0
+              ? errObj.logPath.trim()
+              : undefined,
+        };
+      } catch {
+        return {
+          ok: false,
+          detailUk: `Локальний сервіс відповів помилкою (HTTP ${res.status}).`,
+        };
+      }
+    }
+    const data = JSON.parse(res.bodyText) as { status?: unknown; apiVersion?: unknown };
+    const validVersion = data.apiVersion === '1' || data.apiVersion === 1;
+    if (data.status === 'UP' && validVersion) {
+      return { ok: true };
+    }
+    return { ok: false, detailUk: 'Локальний сервіс повернув несподіваний статус готовності.' };
+  } catch (err) {
+    if (err instanceof Error && err.message === 'BRIDGE_TIMEOUT') {
+      return {
+        ok: false,
+        timedOut: true,
+        detailUk: `Сервіс не відповів протягом ${Math.round(timeoutMs / 1000)} секунд.`,
+      };
+    }
+    return { ok: false };
+  }
+}
+
 /**
  * Probes Claude's local desktop-api health (`GET /api/v1/health`) via Electron IPC proxy.
  * Per PR #6 `HealthController.java`, requires `status === "UP"` and `apiVersion === "1"` (or `1`).
  */
 export async function probeLocalJavaCore(externalSignal?: AbortSignal): Promise<boolean> {
-  if (externalSignal?.aborted) return false;
-  try {
-    const res = await invokeJavaBridge({ method: 'GET', path: '/api/v1/health' });
-    if (!res || !res.ok || externalSignal?.aborted) return false;
-    const data = JSON.parse(res.bodyText) as { status?: unknown; apiVersion?: unknown };
-    const validVersion = data.apiVersion === '1' || data.apiVersion === 1;
-    return data.status === 'UP' && validVersion;
-  } catch {
-    return false;
-  }
+  const res = await probeLocalJavaCoreDetailed(externalSignal);
+  return res.ok;
 }
 
 /**

@@ -47,14 +47,14 @@ describe('FORGE Desktop UI Integration (PRD v1.2 Offline Release)', () => {
 
     await waitFor(() => {
       expect(screen.getByRole('alert')).toBeTruthy();
-      expect(screen.getByText(/Локальний сервіс Java Core недоступний/i)).toBeTruthy();
+      expect(screen.getByText(/Локальний сервіс FORGE недоступний/i)).toBeTruthy();
     });
 
     expect(screen.queryByText(/RTX 4070/i)).toBeNull();
     expect(screen.queryByText(/DEMO_FIXTURE/i)).toBeNull();
 
     mock.setAvailable(true);
-    fireEvent.click(screen.getByRole('button', { name: /Повторити підключення/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Спробувати ще раз/i }));
 
     await waitFor(() => {
       expect(screen.getByTestId('mock-viewport-3d')).toBeTruthy();
@@ -158,12 +158,12 @@ describe('FORGE Desktop UI Integration (PRD v1.2 Offline Release)', () => {
 
     await waitFor(() => {
       expect(screen.getByRole('alert')).toBeTruthy();
-      expect(screen.getByText(/Локальний сервіс Java Core недоступний/i)).toBeTruthy();
+      expect(screen.getByText(/Локальний сервіс FORGE недоступний/i)).toBeTruthy();
     });
 
     // Bring Java back and click Retry
     mock.setAvailable(true);
-    fireEvent.click(screen.getByRole('button', { name: /Повторити підключення/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Спробувати ще раз/i }));
 
     await waitFor(() => {
       expect(screen.getByTestId('mock-viewport-3d')).toBeTruthy();

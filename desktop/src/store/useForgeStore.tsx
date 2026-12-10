@@ -53,7 +53,7 @@ import {
   importJavaPricesCsv,
   loadJavaCatalog,
   loadJavaLocalPrices,
-  probeLocalJavaCore,
+  probeLocalJavaCoreDetailed,
   readPersistedBuildView,
   type PersistedBuildView,
   requestJavaRecommendation,
@@ -100,6 +100,7 @@ interface ForgeStateContextValue {
 
   javaApiState: JavaApiState;
   javaApiErrorUk: string | null;
+  javaApiLogPath: string | null;
   retryJavaConnection: () => void;
 
   catalog: ComponentDto[];
@@ -412,6 +413,7 @@ export const ForgeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   const [javaApiState, setJavaApiState] = useState<JavaApiState>('connecting');
   const [javaApiErrorUk, setJavaApiErrorUk] = useState<string | null>(null);
+  const [javaApiLogPath, setJavaApiLogPath] = useState<string | null>(null);
   const [connectionAttempt, setConnectionAttempt] = useState<number>(0);
 
   const [catalog, setCatalog] = useState<ComponentDto[]>([]);
@@ -529,78 +531,95 @@ export const ForgeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     const controller = new AbortController();
     setJavaApiState('connecting');
     setJavaApiErrorUk(null);
+    setJavaApiLogPath(null);
 
     void (async () => {
-      const alive = await probeLocalJavaCore(controller.signal);
-      if (controller.signal.aborted) return;
-      if (!alive) {
+      try {
+        const probe = await probeLocalJavaCoreDetailed(controller.signal);
+        if (controller.signal.aborted) return;
+        if (!probe.ok) {
+          setCatalog([]);
+          setValidation(null);
+          setRemoteSyncState(null);
+          setJavaCompatibleState(null);
+          setJavaApiLogPath(probe.logPath ?? null);
+          setJavaApiState('unavailable');
+          setJavaApiErrorUk(
+            probe.detailUk ??
+              'Локальний сервіс FORGE не відповів. Перевірте файли програми та спробуйте ще раз.',
+          );
+          return;
+        }
+
+        const catalogRes = await loadJavaCatalog(controller.signal);
+        if (controller.signal.aborted) return;
+        if (!catalogRes.ok) {
+          setCatalog([]);
+          setValidation(null);
+          setRemoteSyncState(null);
+          setJavaCompatibleState(null);
+          setJavaApiState('unavailable');
+          setJavaApiErrorUk(catalogRes.errorUk);
+          return;
+        }
+
+        const items = catalogRes.items;
+        setCatalog(items);
+
+        // Load authoritative LOCAL prices directly from Java `GET /api/v1/prices` (FR10 / P1-3)
+        const javaPricesRes = await loadJavaLocalPrices(controller.signal);
+        if (controller.signal.aborted) return;
+        if (javaPricesRes.ok) {
+          setLocalPrices(javaPricesRes.records);
+        }
+
+        const current = buildRef.current;
+        if (current.id === STARTUP_BUILD_ID && isUntouchedDraft(current) && items.length > 0) {
+          const recRes = await requestJavaRecommendation('BALANCED', null, controller.signal);
+          if (controller.signal.aborted) return;
+          if (buildRef.current.id !== current.id || !isUntouchedDraft(buildRef.current)) {
+            setJavaApiState('ready');
+            setJavaApiErrorUk(null);
+            return;
+          }
+          if (recRes.ok && recRes.data.entries.length > 0) {
+            const starterEntries = recRes.data.entries;
+            const starterSlots = entriesToSlots(starterEntries);
+            const nowIso = new Date().toISOString();
+            const starterName = 'Стартова збірка FORGE';
+            setCommittedBuildName(starterName);
+            setBuild((prev) => {
+              if (!isUntouchedDraft(prev)) return prev;
+              return {
+                ...prev,
+                id: 'build-forge-starter-01',
+                name: starterName,
+                updatedAt: nowIso,
+                slots: starterSlots,
+                entries: starterEntries,
+                manualPrices: pruneManualPrices(prev.manualPrices, starterEntries),
+              };
+            });
+          } else {
+            showToast('Стартову збірку не підібрано. Додайте компоненти або повторіть підбір у гіді.');
+          }
+        }
+
+        setJavaApiState('ready');
+        setJavaApiErrorUk(null);
+      } catch (err) {
+        if (controller.signal.aborted) return;
         setCatalog([]);
         setValidation(null);
         setRemoteSyncState(null);
         setJavaCompatibleState(null);
         setJavaApiState('unavailable');
         setJavaApiErrorUk(
-          'Локальний сервіс сумісності FORGE (Java Core / desktop-api на 127.0.0.1) недоступний. Переконайтеся, що desktop-api запущений, та повторіть підключення.',
+          err instanceof Error && err.message
+            ? `Помилка ініціалізації локального сервісу: ${err.message}`
+            : 'Не вдалося завершити підключення до локального сервісу FORGE.',
         );
-        return;
       }
-
-      const catalogRes = await loadJavaCatalog(controller.signal);
-      if (controller.signal.aborted) return;
-      if (!catalogRes.ok) {
-        setCatalog([]);
-        setValidation(null);
-        setRemoteSyncState(null);
-        setJavaCompatibleState(null);
-        setJavaApiState('unavailable');
-        setJavaApiErrorUk(catalogRes.errorUk);
-        return;
-      }
-
-      const items = catalogRes.items;
-      setCatalog(items);
-
-      // Load authoritative LOCAL prices directly from Java `GET /api/v1/prices` (FR10 / P1-3)
-      const javaPricesRes = await loadJavaLocalPrices(controller.signal);
-      if (controller.signal.aborted) return;
-      if (javaPricesRes.ok) {
-        setLocalPrices(javaPricesRes.records);
-      }
-
-      const current = buildRef.current;
-      if (current.id === STARTUP_BUILD_ID && isUntouchedDraft(current) && items.length > 0) {
-        const recRes = await requestJavaRecommendation('BALANCED', null, controller.signal);
-        if (controller.signal.aborted) return;
-        if (buildRef.current.id !== current.id || !isUntouchedDraft(buildRef.current)) {
-          setJavaApiState('ready');
-          setJavaApiErrorUk(null);
-          return;
-        }
-        if (recRes.ok && recRes.data.entries.length > 0) {
-          const starterEntries = recRes.data.entries;
-          const starterSlots = entriesToSlots(starterEntries);
-          const nowIso = new Date().toISOString();
-          const starterName = 'Стартова збірка FORGE';
-          setCommittedBuildName(starterName);
-          setBuild((prev) => {
-            if (!isUntouchedDraft(prev)) return prev;
-            return {
-              ...prev,
-              id: 'build-forge-starter-01',
-              name: starterName,
-              updatedAt: nowIso,
-              slots: starterSlots,
-              entries: starterEntries,
-              manualPrices: pruneManualPrices(prev.manualPrices, starterEntries),
-            };
-          });
-        } else {
-          showToast('Стартову збірку не підібрано. Додайте компоненти або повторіть підбір у гіді.');
-        }
-      }
-
-      setJavaApiState('ready');
-      setJavaApiErrorUk(null);
     })();
 
     return () => controller.abort();
@@ -1420,6 +1439,7 @@ export const ForgeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       dismissIntro,
       javaApiState,
       javaApiErrorUk,
+      javaApiLogPath,
       retryJavaConnection,
       catalog,
       reloadCatalog,
@@ -1494,6 +1514,7 @@ export const ForgeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       dismissIntro,
       javaApiState,
       javaApiErrorUk,
+      javaApiLogPath,
       retryJavaConnection,
       catalog,
       reloadCatalog,

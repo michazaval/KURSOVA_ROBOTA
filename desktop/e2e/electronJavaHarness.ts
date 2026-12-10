@@ -487,10 +487,10 @@ export async function waitForForgeReady(session: ForgeE2ESession): Promise<void>
       if (introSkip) introSkip.click();
 
       const bodyText = document.body?.innerText || '';
-      if (bodyText.includes('Локальний сервіс Java Core недоступний')) {
+      if (document.querySelector('[data-testid="forge-api-unavailable"]') || bodyText.includes('Локальний сервіс FORGE недоступний')) {
         return { ready: false, fatal: 'Java Core unavailable in UI: ' + bodyText.slice(0, 400) };
       }
-      if (bodyText.includes('Підключення до локального Java Core')) return null;
+      if (document.querySelector('[data-testid="forge-api-connecting"]') || bodyText.includes('Запуск локального сервісу FORGE')) return null;
 
       const hasBridge = typeof window.forgeBridge?.apiRequest === 'function';
       const hasBuildRail = Boolean(document.querySelector('aside[aria-label="Склад збірки ПК"]'));
@@ -504,7 +504,7 @@ export async function waitForForgeReady(session: ForgeE2ESession): Promise<void>
         }
         return null;
       }
-      if (diagText.includes('Синхронізація збірки з локальним Java Core')) return null;
+      if (diagText.includes('Синхронізація збірки')) return null;
       return { ready: true };
     })()`,
     45_000,

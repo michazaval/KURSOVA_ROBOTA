@@ -158,9 +158,9 @@ describe('javaApi bridge', () => {
     await expect(
       startJavaApi({ command: process.execPath, args: ['-e', "console.log('FORGE_API_FAILED reason=Boom'); setTimeout(()=>{},5000)"] }, 5000),
     ).rejects.toThrow(/Boom/);
-    await expect(startJavaApi({ command: process.execPath, args: ['-e', 'process.exit(3)'] }, 5000)).rejects.toThrow(/code 3/);
-    await expect(startJavaApi({ command: 'definitely-not-a-binary-xyz', args: [] }, 5000)).rejects.toThrow(/Cannot start/);
-    await expect(startJavaApi({ command: process.execPath, args: ['-e', 'setTimeout(()=>{},5000)'] }, 300)).rejects.toThrow(/did not start/);
+    await expect(startJavaApi({ command: process.execPath, args: ['-e', 'process.exit(3)'] }, 5000)).rejects.toThrow(/кодом 3|code 3/);
+    await expect(startJavaApi({ command: 'definitely-not-a-binary-xyz', args: [] }, 5000)).rejects.toThrow(/Не вдалося запустити|Cannot start/);
+    await expect(startJavaApi({ command: process.execPath, args: ['-e', 'setTimeout(()=>{},5000)'] }, 300)).rejects.toThrow(/не запустився|did not start/);
   });
 
   it('sends exact UTF-8 Content-Length, enforces FORGE_NETWORK_ENABLED=false, and notifies onExit after ready', async () => {

@@ -921,7 +921,13 @@ export const WorkspaceView: React.FC = () => {
                                   : `${effPrice.seller ?? 'Ринок'} · ${formatObservedAt(effPrice.timestamp)}`}
                           </span>
                           <span className="rounded-[var(--radius-xs)] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-1.5 py-0.5 text-[12px] text-[var(--text-secondary)]">
-                            {effPrice.source}
+                            {effPrice.source === 'LOCAL'
+                              ? 'Файл цін'
+                              : effPrice.source === 'MANUAL'
+                                ? 'Вручну'
+                                : effPrice.source === 'LIVE'
+                                  ? 'Онлайн'
+                                  : 'Без ціни'}
                             {effPrice.source === 'LIVE' && effPrice.availabilityNoteUk
                               ? ` · ${effPrice.availabilityNoteUk}`
                               : ''}

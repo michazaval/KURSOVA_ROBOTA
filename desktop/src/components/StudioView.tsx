@@ -398,7 +398,7 @@ export const StudioView: React.FC = () => {
                 >
                   <div className="flex min-w-0 items-center gap-2.5">
                     <div
-                      className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-[6px] border transition-colors duration-150 ${
+                      className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-[var(--radius-xs)] border transition-colors duration-150 ${
                         isSelected
                           ? 'border-[var(--accent-border)] bg-[var(--bg-canvas)] text-[var(--accent)]'
                           : 'border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] group-hover:text-[var(--text-primary)]'
@@ -416,7 +416,7 @@ export const StudioView: React.FC = () => {
                           {CATEGORY_META[cat].labelUk}
                         </span>
                         {catQty > 1 && (
-                          <span className="rounded-[6px] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-1 font-mono text-[12px] text-[var(--accent)]">
+                          <span className="rounded-[var(--radius-xs)] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-1 font-mono text-[12px] text-[var(--accent)]">
                             ×{catQty}
                           </span>
                         )}
@@ -714,7 +714,7 @@ export const StudioView: React.FC = () => {
                         </span>
                         <div className="flex shrink-0 items-center gap-1.5">
                           <span
-                            className={`shrink-0 whitespace-nowrap rounded-[6px] px-1.5 py-0.5 font-mono text-[12px] ${
+                            className={`shrink-0 whitespace-nowrap rounded-[var(--radius-xs)] px-1.5 py-0.5 font-mono text-[12px] ${
                               currentPrice.source === 'STALE'
                                 ? 'bg-amber-500/15 text-amber-200'
                                 : currentPrice.source === 'LIVE'
@@ -732,7 +732,7 @@ export const StudioView: React.FC = () => {
                             onClick={() => selectComponent(selectedSlot, null)}
                             aria-label={`Очистити слот ${CATEGORY_META[selectedSlot].labelUk}`}
                             title="Прибрати компонент зі слота"
-                            className="flex h-7 w-7 items-center justify-center rounded-[6px] text-[var(--text-muted)] transition-colors hover:bg-[var(--bg-canvas)] hover:text-red-300"
+                            className="flex h-7 w-7 items-center justify-center rounded-[var(--radius-xs)] text-[var(--text-muted)] transition-colors hover:bg-[var(--bg-canvas)] hover:text-red-300"
                           >
                             <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                           </button>
@@ -843,7 +843,7 @@ export const StudioView: React.FC = () => {
                             }}
                             aria-label={`Скинути ручну ціну для ${currentComponent.name}`}
                             title="Скинути ручну ціну"
-                            className="flex h-7 w-7 items-center justify-center rounded-[6px] text-[var(--text-muted)] transition-colors hover:bg-[var(--bg-canvas)] hover:text-[var(--text-primary)]"
+                            className="flex h-7 w-7 items-center justify-center rounded-[var(--radius-xs)] text-[var(--text-muted)] transition-colors hover:bg-[var(--bg-canvas)] hover:text-[var(--text-primary)]"
                           >
                             <X className="h-3.5 w-3.5" aria-hidden="true" />
                           </button>
@@ -883,7 +883,7 @@ export const StudioView: React.FC = () => {
                                         type="button"
                                         onClick={() => void handleOpenOfferUrl(row.url!)}
                                         aria-label={`Відкрити пропозицію ${row.seller}`}
-                                        className="flex h-7 w-7 items-center justify-center rounded-[6px] text-[var(--text-muted)] transition-colors hover:bg-[var(--bg-surface)] hover:text-[var(--accent)]"
+                                        className="flex h-7 w-7 items-center justify-center rounded-[var(--radius-xs)] text-[var(--text-muted)] transition-colors hover:bg-[var(--bg-surface)] hover:text-[var(--accent)]"
                                       >
                                         <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
                                       </button>
@@ -1062,7 +1062,7 @@ export const StudioView: React.FC = () => {
 
           {/* Quiet FR07 Approximate-Geometry Note inside Inspector Footer */}
           <div
-            title="3D-модель є орієнтовною візуалізацією габаритів та розташування вузлів (FR07), а не інженерним CAD-кресленням виробника."
+            title="3D-модель є орієнтовною візуалізацією габаритів та розташування вузлів, а не інженерним CAD-кресленням виробника."
             className="flex items-center justify-between gap-2 border-t border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3.5 py-2 text-[13px] text-[var(--text-muted)] xl:px-4"
           >
             <span className="flex min-w-0 items-center gap-1.5 truncate">
@@ -1073,7 +1073,7 @@ export const StudioView: React.FC = () => {
               type="button"
               onClick={() => setLayout('workspace')}
               title="Перейти до Робочої області (Alt+2)"
-              className="shrink-0 rounded-[6px] px-1.5 py-0.5 font-mono text-[12px] text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-surface)] hover:text-[var(--text-primary)]"
+              className="shrink-0 rounded-[var(--radius-xs)] px-1.5 py-0.5 font-mono text-[12px] text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-surface)] hover:text-[var(--text-primary)]"
             >
               <span className="hidden xl:inline">Каталог · </span>Alt+2
             </button>

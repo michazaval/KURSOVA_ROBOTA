@@ -31,7 +31,7 @@ describe('Ukrainian Error & Empty States (#67)', () => {
     render(<App />);
 
     await waitFor(() => {
-      expect(screen.getByText(/Локальний сервіс Java Core недоступний/i)).toBeTruthy();
+      expect(screen.getByText(/Локальний сервіс FORGE недоступний/i)).toBeTruthy();
     });
     expect(screen.getByText(/Що перевірити:/i)).toBeTruthy();
     expect(screen.getByText(/jre\/ та файл api\/forge-desktop-api\.jar/i)).toBeTruthy();
@@ -39,7 +39,7 @@ describe('Ukrainian Error & Empty States (#67)', () => {
     expect(screen.queryByText(/AMD Ryzen 7 7800X3D/i)).toBeNull();
 
     mock.setAvailable(true);
-    fireEvent.click(screen.getByRole('button', { name: /Повторити підключення/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Спробувати ще раз/i }));
 
     await waitFor(() => {
       expect(screen.getByText(/Каталог і порівняння/i)).toBeTruthy();
@@ -308,5 +308,41 @@ describe('Ukrainian Error & Empty States (#67)', () => {
     const optimal = describeNoUpgradeState({});
     expect(optimal.titleUk).toMatch(/не знайдено/i);
     expect(optimal.nextActionUk).toMatch(/каталогу/i);
+  });
+
+  it('displays logPath on API error screen and times out cleanly instead of hanging (#124)', async () => {
+    window.forgeBridge = {
+      platform: 'linux',
+      openExternalUrl: async () => ({ ok: true }),
+      apiRequest: async () => ({
+        status: 503,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          code: 'java-unavailable',
+          detail: 'Failed to launch bundled JRE',
+          logPath: '/tmp/forge-test/logs/desktop-api.log',
+        }),
+      }),
+    };
+
+    render(<App />);
+    await waitFor(() => {
+      expect(screen.getByTestId('forge-api-unavailable')).toBeTruthy();
+    });
+    expect(screen.getByText(/Локальний сервіс FORGE недоступний/i)).toBeTruthy();
+    expect(screen.getByText('/tmp/forge-test/logs/desktop-api.log')).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Спробувати ще раз/i })).toBeTruthy();
+
+    // Verify probeLocalJavaCoreDetailed times out cleanly instead of hanging forever
+    const { probeLocalJavaCoreDetailed } = await import('../data/apiClient');
+    window.forgeBridge = {
+      platform: 'linux',
+      openExternalUrl: async () => ({ ok: true }),
+      apiRequest: () => new Promise(() => {}),
+    };
+    const timedOut = await probeLocalJavaCoreDetailed(undefined, 40);
+    expect(timedOut.ok).toBe(false);
+    expect(timedOut.timedOut).toBe(true);
+    expect(timedOut.detailUk).toMatch(/не відповів протягом/i);
   });
 });

@@ -204,11 +204,11 @@ export const DiagnosticsPanel: React.FC<{ compact?: boolean }> = ({ compact = fa
                 className="h-4 w-4 shrink-0 animate-spin text-[var(--accent)]"
                 aria-hidden="true"
               />
-              <span>Синхронізація збірки з локальним Java Core…</span>
+              <span>Синхронізація збірки…</span>
             </div>
             <div className="flex flex-col gap-2" aria-hidden="true">
-              <div className="h-3.5 w-3/4 animate-pulse rounded-[6px] bg-white/[0.08] motion-reduce:animate-none" />
-              <div className="h-3.5 w-1/2 animate-pulse rounded-[6px] bg-white/[0.06] motion-reduce:animate-none" />
+              <div className="forge-skeleton h-3.5 w-3/4 rounded-[var(--radius-xs)]" />
+              <div className="forge-skeleton h-3.5 w-1/2 rounded-[var(--radius-xs)]" />
             </div>
           </div>
         )}
@@ -338,7 +338,7 @@ export const DiagnosticsPanel: React.FC<{ compact?: boolean }> = ({ compact = fa
                         {issue.affectedSlots.map((slot) => (
                           <span
                             key={slot}
-                            className="rounded-[6px] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-1.5 py-0.5 font-mono text-[12px] uppercase text-[var(--text-secondary)]"
+                            className="rounded-[var(--radius-xs)] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-1.5 py-0.5 font-mono text-[12px] uppercase text-[var(--text-secondary)]"
                           >
                             {CATEGORY_META[slot].shortUk}
                           </span>

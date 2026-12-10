@@ -229,8 +229,8 @@ export function BuildLibraryDialog({ onClose }: { onClose: () => void }) {
                     <span>Завантаження збірок…</span>
                   </div>
                   <div className="flex flex-col gap-2" aria-hidden="true">
-                    <div className="forge-surface h-16 animate-pulse motion-reduce:animate-none" />
-                    <div className="forge-surface h-16 animate-pulse opacity-70 motion-reduce:animate-none" />
+                    <div className="forge-skeleton h-16" />
+                    <div className="forge-skeleton h-16 opacity-70" />
                   </div>
                 </div>
               )}

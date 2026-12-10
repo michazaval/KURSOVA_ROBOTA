@@ -6,6 +6,7 @@
  * WCAG 2.1 AA contrast >= 5.5:1 across all text & status tokens.
  */
 :root {
+  color-scheme: dark;
   --bg-canvas: #14161b;
   --bg-elevated: #232731;
   --bg-surface: #2a2f3a;
