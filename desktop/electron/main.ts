@@ -3,7 +3,9 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { app, BrowserWindow, ipcMain, Menu, session, shell, type IpcMainInvokeEvent } from 'electron';
 import {
   isAllowedApiPath,
+  isDeadOrConnectionError,
   resolveLaunch,
+  sanitizeJavaLogText,
   START_TIMEOUT_MS,
   startJavaApi,
   type ApiRequest,
@@ -36,12 +38,21 @@ let javaApi: JavaApi | undefined;
 let javaStartError: string | null = null;
 let javaStartPromise: Promise<void> | null = null;
 
+function resolveDataDir(): string {
+  return process.env.FORGE_DATA_DIR ?? path.join(app.getPath('userData'), 'data');
+}
+
+function resolveJavaLogPath(): string {
+  return path.join(resolveDataDir(), 'logs', 'desktop-api.log');
+}
+
 async function ensureJavaApiStarted(): Promise<void> {
   if (javaApi) return;
   if (javaStartPromise) return javaStartPromise;
   javaStartPromise = (async () => {
     try {
-      const dataDir = process.env.FORGE_DATA_DIR ?? path.join(app.getPath('userData'), 'data');
+      const dataDir = resolveDataDir();
+      const logPath = resolveJavaLogPath();
       const launched = await startJavaApi(
         resolveLaunch({
           appDir: path.dirname(app.getPath('exe')),
@@ -55,15 +66,16 @@ async function ensureJavaApiStarted(): Promise<void> {
           // Clear stale reference on unexpected exit so in-app Retry can respawn Java (P1-2)
           if (javaApi === launched) {
             javaApi = undefined;
-            javaStartError = `Локальний Java-сервіс несподівано завершився (код ${code ?? 'unknown'}).`;
+            javaStartError = `Локальний сервіс несподівано завершився (код ${code ?? 'unknown'}).`;
           }
         },
+        logPath,
       );
       javaApi = launched;
       javaStartError = null;
     } catch (err) {
       javaApi = undefined;
-      javaStartError = err instanceof Error ? err.message : String(err);
+      javaStartError = sanitizeJavaLogText(err instanceof Error ? err.message : String(err));
     }
   })();
   try {
@@ -202,8 +214,10 @@ app.whenReady().then(async () => {
       return { status: 400, contentType: 'application/json', body: '{"code":"bridge-rejected"}' };
     }
 
-    // Allow in-app "Повторити підключення" to retry starting Java if initial launch failed
-    if (!javaApi && method === 'GET' && apiPath === '/api/v1/health' && (!isSmokeTest || smokeWithJava)) {
+    const isHealthProbe = method === 'GET' && apiPath === '/api/v1/health';
+
+    // Allow in-app "Спробувати ще раз" and renderer reloads to wait for or retry starting Java
+    if (!javaApi && isHealthProbe && (!isSmokeTest || smokeWithJava)) {
       await ensureJavaApiStarted();
     }
 
@@ -213,23 +227,78 @@ app.whenReady().then(async () => {
         contentType: 'application/json',
         body: JSON.stringify({
           code: 'java-unavailable',
-          detail: javaStartError ?? 'Локальний Java-сервіс не запущено.',
+          detail: javaStartError ?? 'Локальний сервіс FORGE не запущено.',
+          logPath: resolveJavaLogPath(),
         }),
       };
     }
 
-    try {
-      return await javaApi.request({
+    const forwardRequest = () =>
+      javaApi!.request({
         method,
         path: apiPath,
         body: typeof req.body === 'string' ? req.body : undefined,
         contentType: typeof req.contentType === 'string' ? req.contentType : undefined,
       });
+
+    try {
+      return await forwardRequest();
     } catch (err) {
+      // On reload/health probe, only stop & respawn if the Java process is actually dead or refused connection.
+      // Never kill a live, slow-responding process on timeout.
+      if (isHealthProbe && (!isSmokeTest || smokeWithJava)) {
+        if (!isDeadOrConnectionError(err, javaApi)) {
+          return {
+            status: 504,
+            contentType: 'application/json',
+            body: JSON.stringify({
+              code: 'bridge-timeout',
+              detail: 'Локальний сервіс ще відповідає — спробуйте ще раз за кілька секунд.',
+              logPath: resolveJavaLogPath(),
+            }),
+          };
+        }
+        const stale = javaApi;
+        javaApi = undefined;
+        try {
+          stale?.stop();
+        } catch {
+          // Ignore stop errors on dead child
+        }
+        await ensureJavaApiStarted();
+        if (javaApi) {
+          try {
+            return await forwardRequest();
+          } catch (retryErr) {
+            return {
+              status: 502,
+              contentType: 'application/json',
+              body: JSON.stringify({
+                code: 'bridge-error',
+                detail: sanitizeJavaLogText(retryErr instanceof Error ? retryErr.message : String(retryErr)),
+                logPath: resolveJavaLogPath(),
+              }),
+            };
+          }
+        }
+        return {
+          status: 503,
+          contentType: 'application/json',
+          body: JSON.stringify({
+            code: 'java-unavailable',
+            detail: javaStartError ?? sanitizeJavaLogText(err instanceof Error ? err.message : String(err)),
+            logPath: resolveJavaLogPath(),
+          }),
+        };
+      }
       return {
         status: 502,
         contentType: 'application/json',
-        body: JSON.stringify({ code: 'bridge-error', detail: String(err) }),
+        body: JSON.stringify({
+          code: 'bridge-error',
+          detail: sanitizeJavaLogText(err instanceof Error ? err.message : String(err)),
+          logPath: resolveJavaLogPath(),
+        }),
       };
     }
   });

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { batchStaticMeshes, buildAssembledPC } from '../scene/components3d';
+import { batchStaticMeshes, buildAssembledPC, caseDims } from '../scene/components3d';
 import { createForgeMaterialPalette } from '../scene/materials';
 import { pickStarterSlotsFromCatalog } from '../data/buildSchema';
 import { formatIsoDateShortUk } from '../data/localPrices';
@@ -151,20 +151,25 @@ describe('FR13 / NFR01 Ultra 3D Static Draw-Call Batching & Scene Integrity (#32
     ['arctic-acfre00135a', 280, 2, true],
     ['arctic-acfre00136a', 360, 3, true],
     ['arctic-acfre00137a', 420, 3, true],
-  ] as const)('builds %s at the correct fan count with clear tubes', (id, millimetres, count, front) => {
+  ] as const)('builds %s at the correct fan count with hoses clear of motherboard, RAM, GPU, and fans', (id, millimetres, count, front) => {
     const components = Object.fromEntries(CATEGORY_ORDER.map(category => [category, null])) as Record<ComponentCategory, ComponentDto | null>;
     const cooler = TEST_CATALOG.find(component => component.category === 'COOLER')!;
     components.COOLER = { ...cooler, id, specs: { ...cooler.specs, coolerType: 'AIO', radiatorSizeMm: millimetres } };
+    components.MOTHERBOARD = TEST_CATALOG.find(component => component.category === 'MOTHERBOARD')!;
+    components.MEMORY = TEST_CATALOG.find(component => component.category === 'MEMORY')!;
     components.GPU = TEST_CATALOG.find(component => component.category === 'GPU')!;
     const palette = createForgeMaterialPalette(true);
     const assembly = buildAssembledPC(components, palette);
     try {
+      assembly.root.updateMatrixWorld(true);
       const pack = assembly.root.getObjectByName('aio-radiator')!;
       expect(pack.rotation.z).toBe(front ? -Math.PI / 2 : 0);
       const fans = assembly.spinningFans.filter(fan => fan.userData.slot === 'COOLER');
       expect(fans).toHaveLength(count);
       const fanBoxes = fans.map(fan => new THREE.Box3().setFromObject(fan, true));
       const graphicsCard = new THREE.Box3().setFromObject(assembly.slotGroups.GPU!, true);
+      const ramBox = new THREE.Box3().setFromObject(assembly.slotGroups.MEMORY!, true);
+      const moboBox = new THREE.Box3().setFromObject(assembly.slotGroups.MOTHERBOARD!, true);
       const vertex = new THREE.Vector3();
       let tubeVertices = 0;
       let overlaps = 0;
@@ -173,7 +178,12 @@ describe('FR13 / NFR01 Ultra 3D Static Draw-Call Batching & Scene Integrity (#32
         const attr = object.geometry.getAttribute('position');
         for (let i = 0; i < attr.count; i += 1) {
           object.localToWorld(vertex.fromBufferAttribute(attr, i));
-          if (graphicsCard.containsPoint(vertex) || fanBoxes.some(box => box.containsPoint(vertex))) {
+          if (
+            graphicsCard.containsPoint(vertex) ||
+            ramBox.containsPoint(vertex) ||
+            moboBox.containsPoint(vertex) ||
+            fanBoxes.some(box => box.containsPoint(vertex))
+          ) {
             overlaps += 1;
           }
           tubeVertices += 1;
@@ -181,6 +191,42 @@ describe('FR13 / NFR01 Ultra 3D Static Draw-Call Batching & Scene Integrity (#32
       });
       expect(tubeVertices).toBeGreaterThan(0);
       expect(overlaps).toBe(0);
+    } finally {
+      assembly.dispose();
+      palette.dispose();
+    }
+  });
+
+  it('renders an incompatible 420 mm AIO inside Define 7 Compact as a semi-transparent ghost with a red contour (#123 P2)', () => {
+    const components = Object.fromEntries(CATEGORY_ORDER.map(category => [category, null])) as Record<ComponentCategory, ComponentDto | null>;
+    const baseCase = TEST_CATALOG.find(c => c.category === 'CASE')!;
+    const baseCooler = TEST_CATALOG.find(c => c.category === 'COOLER')!;
+    components.CASE = {
+      ...baseCase,
+      id: 'fractal-define-7-compact-black-solid',
+      name: 'Fractal Design Define 7 Compact Black Solid',
+      specs: { ...baseCase.specs, maxRadiatorMm: 360 },
+    };
+    components.COOLER = {
+      ...baseCooler,
+      id: 'arctic-acfre00137a',
+      name: 'Arctic Liquid Freezer III 420',
+      specs: { ...baseCooler.specs, coolerType: 'AIO', radiatorSizeMm: 420 },
+    };
+    const palette = createForgeMaterialPalette(true);
+    const assembly = buildAssembledPC(components, palette);
+    try {
+      assembly.root.updateMatrixWorld(true);
+      const pack = assembly.root.getObjectByName('aio-radiator')!;
+      const dims = caseDims(components.CASE.model3d, components.CASE.id);
+      const packWorld = pack.getWorldPosition(new THREE.Vector3());
+      // Must remain strictly inside the case width (never sticking out at z = 0.24)
+      expect(Math.abs(packWorld.z)).toBeLessThan(dims.W / 2);
+      let hasContour = false;
+      assembly.slotGroups.COOLER!.traverse(obj => {
+        if (obj instanceof THREE.LineSegments && obj.userData.conflictContour) hasContour = true;
+      });
+      expect(hasContour).toBe(true);
     } finally {
       assembly.dispose();
       palette.dispose();
@@ -265,6 +311,165 @@ describe('FR13 / NFR01 Ultra 3D Static Draw-Call Batching & Scene Integrity (#32
 
     assembled.dispose();
     palette.dispose();
+  });
+
+  it('distinguishes 3.5" SATA HDD from 2.5" SATA SSD and keeps NVMe heatsink print facing outward (+Z) (#111)', () => {
+    const baseStorage = TEST_CATALOG.find((c) => c.category === 'STORAGE')!;
+    const emptySlots = () =>
+      Object.fromEntries(CATEGORY_ORDER.map((category) => [category, null])) as Record<ComponentCategory, ComponentDto | null>;
+
+    const palette = createForgeMaterialPalette(true);
+    const sata25Slots = emptySlots();
+    sata25Slots.STORAGE = { ...baseStorage, name: 'Samsung 870 EVO 1 TB', specs: { ...baseStorage.specs, storageInterface: 'SATA_25' } };
+    const sata35Slots = emptySlots();
+    sata35Slots.STORAGE = { ...baseStorage, name: 'WD Blue 4 TB', specs: { ...baseStorage.specs, storageInterface: 'SATA_35' } };
+    const nvmeHsSlots = emptySlots();
+    nvmeHsSlots.STORAGE = { ...baseStorage, name: 'Samsung 990 PRO Heatsink 2 TB', specs: { ...baseStorage.specs, storageInterface: 'NVME_M2' } };
+
+    const a25 = buildAssembledPC(sata25Slots, palette);
+    const a35 = buildAssembledPC(sata35Slots, palette);
+    const aHs = buildAssembledPC(nvmeHsSlots, palette);
+    try {
+      a25.root.updateMatrixWorld(true);
+      a35.root.updateMatrixWorld(true);
+      aHs.root.updateMatrixWorld(true);
+
+      const s25 = new THREE.Box3().setFromObject(a25.slotGroups.STORAGE!, true).getSize(new THREE.Vector3());
+      const s35 = new THREE.Box3().setFromObject(a35.slotGroups.STORAGE!, true).getSize(new THREE.Vector3());
+      expect(s35.x).toBeGreaterThan(s25.x * 1.3);
+      expect(s35.y).toBeGreaterThan(s25.y * 2.5);
+
+      const prints: THREE.Mesh[] = [];
+      aHs.slotGroups.STORAGE!.traverse((obj) => {
+        if (obj instanceof THREE.Mesh && obj.userData.surfacePrint) prints.push(obj);
+      });
+      expect(prints).toHaveLength(1);
+      const normal = new THREE.Vector3(0, 0, 1).transformDirection(prints[0].matrixWorld);
+      expect(normal.z).toBeGreaterThan(0.95);
+    } finally {
+      a25.dispose();
+      a35.dispose();
+      aHs.dispose();
+      palette.dispose();
+    }
+  });
+
+  it('builds the #111 reference rig (RTX 5080, AIO 240, Define 7 Compact) strictly under 85 meshes with outward prints', () => {
+    const baseByCat = (cat: ComponentCategory) => TEST_CATALOG.find((c) => c.category === cat)!;
+    const resolved: Record<ComponentCategory, ComponentDto | null> = {
+      CPU: { ...baseByCat('CPU'), name: 'AMD Ryzen 9 7900X', specs: { ...baseByCat('CPU').specs, socket: 'AM5' } },
+      MOTHERBOARD: { ...baseByCat('MOTHERBOARD'), name: 'ASUS ROG STRIX B650E-F GAMING WIFI', brand: 'ASUS', specs: { ...baseByCat('MOTHERBOARD').specs, formFactor: 'ATX', socket: 'AM5' } },
+      GPU: { ...baseByCat('GPU'), name: 'MSI GeForce RTX 5080 16G VENTUS 3X OC', specs: { ...baseByCat('GPU').specs, lengthMm: 303, slotsWidth: 2.5 } },
+      MEMORY: { ...baseByCat('MEMORY'), name: 'Kingston FURY Beast 32 GB (KF560C36BBE2K2-32)', specs: { ...baseByCat('MEMORY').specs, memorySticks: 2 } },
+      STORAGE: { ...baseByCat('STORAGE'), name: 'Samsung 990 PRO 2 TB', specs: { ...baseByCat('STORAGE').specs, storageInterface: 'NVME_M2' } },
+      PSU: { ...baseByCat('PSU'), name: 'Corsair RM850x ATX 3.1', specs: { ...baseByCat('PSU').specs, wattageW: 850, atx31: true } },
+      CASE: { ...baseByCat('CASE'), id: 'fractal-define-7-compact', name: 'Fractal Design Define 7 Compact', model3d: 'case-compact-atx' },
+      COOLER: { ...baseByCat('COOLER'), id: 'arctic-acfre00134a', name: 'ARCTIC Liquid Freezer III 240', specs: { ...baseByCat('COOLER').specs, coolerType: 'AIO', radiatorSizeMm: 240 } },
+    };
+
+    const palette = createForgeMaterialPalette(true);
+    const assembled = buildAssembledPC(resolved, palette);
+    try {
+      assembled.root.updateMatrixWorld(true);
+      let meshCount = 0;
+      let untaggedCount = 0;
+      assembled.root.traverse((obj) => {
+        if (obj instanceof THREE.Mesh) {
+          meshCount += 1;
+          if (!obj.userData.slot) untaggedCount += 1;
+        }
+      });
+      expect(meshCount).toBeLessThan(85);
+      expect(untaggedCount).toBe(0);
+
+      for (const slot of ['MOTHERBOARD', 'CPU', 'STORAGE', 'GPU', 'COOLER', 'PSU'] as const) {
+        const prints: THREE.Mesh[] = [];
+        assembled.slotGroups[slot]!.traverse((obj) => {
+          if (obj instanceof THREE.Mesh && obj.userData.surfacePrint) prints.push(obj);
+        });
+        expect(prints.length).toBeGreaterThanOrEqual(1);
+        for (const print of prints) {
+          const worldNormal = new THREE.Vector3(0, 0, 1).transformDirection(print.matrixWorld);
+          expect(worldNormal.z).toBeGreaterThan(0.95);
+        }
+      }
+
+      // PSU rear grille + IEC inlet + rocker switch must stay attached to PSU housing even in long cases (e.g. Torrent)
+      const torrentSlots: Record<ComponentCategory, ComponentDto | null> = {
+        ...Object.fromEntries(CATEGORY_ORDER.map((c) => [c, null])) as Record<ComponentCategory, ComponentDto | null>,
+        CASE: { ...baseByCat('CASE'), id: 'fractal-torrent-black-solid', name: 'Fractal Design Torrent Black Solid' },
+        PSU: { ...baseByCat('PSU'), name: 'Corsair RM650e ATX 3.1', specs: { ...baseByCat('PSU').specs, wattageW: 650, atx31: true } },
+      };
+      const torrentAsm = buildAssembledPC(torrentSlots, palette);
+      try {
+        torrentAsm.root.updateMatrixWorld(true);
+        const psuSize = new THREE.Box3().setFromObject(torrentAsm.slotGroups.PSU!, true).getSize(new THREE.Vector3());
+        // 140 mm RM650e housing + small rear/modular bezel protrusion must not detach toward case rear wall
+        expect(psuSize.x).toBeLessThan(0.16);
+      } finally {
+        torrentAsm.dispose();
+      }
+      // Verify all 7 catalog Fractal Design cases: real dims, <85 meshes, RGB only on RGB models, zero roof hook on Pop Mini Air (#117)
+      const catalogCases: Array<{
+        id: string;
+        name: string;
+        model3d: ComponentDto['model3d'];
+        expectRgb: boolean;
+        expectTotalHeightMm: number;
+      }> = [
+        { id: 'fractal-meshify-2-compact-black-tg', name: 'Fractal Design Meshify 2 Compact Black TG', model3d: 'case-compact-atx', expectRgb: false, expectTotalHeightMm: 475 },
+        { id: 'fractal-define-7-compact-black-solid', name: 'Fractal Design Define 7 Compact Black Solid', model3d: 'case-compact-atx', expectRgb: false, expectTotalHeightMm: 474 },
+        { id: 'fractal-pop-air-rgb-black-tg', name: 'Fractal Design Pop Air RGB Black TG Clear Tint', model3d: 'case-panoramic', expectRgb: true, expectTotalHeightMm: 454 },
+        { id: 'fractal-focus-2-black-solid', name: 'Fractal Design Focus 2 Black Solid', model3d: 'case-panoramic', expectRgb: false, expectTotalHeightMm: 451 },
+        { id: 'fractal-north-charcoal-black', name: 'Fractal Design North Charcoal Black Mesh', model3d: 'case-mesh-atx', expectRgb: false, expectTotalHeightMm: 469 },
+        { id: 'fractal-torrent-black-solid', name: 'Fractal Design Torrent Black Solid', model3d: 'case-mesh-atx', expectRgb: false, expectTotalHeightMm: 530 },
+        { id: 'fractal-pop-mini-air-rgb', name: 'Fractal Design Pop Mini Air RGB', model3d: 'case-compact-atx', expectRgb: true, expectTotalHeightMm: 393 },
+      ];
+      for (const c of catalogCases) {
+        const d = caseDims(c.model3d, c.id);
+        expect(Math.round((d.baseY + d.H) * 1000)).toBe(c.expectTotalHeightMm);
+        const rig: Record<ComponentCategory, ComponentDto | null> = {
+          ...resolved,
+          CASE: { ...baseByCat('CASE'), id: c.id, name: c.name, model3d: c.model3d },
+          MOTHERBOARD:
+            c.id === 'fractal-pop-mini-air-rgb'
+              ? { ...resolved.MOTHERBOARD!, specs: { ...resolved.MOTHERBOARD!.specs, formFactor: 'MICRO_ATX' } }
+              : resolved.MOTHERBOARD,
+        };
+        const built = buildAssembledPC(rig, palette);
+        try {
+          built.root.updateMatrixWorld(true);
+          let rigMeshes = 0;
+          let caseAccentMeshes = 0;
+          built.root.traverse((obj) => {
+            if (obj instanceof THREE.Mesh) {
+              rigMeshes += 1;
+              if (obj.userData.slot === 'CASE' && obj.material === palette.accentEmissive) {
+                caseAccentMeshes += 1;
+              }
+            }
+          });
+          expect(rigMeshes).toBeLessThan(85);
+          if (c.expectRgb) expect(caseAccentMeshes).toBeGreaterThan(0);
+          else expect(caseAccentMeshes).toBe(0);
+
+          // Ensure PSU EPS 8-pin cable never protrudes through the roof on compact cases (Pop Mini Air)
+          const psuBox = new THREE.Box3().setFromObject(built.slotGroups.PSU!, true);
+          expect(psuBox.max.y).toBeLessThanOrEqual(d.baseY + d.H - d.t + 0.002);
+
+          // Ensure Meshify front facets stay flush within the case footprint (no sticks poking out)
+          if (c.id === 'fractal-meshify-2-compact-black-tg') {
+            const caseBox = new THREE.Box3().setFromObject(built.slotGroups.CASE!, true);
+            expect(caseBox.max.x).toBeLessThanOrEqual(d.L / 2 + 0.012);
+          }
+        } finally {
+          built.dispose();
+        }
+      }
+    } finally {
+      assembled.dispose();
+      palette.dispose();
+    }
   });
 
   it('formats UTC Instant timestamps in UTC timezone without local-TZ day shift', () => {

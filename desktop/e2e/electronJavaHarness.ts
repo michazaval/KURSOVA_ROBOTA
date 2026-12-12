@@ -18,6 +18,7 @@ class MinimalCdpClient {
   private readonly ws: WebSocket;
   private nextId = 1;
   private readonly pending = new Map<number, CdpPending>();
+  private readonly consoleErrors: string[] = [];
   private closed = false;
 
   private constructor(ws: WebSocket) {
@@ -28,6 +29,27 @@ class MinimalCdpClient {
       try {
         msg = JSON.parse(raw) as Record<string, unknown>;
       } catch {
+        return;
+      }
+      if (typeof msg.method === 'string' && msg.params && typeof msg.params === 'object') {
+        const params = msg.params as Record<string, unknown>;
+        if (msg.method === 'Runtime.consoleAPICalled' && params.type === 'error') {
+          const args = Array.isArray(params.args) ? params.args : [];
+          const text = args
+            .map((a) => {
+              const obj = a as { value?: unknown; description?: string };
+              return obj.description ?? (obj.value !== undefined ? String(obj.value) : '');
+            })
+            .filter(Boolean)
+            .join(' ');
+          if (text) this.consoleErrors.push(text);
+        } else if (msg.method === 'Runtime.exceptionThrown') {
+          const details = params.exceptionDetails as
+            | { text?: string; exception?: { description?: string } }
+            | undefined;
+          const text = details?.exception?.description ?? details?.text ?? 'Unhandled exception';
+          this.consoleErrors.push(text);
+        }
         return;
       }
       if (typeof msg.id === 'number') {
@@ -120,6 +142,14 @@ class MinimalCdpClient {
     return result?.value as T;
   }
 
+  getConsoleErrors(): string[] {
+    return [...this.consoleErrors];
+  }
+
+  clearConsoleErrors(): void {
+    this.consoleErrors.length = 0;
+  }
+
   close(): void {
     if (!this.closed) {
       this.closed = true;
@@ -134,10 +164,14 @@ class MinimalCdpClient {
 
 export interface ForgeE2ESession {
   readonly cdpPort: number;
+  readonly pid: number | undefined;
   readonly dataDir: string;
   readonly userDataDir: string;
   readonly downloadDir: string;
   evaluate<T>(fnOrExpr: string): Promise<T>;
+  sendCdp(method: string, params?: Record<string, unknown>, timeoutMs?: number): Promise<Record<string, unknown>>;
+  getConsoleErrors(): string[];
+  clearConsoleErrors(): void;
   waitFor<T>(
     description: string,
     predicateExpr: string,
@@ -330,6 +364,7 @@ export async function launchForgeElectron(opts: {
   dataDir: string;
   userDataDir: string;
   downloadDir: string;
+  envOverrides?: Record<string, string>;
 }): Promise<ForgeE2ESession> {
   const mainJs = path.join(DESKTOP_DIR, 'out', 'electron', 'main.js');
   const distHtml = path.join(DESKTOP_DIR, 'dist', 'index.html');
@@ -352,6 +387,7 @@ export async function launchForgeElectron(opts: {
       FORGE_API_JAR: opts.jarPath,
       FORGE_DATA_DIR: opts.dataDir,
       ELECTRON_ENABLE_LOGGING: '1',
+      ...opts.envOverrides,
     },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
@@ -424,10 +460,14 @@ export async function launchForgeElectron(opts: {
 
     const session: ForgeE2ESession = {
       cdpPort,
+      pid: child.pid,
       dataDir: opts.dataDir,
       userDataDir: opts.userDataDir,
       downloadDir: opts.downloadDir,
       evaluate: async <T>(expr: string) => pageCdp!.evaluate<T>(expr),
+      sendCdp: (method, params = {}, timeoutMs = 20_000) => pageCdp!.send(method, params, timeoutMs),
+      getConsoleErrors: () => pageCdp!.getConsoleErrors(),
+      clearConsoleErrors: () => pageCdp!.clearConsoleErrors(),
       waitFor: async <T>(
         description: string,
         predicateExpr: string,
@@ -487,10 +527,10 @@ export async function waitForForgeReady(session: ForgeE2ESession): Promise<void>
       if (introSkip) introSkip.click();
 
       const bodyText = document.body?.innerText || '';
-      if (bodyText.includes('Локальний сервіс Java Core недоступний')) {
+      if (document.querySelector('[data-testid="forge-api-unavailable"]') || bodyText.includes('Локальний сервіс FORGE недоступний')) {
         return { ready: false, fatal: 'Java Core unavailable in UI: ' + bodyText.slice(0, 400) };
       }
-      if (bodyText.includes('Підключення до локального Java Core')) return null;
+      if (document.querySelector('[data-testid="forge-api-connecting"]') || bodyText.includes('Запуск локального сервісу FORGE')) return null;
 
       const hasBridge = typeof window.forgeBridge?.apiRequest === 'function';
       const hasBuildRail = Boolean(document.querySelector('aside[aria-label="Склад збірки ПК"]'));
@@ -504,7 +544,7 @@ export async function waitForForgeReady(session: ForgeE2ESession): Promise<void>
         }
         return null;
       }
-      if (diagText.includes('Синхронізація збірки з локальним Java Core')) return null;
+      if (diagText.includes('Синхронізація збірки')) return null;
       return { ready: true };
     })()`,
     45_000,

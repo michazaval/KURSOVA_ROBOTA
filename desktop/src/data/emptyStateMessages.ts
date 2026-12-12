@@ -14,7 +14,7 @@ export interface EmptyStateMessage {
 export const JAVA_START_CHECKLIST_UK: readonly string[] = [
   'Розпакуйте архів FORGE повністю — поруч із FORGE.exe мають бути тека jre/ та файл api/forge-desktop-api.jar.',
   'Перевірте, що Windows SmartScreen або антивірус не заблокували запуск FORGE.exe чи java.exe.',
-  'Натисніть «Повторити підключення» нижче — після старту сервісу каталог і збірка завантажаться автоматично.',
+  'Натисніть «Спробувати ще раз» нижче — після старту сервісу каталог і збірка завантажаться автоматично.',
 ];
 
 export const BUILD_IMPORT_NEXT_ACTION_UK =
