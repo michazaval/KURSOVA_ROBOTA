@@ -63,14 +63,104 @@ describe('FORGE Electron + Java E2E — FR07 3D Controls & FR13 Reduced Motion',
     const cx = Math.round(canvasRect.x + canvasRect.w * 0.5);
     const cy = Math.round(canvasRect.y + canvasRect.h * 0.5);
 
+    // Freeze spinning fans and camera damping so a frame changes only because of user input.
+    await session.evaluate(`(() => {
+      const more = Array.from(document.querySelectorAll('header button')).find((b) => b.textContent?.trim() === 'Ще');
+      if (!more) throw new Error('More menu button missing');
+      more.click();
+    })()`);
+    await session.waitFor('More menu open', `Boolean(document.getElementById('forge-more-actions'))`);
+    await session.evaluate(`(() => {
+      const btn = Array.from(document.querySelectorAll('#forge-more-actions button')).find((b) =>
+        /Зменшений рух/i.test(b.textContent || ''),
+      );
+      if (!btn) throw new Error('Reduced motion toggle missing');
+      btn.click();
+    })()`);
+    await session.waitFor('Reduced motion on', `document.documentElement.getAttribute('data-reduced-motion') === 'true'`);
+
+    // Start from the case selected in the build rail, so a 3D click on an inner part must change the selection.
+    await session.evaluate(`(() => {
+      const rail = document.querySelector('aside[aria-label="Склад збірки ПК"]');
+      const row = rail && Array.from(rail.querySelectorAll('button')).find((b) => /Корпус/.test(b.textContent || ''));
+      if (!row) throw new Error('Case row missing in build rail');
+      row.click();
+    })()`);
+    await session.waitFor(
+      'Case row is the current selection',
+      `(() => {
+        const cur = document.querySelector('aside[aria-label="Склад збірки ПК"] button[aria-current="true"]');
+        return Boolean(cur && /Корпус/.test(cur.textContent || ''));
+      })()`,
+    );
+    await session.evaluate(`(() => {
+      const dock = document.querySelector('[aria-label="Ракурс камери"]');
+      const iso = dock && Array.from(dock.querySelectorAll('button')).find((b) => (b.textContent || '').trim() === 'Ізометрія');
+      iso?.click();
+    })()`);
+    await new Promise((r) => setTimeout(r, 900));
+
+    // Click inside the scene: the part under the cursor becomes the selected slot in the build rail.
+    // The starter build differs per run, so probe a small grid over the central area until a click lands on an inner part.
+    const currentRow = () =>
+      session.evaluate<string>(
+        `document.querySelector('aside[aria-label="Склад збірки ПК"] button[aria-current="true"]')?.textContent || ''`,
+      );
+    let pickedRow = '';
+    probe: for (const fy of [0.45, 0.35, 0.55, 0.3, 0.6]) {
+      for (const fx of [0.5, 0.42, 0.58, 0.36, 0.64]) {
+        const px = Math.round(canvasRect.x + canvasRect.w * fx);
+        const py = Math.round(canvasRect.y + canvasRect.h * fy);
+        await session.sendCdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x: px, y: py });
+        await session.sendCdp('Input.dispatchMouseEvent', { type: 'mousePressed', x: px, y: py, button: 'left', clickCount: 1 });
+        await session.sendCdp('Input.dispatchMouseEvent', { type: 'mouseReleased', x: px, y: py, button: 'left', clickCount: 1 });
+        await new Promise((r) => setTimeout(r, 150));
+        const row = await currentRow();
+        if (row && !/Корпус/.test(row)) {
+          pickedRow = row;
+          break probe;
+        }
+      }
+    }
+    expect(pickedRow).not.toBe('');
+    expect(pickedRow).not.toMatch(/Корпус/);
+    await new Promise((r) => setTimeout(r, 900));
+
+    // Capture only the free stage between the overlay panels: panel content (prices, skeletons) must not count as a 3D change.
+    const stage = await session.evaluate<{ x: number; y: number; w: number; h: number }>(`(() => {
+      const c = document.querySelector('canvas').getBoundingClientRect();
+      const rect = (role) => document.querySelector('[data-studio-overlay="' + role + '"]')?.getBoundingClientRect();
+      const left = rect('left-rail')?.right ?? c.left;
+      const right = rect('right-inspector')?.left ?? c.right;
+      const bottom = rect('bottom-dock')?.top ?? c.bottom;
+      return { x: left + 8, y: c.top + 8, w: right - left - 16, h: bottom - c.top - 16 };
+    })()`);
+    expect(stage.w).toBeGreaterThan(150);
+    const clip = { x: stage.x, y: stage.y, width: stage.w, height: stage.h, scale: 0.5 };
+    const frame = async (): Promise<string> =>
+      String((await session.sendCdp('Page.captureScreenshot', { format: 'png', clip })).data ?? '');
+    // Wait until the stage stops changing (inspector reframing after the pick), so later diffs come from input alone.
+    const settledFrame = async (): Promise<string> => {
+      let prev = await frame();
+      for (let i = 0; i < 30; i++) {
+        await new Promise((r) => setTimeout(r, 250));
+        const next = await frame();
+        if (next === prev) return next;
+        prev = next;
+      }
+      throw new Error('3D stage never settled under reduced motion');
+    };
+    await session.sendCdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 2, y: 2 });
+    const frameStill = await settledFrame();
+
     await session.sendCdp('Input.dispatchMouseEvent', { type: 'mousePressed', x: cx, y: cy, button: 'left', clickCount: 1 });
     await session.sendCdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x: cx + 90, y: cy - 25, button: 'left', buttons: 1 });
     await session.sendCdp('Input.dispatchMouseEvent', { type: 'mouseReleased', x: cx + 90, y: cy - 25, button: 'left', clickCount: 1 });
-    await session.sendCdp('Input.dispatchMouseEvent', { type: 'mouseWheel', x: cx, y: cy, deltaX: 0, deltaY: -120 });
+    const frameAfterOrbit = await settledFrame();
+    expect(frameAfterOrbit).not.toBe(frameStill);
 
-    // Click center of canvas to pick a 3D component
-    await session.sendCdp('Input.dispatchMouseEvent', { type: 'mousePressed', x: cx, y: cy, button: 'left', clickCount: 1 });
-    await session.sendCdp('Input.dispatchMouseEvent', { type: 'mouseReleased', x: cx, y: cy, button: 'left', clickCount: 1 });
+    await session.sendCdp('Input.dispatchMouseEvent', { type: 'mouseWheel', x: cx, y: cy, deltaX: 0, deltaY: -240 });
+    expect(await settledFrame()).not.toBe(frameAfterOrbit);
 
     // 2. Toggle camera presets via dock and verify aria-pressed updates
     for (const preset of ['Фронт', 'Всередині', 'GPU', 'CPU', 'Ізометрія']) {

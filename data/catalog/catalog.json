@@ -477,7 +477,14 @@
         "ATX"
       ],
       "maxGpuLengthMm": 341,
-      "maxCoolerHeightMm": 169
+      "maxCoolerHeightMm": 169,
+      "radiatorSizesMm": [
+        120,
+        140,
+        240,
+        280,
+        360
+      ]
     },
     {
       "category": "CASE",
@@ -520,7 +527,12 @@
         "ATX"
       ],
       "maxGpuLengthMm": 405,
-      "maxCoolerHeightMm": 170
+      "maxCoolerHeightMm": 170,
+      "radiatorSizesMm": [
+        120,
+        240,
+        280
+      ]
     },
     {
       "category": "CASE",
@@ -538,7 +550,14 @@
         "ATX"
       ],
       "maxGpuLengthMm": 405,
-      "maxCoolerHeightMm": 170
+      "maxCoolerHeightMm": 170,
+      "radiatorSizesMm": [
+        120,
+        140,
+        240,
+        280,
+        360
+      ]
     },
     {
       "category": "CASE",
@@ -556,7 +575,14 @@
         "ATX"
       ],
       "maxGpuLengthMm": 355,
-      "maxCoolerHeightMm": 170
+      "maxCoolerHeightMm": 170,
+      "radiatorSizesMm": [
+        120,
+        140,
+        240,
+        280,
+        360
+      ]
     },
     {
       "category": "CASE",
@@ -575,7 +601,15 @@
         "ATX"
       ],
       "maxGpuLengthMm": 461,
-      "maxCoolerHeightMm": 188
+      "maxCoolerHeightMm": 188,
+      "radiatorSizesMm": [
+        120,
+        140,
+        240,
+        280,
+        360,
+        420
+      ]
     },
     {
       "category": "CASE",

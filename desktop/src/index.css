@@ -17,6 +17,7 @@
   --text-secondary: #c5cad4;
   --text-muted: #aeb4c0;
   --accent: #f5a524;
+  --accent-hover: #ffb84a;
   --accent-muted: rgba(245, 165, 36, 0.14);
   --accent-border: rgba(245, 165, 36, 0.55);
   --radius-panel: 20px;
@@ -161,7 +162,7 @@ body,
 
   /* :not(:disabled) matches the specificity of the generic hover rule, which would otherwise win */
   .forge-btn-accent:hover:not(:disabled) {
-    background: #ffb84a;
+    background: var(--accent-hover);
   }
 }
 
