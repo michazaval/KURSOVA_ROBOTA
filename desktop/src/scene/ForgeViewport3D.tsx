@@ -167,6 +167,13 @@ export function applySafeViewOffset(
   camera.updateProjectionMatrix();
 }
 
+function isBranchVisible(node: THREE.Object3D): boolean {
+  for (let parent: THREE.Object3D | null = node; parent; parent = parent.parent) {
+    if (!parent.visible) return false;
+  }
+  return true;
+}
+
 export function computeAssemblyBounds(
   assembled: AssembledPCResult,
   mode: 'assembled' | 'exploded' | 'interior' | 'gpu' | 'cpu',
@@ -208,14 +215,6 @@ export function computeAssemblyBounds(
         cur = cur.parent;
       }
       return false;
-    };
-    const isBranchVisible = (obj: THREE.Object3D): boolean => {
-      let cur: THREE.Object3D | null = obj;
-      while (cur && cur !== grp) {
-        if (!cur.visible) return false;
-        cur = cur.parent;
-      }
-      return true;
     };
     const skipSidePanel = mode !== 'assembled' || Boolean(options?.glassRemoved);
     grp.traverse((child) => {
@@ -838,19 +837,6 @@ export const ForgeViewport3D: React.FC<ForgeViewport3DProps> = ({
     scene.add(floorMesh);
     floorMeshRef.current = floorMesh;
 
-    const shadowCatcherGeo = new THREE.PlaneGeometry(2.6, 2.6);
-    const shadowCatcherMat = new THREE.ShadowMaterial({
-      color: 0x05070c,
-      opacity: 0.36,
-      depthWrite: false,
-    });
-    const shadowCatcher = new THREE.Mesh(shadowCatcherGeo, shadowCatcherMat);
-    shadowCatcher.rotation.x = -Math.PI / 2;
-    shadowCatcher.position.y = 0.0014;
-    shadowCatcher.receiveShadow = true;
-    shadowCatcher.renderOrder = -1;
-    scene.add(shadowCatcher);
-
     const floorReflection = compact ? null : createStudioReflection(floorMesh);
     if (floorReflection) {
       floorReflection.mesh.renderOrder = -3;
@@ -873,7 +859,7 @@ export const ForgeViewport3D: React.FC<ForgeViewport3DProps> = ({
       const hits = raycaster.intersectObjects(assembled.root.children.filter((child) => child.visible), true);
       let fallbackCase: ComponentCategory | null = null;
       for (const hit of hits) {
-        if (!hit.object.visible) continue;
+        if (!isBranchVisible(hit.object)) continue;
         const slot = hit.object.userData.slot as ComponentCategory | undefined;
         if (!slot) continue;
         if (slot === 'CASE') {
@@ -1047,7 +1033,6 @@ export const ForgeViewport3D: React.FC<ForgeViewport3DProps> = ({
       }
       renderer.shadowMap.enabled = cfg.shadows;
       keyLight.castShadow = cfg.shadows;
-      shadowCatcher.visible = cfg.shadows;
       const baseDpr = Math.min(window.devicePixelRatio || 1, 2);
       const targetDpr = Math.max(0.75, Number((baseDpr * cfg.pixelRatioScale).toFixed(2)));
       if (Math.abs(renderer.getPixelRatio() - targetDpr) > 0.01) {
@@ -1331,8 +1316,6 @@ export const ForgeViewport3D: React.FC<ForgeViewport3DProps> = ({
       floorMat.dispose();
       floorMesh.geometry.dispose();
       floorMeshRef.current = null;
-      shadowCatcherMat.dispose();
-      shadowCatcherGeo.dispose();
       backdrop.dispose();
       slotCacheRef.current.forEach((entry) => entry.dispose());
       slotCacheRef.current.clear();

@@ -184,7 +184,7 @@ describe('spec-driven 3D geometry (#102)', () => {
 
     expect(caseVisualProfile('Fractal Design Define 7 Compact Black Solid', 'case-compact-atx')).toMatchObject({
       sidePanel: 'solid',
-      roofStyle: 'solid-flat',
+      roofStyle: 'define-vented',
       feetStyle: 'cylindrical-chrome',
       hasRgbFans: false,
     });

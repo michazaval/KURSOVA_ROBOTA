@@ -3,6 +3,7 @@ import * as THREE from 'three';
 export interface ForgeMaterialPalette {
   caseChassis: THREE.MeshStandardMaterial;
   caseTrim: THREE.MeshStandardMaterial;
+  brushedFront: THREE.MeshStandardMaterial;
   caseChrome: THREE.MeshStandardMaterial;
   caseWoodSlat: THREE.MeshStandardMaterial;
   /** Perforated steel mesh (alpha cutout); one texture tile = 12 mm, scale UVs per panel. */
@@ -320,17 +321,17 @@ export function createFloorTexture(): THREE.CanvasTexture {
     ctx.fillStyle = pool;
     ctx.fillRect(0, 0, 1024, 1024);
 
-    // Tight, grounded dark contact shadow directly beneath the chassis footprint so reflection peeks cleanly around edges.
+    // One static, case-scaled contact mask instead of projecting the
+    // chassis silhouette onto a second floor plane. The wider lobe falls
+    // away from the key light, while the tight core anchors the feet.
     ctx.save();
-    ctx.translate(512, 512);
-    ctx.scale(1.42, 0.80);
-    const contact = ctx.createRadialGradient(0, 0, 14, 0, 0, 112);
-    contact.addColorStop(0, 'rgba(4, 6, 10, 0.94)');
-    contact.addColorStop(0.54, 'rgba(5, 7, 11, 0.68)');
-    contact.addColorStop(0.84, 'rgba(6, 8, 12, 0.20)');
-    contact.addColorStop(1, 'rgba(6, 8, 12, 0)');
-    ctx.fillStyle = contact;
-    ctx.fillRect(-116, -116, 232, 232);
+    ctx.fillStyle = '#04060b';
+    ctx.filter = 'blur(38px)';
+    ctx.globalAlpha = 0.55;
+    ctx.fillRect(389, 436, 210, 115);
+    ctx.filter = 'blur(12px)';
+    ctx.globalAlpha = 0.88;
+    ctx.fillRect(416, 465, 192, 94);
     ctx.restore();
   }
   const tex = new THREE.CanvasTexture(canvas);
@@ -444,6 +445,13 @@ export function createForgeMaterialPalette(accentLighting: boolean): ForgeMateri
     metalness: 0.6,
     roughness: 0.64,
     envMapIntensity: 1.35,
+  });
+
+  const brushedFront = new THREE.MeshStandardMaterial({
+    color: 0x41444a,
+    map: brushedTex,
+    metalness: 0.69,
+    roughness: 0.54,
   });
 
   const caseChrome = new THREE.MeshStandardMaterial({
@@ -619,6 +627,7 @@ export function createForgeMaterialPalette(accentLighting: boolean): ForgeMateri
   const allMaterials: THREE.Material[] = [
     caseChassis,
     caseTrim,
+    brushedFront,
     caseChrome,
     caseWoodSlat,
     caseMesh,
@@ -651,6 +660,7 @@ export function createForgeMaterialPalette(accentLighting: boolean): ForgeMateri
   return {
     caseChassis,
     caseTrim,
+    brushedFront,
     caseChrome,
     caseWoodSlat,
     caseMesh,

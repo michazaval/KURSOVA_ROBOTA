@@ -511,6 +511,85 @@ function caseShroud(dims: ReturnType<typeof caseDims>, openFront = false, frontR
   };
 }
 
+/** Define 7 Compact with the interchangeable ventilated lid. +X faces the door. */
+function buildDefineExterior(dims: ReturnType<typeof caseDims>, pal: ForgeMaterialPalette) {
+  const { L, H, W, baseY, t } = dims;
+  const front = L / 2;
+  const roof = baseY + H;
+  const mid = baseY + H / 2;
+  const shell = new THREE.Group();
+  function box(w: number, h: number, d: number, x: number, y: number, z: number,
+    material: THREE.Material, bevel = 0) {
+    const geometry = bevel
+      ? createBeveledBoxGeometry(w, h, d, bevel, bevel * 1.5)
+      : new THREE.BoxGeometry(w, h, d);
+    const mesh = new THREE.Mesh(geometry, material);
+    mesh.position.set(x, y, z);
+    shell.add(mesh);
+    return mesh;
+  }
+
+  // Map the grain across the width of the door independently of the bevel UVs.
+  box(0.008, H - 0.003, W - 0.003, front - 0.004, mid, 0, pal.caseTrim, 0.0015);
+  const veneer = new THREE.Mesh(new THREE.PlaneGeometry(W - 0.006, H - 0.006), pal.brushedFront);
+  veneer.rotation.y = Math.PI / 2;
+  veneer.position.set(front + 0.0001, mid, 0);
+  const uv = veneer.geometry.getAttribute('uv');
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getY(i), uv.getX(i) / 3);
+  shell.add(veneer);
+  box(0.001, 0.021, 0.003, front, roof - 0.012, 0, pal.caseGlassBorder);
+  box(0.001, 0.015, 0.001, front + 0.0002, roof - 0.011, 0, pal.heatsinkBrushed);
+
+  // Recessed intake channels sit beyond the ends of both side panels.
+  for (const sign of [-1, 1]) {
+    const edge = sign * W / 2;
+    box(0.024, H - 0.02, 0.003, front - 0.02, mid, edge - sign * 0.015, pal.caseGlassBorder);
+    box(0.004, H - 0.018, 0.012, front - 0.032, mid, edge - sign * 0.007, pal.caseTrim, 0.0007);
+    for (let i = 0; i < 32; i++) {
+      box(0.022, 0.0017, 0.012, front - 0.019, mid + (i - 15.5) * 0.0135,
+        edge - sign * 0.008, pal.caseTrim);
+    }
+  }
+
+  // Recess the dust screen between the raised rails, with a continuous
+  // reveal separating the removable cover from the fixed front I/O strip.
+  const length = L - 0.065;
+  const centre = -0.015;
+  box(L - 0.004, t - 0.004, W - 0.004, 0, roof - (t + 0.004) / 2, 0, pal.caseGlassBorder, 0.001);
+  for (const side of [-1, 1]) {
+    box(length, 0.004, 0.017, centre, roof - 0.002, side * (W / 2 - 0.011), pal.caseTrim, 0.0008);
+  }
+  box(0.015, 0.004, W - 0.005, -front + 0.009, roof - 0.002, 0, pal.caseTrim, 0.0008);
+  box(0.043, 0.004, W - 0.005, front - 0.024, roof - 0.002, 0, pal.caseTrim, 0.0008);
+  const filter = meshPanel(length - 0.003, W - 0.043, 0.001, pal, 0.009);
+  filter.rotation.x = -Math.PI / 2;
+  filter.position.set(centre, roof - 0.0016, 0);
+  shell.add(filter);
+
+  const ioX = front - 0.026;
+  function disc(z: number, radius: number, y: number, mat: THREE.Material) {
+    const cap = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, 0.001, 32), mat);
+    cap.position.set(ioX, roof + y, z);
+    shell.add(cap);
+  }
+  disc(0, 0.011, 0, pal.caseGlassBorder);
+  disc(0, 0.0095, 0.0003, pal.heatsinkBrushed);
+  disc(0, 0.0086, 0.0006, pal.caseChassis);
+  for (const z of [0.042, 0.056]) {
+    disc(z, 0.0037, 0, pal.heatsinkBrushed);
+    disc(z, 0.0027, 0.0003, pal.caseGlassBorder);
+  }
+  for (const z of [-0.059, -0.036, 0.025]) {
+    const typeC = z > 0;
+    const w = typeC ? 0.005 : 0.008;
+    const d = typeC ? 0.011 : 0.016;
+    box(w, 0.001, d, ioX, roof, z, pal.heatsinkBrushed);
+    box(w - 0.0013, 0.001, d - 0.0013, ioX, roof + 0.0003, z, pal.caseGlassBorder);
+    box(0.001, 0.001, d - 0.004, ioX + (typeC ? 0 : 0.0016), roof + 0.0005, z, pal.caseTrim);
+  }
+  return shell;
+}
+
 function buildCase(
   component: ComponentDto | null,
   pal: ForgeMaterialPalette,
@@ -583,16 +662,8 @@ function buildCase(
   group.add(bottom);
 
   // Top roof silhouette per family (distinct in Isometry)
-  if (roofStyle === 'solid-flat') {
-    // Define 7 Compact: 100% solid flat acoustic monolith top panel
-    const solidTop = new THREE.Mesh(
-      createBeveledBoxGeometry(L, t, W, 0.002, 0.004),
-      pal.caseChassis,
-    );
-    solidTop.position.set(0, baseY + H - t / 2, 0);
-    const topSeam = new THREE.Mesh(new THREE.BoxGeometry(L - 0.02, 0.0018, W - 0.02), pal.caseTrim);
-    topSeam.position.set(0, baseY + H + 0.0004, 0);
-    group.add(solidTop, topSeam);
+  if (roofStyle === 'define-vented') {
+    group.add(buildDefineExterior(dims, pal));
   } else if (roofStyle === 'torrent-cap') {
     // Torrent: closed sculpted aerodynamic top PSU shroud cap with chamfered shoulder
     const topDeck = new THREE.Mesh(
@@ -637,28 +708,30 @@ function buildCase(
     }
   }
 
-  // Top front I/O cluster (subtle non-RGB metallic accents on non-RGB cases; amber ring only on RGB cases)
-  const ioBaseY = baseY + H + (roofStyle === 'torrent-cap' ? 0.011 : 0.001);
-  const powerBtn = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.0055, 0.0055, 0.003, 20),
-    isNorth ? pal.copperPipe : pal.caseChrome,
-  );
-  powerBtn.position.set(L / 2 - 0.032, ioBaseY, W / 2 - 0.024);
-  const powerRing = new THREE.Mesh(
-    new THREE.TorusGeometry(0.0068, 0.001, 8, 24),
-    hasRgbFans ? pal.accentEmissive : isNorth ? pal.copperPipe : pal.caseChrome,
-  );
-  powerRing.rotation.x = Math.PI / 2;
-  powerRing.position.set(L / 2 - 0.032, ioBaseY + 0.0005, W / 2 - 0.024);
-  const ioPlate = new THREE.Mesh(new THREE.BoxGeometry(0.056, 0.002, 0.016), pal.caseTrim);
-  ioPlate.position.set(L / 2 - 0.072, ioBaseY - 0.0004, W / 2 - 0.024);
-  const usbC = new THREE.Mesh(new THREE.BoxGeometry(0.009, 0.0024, 0.0035), pal.caseChrome);
-  usbC.position.set(L / 2 - 0.054, ioBaseY + 0.0002, W / 2 - 0.024);
-  const usbA1 = new THREE.Mesh(new THREE.BoxGeometry(0.013, 0.0024, 0.0055), pal.caseChassis);
-  usbA1.position.set(L / 2 - 0.072, ioBaseY + 0.0002, W / 2 - 0.024);
-  const usbA2 = new THREE.Mesh(new THREE.BoxGeometry(0.013, 0.0024, 0.0055), pal.caseChassis);
-  usbA2.position.set(L / 2 - 0.09, ioBaseY + 0.0002, W / 2 - 0.024);
-  group.add(powerBtn, powerRing, ioPlate, usbC, usbA1, usbA2);
+  if (!isDefine) {
+    // Top front I/O cluster (subtle non-RGB metallic accents on non-RGB cases; amber ring only on RGB cases)
+    const ioBaseY = baseY + H + (roofStyle === 'torrent-cap' ? 0.011 : 0.001);
+    const powerBtn = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.0055, 0.0055, 0.003, 20),
+      isNorth ? pal.copperPipe : pal.caseChrome,
+    );
+    powerBtn.position.set(L / 2 - 0.032, ioBaseY, W / 2 - 0.024);
+    const powerRing = new THREE.Mesh(
+      new THREE.TorusGeometry(0.0068, 0.001, 8, 24),
+      hasRgbFans ? pal.accentEmissive : isNorth ? pal.copperPipe : pal.caseChrome,
+    );
+    powerRing.rotation.x = Math.PI / 2;
+    powerRing.position.set(L / 2 - 0.032, ioBaseY + 0.0005, W / 2 - 0.024);
+    const ioPlate = new THREE.Mesh(new THREE.BoxGeometry(0.056, 0.002, 0.016), pal.caseTrim);
+    ioPlate.position.set(L / 2 - 0.072, ioBaseY - 0.0004, W / 2 - 0.024);
+    const usbC = new THREE.Mesh(new THREE.BoxGeometry(0.009, 0.0024, 0.0035), pal.caseChrome);
+    usbC.position.set(L / 2 - 0.054, ioBaseY + 0.0002, W / 2 - 0.024);
+    const usbA1 = new THREE.Mesh(new THREE.BoxGeometry(0.013, 0.0024, 0.0055), pal.caseChassis);
+    usbA1.position.set(L / 2 - 0.072, ioBaseY + 0.0002, W / 2 - 0.024);
+    const usbA2 = new THREE.Mesh(new THREE.BoxGeometry(0.013, 0.0024, 0.0055), pal.caseChassis);
+    usbA2.position.set(L / 2 - 0.09, ioBaseY + 0.0002, W / 2 - 0.024);
+    group.add(powerBtn, powerRing, ioPlate, usbC, usbA1, usbA2);
+  }
 
   // Rounded aluminium frame edges (rear pillars, top and bottom perimeter)
   const rearPillarGeo = createBeveledBoxGeometry(0.016, H, 0.016, 0.004, 0.005);
@@ -675,8 +748,9 @@ function buildCase(
   }
 
   // Back solid steel panel (-Z)
-  const backWall = new THREE.Mesh(new THREE.BoxGeometry(L, H, t), pal.caseChassis);
-  backWall.position.set(0, baseY + H / 2, -W / 2 + t / 2);
+  const intakeDepth = isDefine ? 0.034 : 0;
+  const backWall = new THREE.Mesh(new THREE.BoxGeometry(L - intakeDepth, H, t), pal.caseChassis);
+  backWall.position.set(-intakeDepth / 2, baseY + H / 2, -W / 2 + t / 2);
   group.add(backWall);
 
   // Internal motherboard tray with angled cable-routing bar + rubber cable grommets (FR13)
@@ -884,39 +958,25 @@ function buildCase(
       group.add(fan);
     }
   } else {
-    // Sculpted front corner pillars + outer bezel header/chin so every front panel is cleanly framed
-    const pillarGeo = createBeveledBoxGeometry(0.018, H, 0.018, 0.002, 0.003);
-    for (const pz of [-W / 2 + 0.009, W / 2 - 0.009]) {
-      const pillar = new THREE.Mesh(pillarGeo, pal.caseTrim);
-      pillar.position.set(L / 2 - 0.009, baseY + H / 2, pz);
-      group.add(pillar);
-    }
-    const bezelBarGeo = createBeveledBoxGeometry(0.016, 0.016, W - 0.018, 0.002, 0.003);
-    for (const by of [baseY + 0.008, baseY + H - 0.008]) {
-      const bar = new THREE.Mesh(bezelBarGeo, pal.caseTrim);
-      bar.position.set(L / 2 - 0.008, by, 0);
-      group.add(bar);
+    if (!isDefine) {
+      // Sculpted front corner pillars + outer bezel header/chin so every front panel is cleanly framed
+      const pillarGeo = createBeveledBoxGeometry(0.018, H, 0.018, 0.002, 0.003);
+      for (const pz of [-W / 2 + 0.009, W / 2 - 0.009]) {
+        const pillar = new THREE.Mesh(pillarGeo, pal.caseTrim);
+        pillar.position.set(L / 2 - 0.009, baseY + H / 2, pz);
+        group.add(pillar);
+      }
+      const bezelBarGeo = createBeveledBoxGeometry(0.016, 0.016, W - 0.018, 0.002, 0.003);
+      for (const by of [baseY + 0.008, baseY + H - 0.008]) {
+        const bar = new THREE.Mesh(bezelBarGeo, pal.caseTrim);
+        bar.position.set(L / 2 - 0.008, by, 0);
+        group.add(bar);
+      }
     }
 
     let frontFanCenterY = baseY + H / 2;
 
-    if (isDefine) {
-      // Define 7 Compact: monolithic brushed aluminum front door + vertical side intake vents on both pillars
-      const door = new THREE.Mesh(
-        createBeveledBoxGeometry(0.012, H - 0.026, W - 0.036, 0.002, 0.004),
-        pal.caseTrim,
-      );
-      door.position.set(L / 2 - 0.003, baseY + H / 2, 0);
-      group.add(door);
-      for (const vz of [-W / 2 + 0.015, W / 2 - 0.015]) {
-        const intakeSlot = meshPanel(0.011, H - 0.044, 0.002, pal, 0.0055);
-        intakeSlot.position.set(L / 2 - 0.014, baseY + H / 2, vz);
-        group.add(intakeSlot);
-      }
-      const ledSlit = new THREE.Mesh(new THREE.BoxGeometry(0.002, 0.003, 0.028), pal.caseChrome);
-      ledSlit.position.set(L / 2 + 0.0035, baseY + H - 0.024, 0);
-      group.add(ledSlit);
-    } else if (isNorth) {
+    if (isNorth) {
       // North Charcoal Black: 10 vertical walnut wood slats inside matte bezel over recessed mesh filter
       const filter = meshPanel(W - 0.036, H - 0.032, 0.003, pal, 0.006);
       filter.rotation.y = Math.PI / 2;
@@ -1030,7 +1090,7 @@ function buildCase(
         group.add(bezel);
       }
       group.add(outerMesh, innerMesh);
-    } else {
+    } else if (!isDefine) {
       // Generic airflow mesh case
       const frontMesh = meshPanel(W - 0.036, H - 0.03, 0.004, pal, 0.006);
       frontMesh.rotation.y = Math.PI / 2;
@@ -1059,7 +1119,10 @@ function buildCase(
   // Clicking "Скло", selecting any internal slot, or entering "Розбір" smoothly removes this panel.
   const glassPanel = new THREE.Group();
   const paneH = H - 0.016;
-  const paneL = L - 0.016;
+  // The Define side panel meets the intake rail, leaving a 1 mm service seam.
+  const panelFrontInset = isDefine ? intakeDepth + 0.001 : 0.008;
+  const paneL = L - 0.008 - panelFrontInset;
+  const paneX = (0.008 - panelFrontInset) / 2;
   const bezelT = 0.006;
 
   if (sidePanel === 'solid') {
@@ -1067,7 +1130,7 @@ function buildCase(
       createBeveledBoxGeometry(paneL, paneH, 0.0055, 0.0012, 0.0025),
       pal.caseChassis,
     );
-    solidPane.position.set(0, baseY + H / 2, W / 2 - 0.003);
+    solidPane.position.set(paneX, baseY + H / 2, W / 2 - 0.003);
     glassPanel.add(solidPane);
 
     if (isTorrent) {
@@ -1088,7 +1151,7 @@ function buildCase(
     } else {
       // Define 7 Compact hairline acoustic bevel trim
       const seam = new THREE.Mesh(new THREE.BoxGeometry(0.003, paneH - 0.032, 0.0018), pal.caseTrim);
-      seam.position.set(paneL / 2 - 0.024, baseY + H / 2, W / 2 + 0.0004);
+      seam.position.set(paneX + paneL / 2 - 0.002, baseY + H / 2, W / 2 + 0.0004);
       glassPanel.add(seam);
     }
   } else if (sidePanel === 'mesh') {

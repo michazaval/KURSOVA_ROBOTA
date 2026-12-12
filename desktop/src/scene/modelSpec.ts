@@ -100,7 +100,7 @@ export type CaseFrontStyle =
   | 'mesh';
 
 export type CaseSidePanelKind = 'tg' | 'mesh' | 'solid';
-export type CaseRoofStyle = 'mesh' | 'solid-flat' | 'torrent-cap' | 'north-brass';
+export type CaseRoofStyle = 'mesh' | 'define-vented' | 'torrent-cap' | 'north-brass';
 export type CaseFeetStyle =
   | 'rails'
   | 'cylindrical-chrome'
@@ -306,7 +306,7 @@ export function caseVisualProfile(
       return {
         frontStyle,
         sidePanel,
-        roofStyle: 'solid-flat',
+        roofStyle: 'define-vented',
         feetStyle: 'cylindrical-chrome',
         hasRgbFans,
         hasFrontDrawer: false,

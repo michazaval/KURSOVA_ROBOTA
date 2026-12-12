@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { buildAssembledPC, caseDims } from '../scene/components3d';
+import { buildAssembledPC, caseDims, syncFrontIntakeFans } from '../scene/components3d';
 import { createForgeMaterialPalette } from '../scene/materials';
 import { parseJavaComponentToDto } from '../data/apiClient';
 import type { ComponentCategory, ComponentDto } from '../types/domain';
@@ -118,7 +118,7 @@ describe('3D assembly collision & clearance matrix (#132)', () => {
     }
   });
 
-  it('removes the stock front intake fans only when an AIO radiator takes the front mount', () => {
+  it.each(byCat('CASE'))('removes stock intake fans only for a front AIO in $id', (kase) => {
     const pal = createForgeMaterialPalette(true);
     const full = {
       CPU: findCat('CPU', 'Ryzen 5 7600 Box'),
@@ -131,26 +131,36 @@ describe('3D assembly collision & clearance matrix (#132)', () => {
     let frontMounts = 0;
     let maxMeshes = 0;
     try {
-      for (const kase of byCat('CASE')) {
-        for (const cooler of byCat('COOLER')) {
-          const pc = buildAssembledPC({ ...full, CASE: kase, COOLER: cooler }, pal);
-          try {
-            const fans = pc.slotGroups.CASE!.getObjectByName('case-front-fans');
-            const front = Boolean(pc.slotGroups.COOLER!.userData.frontRadiator);
-            if (front) frontMounts += 1;
-            if (fans) expect(fans.visible, `${kase.id} + ${cooler.id}`).toBe(!front);
-            let meshes = 0;
-            pc.root.traverse((o) => { if (o instanceof THREE.Mesh) meshes += 1; });
-            maxMeshes = Math.max(maxMeshes, meshes);
-          } finally {
-            pc.dispose();
-          }
+      for (const cooler of byCat('COOLER')) {
+        const pc = buildAssembledPC({ ...full, CASE: kase, COOLER: cooler }, pal);
+        try {
+          const fans = pc.slotGroups.CASE!.getObjectByName('case-front-fans');
+          const tag = `${kase.id} + ${cooler.id}`;
+          const pack = pc.slotGroups.COOLER!.getObjectByName('aio-radiator');
+          // Infer the mount from the rendered pack, independently of the flag used by sync.
+          const front = pack && !pack.userData.isConflictGhost && Math.abs(pack.rotation.z) > 1;
+          if (front) frontMounts += 1;
+          expect(fans, tag).toBeDefined();
+          expect(pc.spinningFans.some(rotor => insideNamed(rotor, 'case-front-fans')), tag).toBe(true);
+          expect(fans!.visible, tag).toBe(!front);
+          // Exercise the same chassis through removal and reinsertion of the cached cooler.
+          syncFrontIntakeFans({ CASE: pc.slotGroups.CASE });
+          expect(fans!.visible, tag).toBe(true);
+          syncFrontIntakeFans(pc.slotGroups);
+          expect(fans!.visible, tag).toBe(!front);
+          let meshes = 0;
+          pc.root.traverse((o) => { if (o instanceof THREE.Mesh) meshes += 1; });
+          maxMeshes = Math.max(maxMeshes, meshes);
+        } finally {
+          pc.dispose();
         }
       }
     } finally {
       pal.dispose();
     }
-    expect(frontMounts).toBeGreaterThan(0);
+    // Pop Mini supports only the 240, which mounts in the roof.
+    if (kase.id === 'fractal-pop-mini-air-rgb') expect(frontMounts).toBe(0);
+    else expect(frontMounts).toBeGreaterThan(0);
     expect(maxMeshes).toBeLessThan(85);
   });
 
