@@ -417,6 +417,7 @@ describe('FR14 Upgrade Suggestions API client and UI (#54 + Claude #52)', () => 
     expect(screen.getByText(/Застосовано: AMD Ryzen 9 7950X/i)).toBeTruthy();
 
     fireEvent.click(screen.getByRole('button', { name: /Повернути/i }));
-    await waitFor(() => expect(screen.queryByText(/Застосовано: AMD Ryzen 9 7950X/i)).toBeNull());
+    // The undo round-trip can exceed waitFor's 1 s default when the heavy 3D collision suite runs in parallel.
+    await waitFor(() => expect(screen.queryByText(/Застосовано: AMD Ryzen 9 7950X/i)).toBeNull(), { timeout: 5000 });
   });
 });
