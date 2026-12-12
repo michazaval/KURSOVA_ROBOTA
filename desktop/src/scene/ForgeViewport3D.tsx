@@ -19,7 +19,7 @@ import {
   type ForgeMaterialPalette,
   type StudioEnvironmentHandle,
 } from './materials';
-import { buildAssembledPC, buildPowerHarness, type AssembledPCResult } from './components3d';
+import { buildAssembledPC, buildPowerHarness, syncFrontIntakeFans, type AssembledPCResult } from './components3d';
 import { createStudioReflection } from './studioReflection';
 import {
   advanceStage,
@@ -1560,6 +1560,8 @@ export const ForgeViewport3D: React.FC<ForgeViewport3DProps> = ({
             activeGroups.add(entry.group);
           }
         }
+
+        syncFrontIntakeFans(existing.slotGroups);
 
         if (changedSlots.some(cat => cat !== 'CPU' && cat !== 'MEMORY')) {
           if (existing.gpuPowerCable) {

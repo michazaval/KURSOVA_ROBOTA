@@ -118,6 +118,42 @@ describe('3D assembly collision & clearance matrix (#132)', () => {
     }
   });
 
+  it('removes the stock front intake fans only when an AIO radiator takes the front mount', () => {
+    const pal = createForgeMaterialPalette(true);
+    const full = {
+      CPU: findCat('CPU', 'Ryzen 5 7600 Box'),
+      MOTHERBOARD: byCat('MOTHERBOARD').find((m) => m.specs.formFactor === 'ATX')!,
+      GPU: findCat('GPU', 'RTX 5080'),
+      MEMORY: byCat('MEMORY')[0],
+      STORAGE: byCat('STORAGE')[0],
+      PSU: byCat('PSU')[0],
+    };
+    let frontMounts = 0;
+    let maxMeshes = 0;
+    try {
+      for (const kase of byCat('CASE')) {
+        for (const cooler of byCat('COOLER')) {
+          const pc = buildAssembledPC({ ...full, CASE: kase, COOLER: cooler }, pal);
+          try {
+            const fans = pc.slotGroups.CASE!.getObjectByName('case-front-fans');
+            const front = Boolean(pc.slotGroups.COOLER!.userData.frontRadiator);
+            if (front) frontMounts += 1;
+            if (fans) expect(fans.visible, `${kase.id} + ${cooler.id}`).toBe(!front);
+            let meshes = 0;
+            pc.root.traverse((o) => { if (o instanceof THREE.Mesh) meshes += 1; });
+            maxMeshes = Math.max(maxMeshes, meshes);
+          } finally {
+            pc.dispose();
+          }
+        }
+      }
+    } finally {
+      pal.dispose();
+    }
+    expect(frontMounts).toBeGreaterThan(0);
+    expect(maxMeshes).toBeLessThan(85);
+  });
+
   it('maintains >= 8 mm RAM-to-GPU gap and <= 1 mm overlap across all 7 cases, all 7 coolers, ATX/mATX/ITX boards, short/long GPUs, and RGB/non-RGB RAM', () => {
     const pal = createForgeMaterialPalette(true);
     const cpu = findCat('CPU', 'Ryzen 5 7600 Box');

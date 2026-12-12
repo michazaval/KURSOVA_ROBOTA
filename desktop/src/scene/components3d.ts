@@ -1038,7 +1038,11 @@ function buildCase(
       group.add(frontMesh);
     }
 
-    // Front intake fans: RGB rings ONLY when hasRgbFans is true
+    // Front intake fans: RGB rings ONLY when hasRgbFans is true. Kept in their own
+    // group so a front-mounted AIO radiator can replace them (syncFrontIntakeFans).
+    const frontFans = new THREE.Group();
+    frontFans.name = 'case-front-fans';
+    group.add(frontFans);
     for (let i = 0; i < profile.frontFanCount; i += 1) {
       const fan = createFanAssembly(profile.frontFanRadius, 0.022, pal, spinningFans, hasRgbFans);
       fan.rotation.y = Math.PI / 2;
@@ -1047,7 +1051,7 @@ function buildCase(
         frontFanCenterY + (i - (profile.frontFanCount - 1) / 2) * profile.frontFanSpacing,
         0,
       );
-      group.add(fan);
+      frontFans.add(fan);
     }
   }
 
@@ -2354,6 +2358,7 @@ function buildCooler(
       radiatorPack.add(fan);
     }
     group.add(radiatorPack);
+    group.userData.frontRadiator = !topMount && fitsFront;
 
     // Route hoses strictly forward in +Z (clear of motherboard & RAM) and above GPU into the end tank.
     const hosesGroup = new THREE.Group();
@@ -2853,6 +2858,8 @@ export function buildAssembledPC(
   // radiator and pump bounding boxes stay cleanly decoupled without exceeding the mesh budget.
   const dynamicSkipSet = new Set<THREE.Object3D>(spinningFans);
   dynamicSkipSet.add(glassPanel);
+  const frontFans = slotGroups.CASE?.getObjectByName('case-front-fans');
+  if (frontFans) dynamicSkipSet.add(frontFans);
   const aioSubGroups: THREE.Group[] = [];
   if (slotGroups.COOLER) {
     for (const child of slotGroups.COOLER.children) {
@@ -2876,6 +2883,8 @@ export function buildAssembledPC(
     batchStaticMeshes(sub, dynamicSkipSet, 'COOLER');
   }
   batchStaticMeshes(glassPanel, new Set(), 'CASE');
+  if (frontFans instanceof THREE.Group) batchStaticMeshes(frontFans, new Set(spinningFans), 'CASE');
+  syncFrontIntakeFans(slotGroups);
 
   // Measure only once, outside the render loop. Even during a fast swap the
   // animated part must stay below the roof and behind a closed side panel.
@@ -2926,6 +2935,12 @@ export function buildAssembledPC(
     explodedOffsets,
     dispose,
   };
+}
+
+/** A front-mounted AIO radiator brings its own fans, so the stock front intake fans come out. */
+export function syncFrontIntakeFans(slots: AssembledPCResult['slotGroups']): void {
+  const frontFans = slots.CASE?.getObjectByName('case-front-fans');
+  if (frontFans) frontFans.visible = !slots.COOLER?.userData.frontRadiator;
 }
 
 // The harness spans multiple slots. Recompute its routes from the mounted parts
