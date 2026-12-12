@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { buildAssembledPC } from '../scene/components3d';
+import { buildAssembledPC, caseDims } from '../scene/components3d';
 import { createForgeMaterialPalette } from '../scene/materials';
 import { parseJavaComponentToDto } from '../data/apiClient';
 import type { ComponentCategory, ComponentDto } from '../types/domain';
@@ -49,7 +49,75 @@ function penetrationMm(a: THREE.Box3, b: THREE.Box3): number {
   return Math.round(Math.min(size.x, size.y, size.z) * 1000);
 }
 
+// Test the actual triangles after batching, including cable combs and plugs.
+// Checking just path control points misses bends and the outer strands.
+function checkCableClearance(pc: ReturnType<typeof buildAssembledPC>, tag: string, failures: string[]) {
+  const obstacles: Array<[string, THREE.Box3]> = [];
+  pc.root.updateMatrixWorld(true);
+  pc.root.traverse(node => {
+    const bounds = node.userData.clearanceBox;
+    if (bounds instanceof THREE.Box3 && !node.userData.isConflictGhost) {
+      obstacles.push([node.name === 'fan' ? `fan-${node.userData.slot}` : node.name, bounds.clone().applyMatrix4(node.matrixWorld)]);
+    }
+    if (node.name === 'aio-radiator' && !node.userData.isConflictGhost) {
+      obstacles.push(['radiator', new THREE.Box3().setFromObject(node, true)]);
+    }
+  });
+  const triangle = new THREE.Triangle();
+  const bounds = new THREE.Box3();
+  const hits = new Set<string>();
+  const harness = pc.gpuPowerCable!;
+  for (const cable of ['eps-8-pin', 'atx-24-pin', 'gpu-power-cable']) {
+    if (!harness.getObjectByName(cable)) failures.push(`Missing ${cable}: ${tag}`);
+  }
+  if (obstacles.filter(([name]) => name.startsWith('vrm')).length !== 2 ||
+      !obstacles.some(([name]) => name === 'fan-CASE')) throw new Error('Missing clearance volumes');
+  harness.traverse(mesh => {
+    if (!(mesh instanceof THREE.Mesh)) return;
+    const pos = mesh.geometry.getAttribute('position');
+    const index = mesh.geometry.index;
+    const point = (v: THREE.Vector3, i: number) =>
+      v.fromBufferAttribute(pos, index ? index.getX(i) : i).applyMatrix4(mesh.matrixWorld);
+    for (let i = 0; i < (index?.count ?? pos.count); i += 3) {
+      point(triangle.a, i);
+      point(triangle.b, i + 1);
+      point(triangle.c, i + 2);
+      bounds.makeEmpty().expandByPoint(triangle.a).expandByPoint(triangle.b).expandByPoint(triangle.c);
+      for (const [name, box] of obstacles) {
+        if (box.intersectsBox(bounds) && box.intersectsTriangle(triangle)) hits.add(name);
+      }
+    }
+  });
+  for (const name of hits) failures.push(`Cable through ${name}: ${tag}`);
+}
+
 describe('3D assembly collision & clearance matrix (#132)', () => {
+  it('closes the rear stamping between apertures on every chassis', () => {
+    const pal = createForgeMaterialPalette(true);
+    try {
+      for (const kase of byCat('CASE')) {
+        const { L, H, W, baseY } = caseDims(kase.model3d, kase.id);
+        const pc = buildAssembledPC({
+          CASE: kase, CPU: null, MOTHERBOARD: null, GPU: null, PSU: null,
+          STORAGE: null, MEMORY: null, COOLER: null,
+        }, pal);
+        try {
+          pc.root.updateMatrixWorld(true);
+          // Probe only the outer 1 mm, so internal panels cannot mask a missing face.
+          const probe = (y: number, z: number) => new THREE.Raycaster(
+            new THREE.Vector3(-L / 2 - 0.01, y, z), new THREE.Vector3(1, 0, 0), 0, 0.011,
+          ).intersectObject(pc.slotGroups.CASE!, true);
+          expect(probe(baseY + H * 0.55, W / 2 - 0.022).length, kase.id).toBeGreaterThan(0);
+          expect(probe(baseY + 0.045, 0), kase.id).toHaveLength(0);
+        } finally {
+          pc.dispose();
+        }
+      }
+    } finally {
+      pal.dispose();
+    }
+  });
+
   it('maintains >= 8 mm RAM-to-GPU gap and <= 1 mm overlap across all 7 cases, all 7 coolers, ATX/mATX/ITX boards, short/long GPUs, and RGB/non-RGB RAM', () => {
     const pal = createForgeMaterialPalette(true);
     const cpu = findCat('CPU', 'Ryzen 5 7600 Box');
@@ -99,6 +167,7 @@ describe('3D assembly collision & clearance matrix (#132)', () => {
             const g = pc.slotGroups;
             const tag = `${kase.name.replace('Fractal Design ', '')} | ${defaultBoard.specs.formFactor} | ${cooler?.name.replace('Arctic ', '') ?? 'no-cooler'} | ${gpu.name.replace('MSI GeForce ', '')}`;
 
+            checkCableClearance(pc, tag, violations);
             const ramBox = meshBox(g.MEMORY!);
             const gpuBox = meshBox(g.GPU!);
             const psuBox = meshBox(g.PSU!);
@@ -133,6 +202,12 @@ describe('3D assembly collision & clearance matrix (#132)', () => {
               });
 
               if (hasRad && !isConflictGhost) {
+                const { L, H, W, t, baseY } = caseDims(kase.model3d, kase.id);
+                const interior = new THREE.Box3(
+                  new THREE.Vector3(-L / 2 + t, baseY + t, -W / 2 + t),
+                  new THREE.Vector3(L / 2 - 0.045, baseY + H - t, W / 2 - t),
+                );
+                if (!interior.containsBox(radBox)) violations.push(`Radiator outside interior: ${tag}`);
                 const pumpBox = meshBox(g.COOLER, (o) => insideNamed(o, 'aio-radiator') || insideNamed(o, 'aio-hoses'));
                 const dRadPump = penetrationMm(radBox, pumpBox);
                 if (dRadPump > 1) violations.push(`AIO-rad<->pump ${dRadPump} mm: ${tag}`);
@@ -176,6 +251,7 @@ describe('3D assembly collision & clearance matrix (#132)', () => {
             checkedBuilds += 1;
             const g = pc.slotGroups;
             const tag = `${board.name} | ${ram.id} | ${storage.name}`;
+            checkCableClearance(pc, tag, violations);
             const ramBox = meshBox(g.MEMORY!);
             const gpuBox = meshBox(g.GPU!);
             const storageBox = meshBox(g.STORAGE!);

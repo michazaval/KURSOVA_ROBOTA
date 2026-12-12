@@ -56,7 +56,7 @@ export const IntroCurtain: React.FC = () => {
           dismissIntro();
         }
       }}
-      className="fixed inset-0 z-50 flex cursor-pointer items-end justify-center p-8 pb-24"
+      className="fixed inset-0 z-50 cursor-pointer"
     >
       {/* Initial dark veil lifts immediately on the first 3D frame so the lit chassis reveal is visible */}
       <div
@@ -64,18 +64,6 @@ export const IntroCurtain: React.FC = () => {
         className="pointer-events-none absolute inset-0 bg-[#0c0e13] transition-opacity duration-300 ease-out"
         style={{ opacity: revealing ? 0 : 1 }}
       />
-      <button
-        type="button"
-        autoFocus
-        onClick={(event) => {
-          event.stopPropagation();
-          dismissIntro();
-        }}
-        className="forge-btn forge-pressable relative min-h-11 border-[var(--border-strong)] bg-[color-mix(in_srgb,var(--bg-elevated)_84%,transparent)] px-5 text-[14px] text-[var(--text-primary)] backdrop-blur-md"
-      >
-        <span>Пропустити вступ</span>
-        <span className="ml-2 font-mono text-[12px] text-[var(--text-muted)]">Space / Esc</span>
-      </button>
     </div>
   );
 };
