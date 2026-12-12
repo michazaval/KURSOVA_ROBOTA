@@ -1,0 +1,1054 @@
+{
+  "schemaVersion": 1,
+  "components": [
+    {
+      "category": "CPU",
+      "id": "amd-ryzen-5-7500f-tray",
+      "name": "AMD Ryzen 5 7500F Tray",
+      "manufacturer": "AMD",
+      "verification": "VERIFIED",
+      "sourceUrl": "https://www.amd.com/en/products/processors/desktops/ryzen/7000-series/amd-ryzen-5-7500F.html",
+      "mpn": "100-000000597",
+      "socket": "AM5",
+      "cores": 6,
+      "threads": 12,
+      "boostClockGhz": 5.0,
+      "tdpW": 65,
+      "memoryTypes": [
+        "DDR5"
+      ],
+      "integratedGraphics": false,
+      "boxCoolerIncluded": false
+    },
+    {
+      "category": "CPU",
+      "id": "amd-ryzen-5-7600-box",
+      "name": "AMD Ryzen 5 7600 Box",
+      "manufacturer": "AMD",
+      "verification": "VERIFIED",
+      "sourceUrl": "https://www.amd.com/en/products/processors/desktops/ryzen/7000-series/amd-ryzen-5-7600.html",
+      "mpn": "100-100001015BOX",
+      "socket": "AM5",
+      "cores": 6,
+      "threads": 12,
+      "boostClockGhz": 5.1,
+      "tdpW": 65,
+      "memoryTypes": [
+        "DDR5"
+      ],
+      "integratedGraphics": true,
+      "boxCoolerIncluded": true
+    },
+    {
+      "category": "CPU",
+      "id": "amd-ryzen-5-7600x-tray",
+      "name": "AMD Ryzen 5 7600X Tray",
+      "manufacturer": "AMD",
+      "verification": "VERIFIED",
+      "sourceUrl": "https://www.amd.com/en/products/processors/desktops/ryzen/7000-series/amd-ryzen-5-7600x.html",
+      "mpn": "100-000000593",
+      "socket": "AM5",
+      "cores": 6,
+      "threads": 12,
+      "boostClockGhz": 5.3,
+      "tdpW": 105,
+      "memoryTypes": [
+        "DDR5"
+      ],
+      "integratedGraphics": true,
+      "boxCoolerIncluded": false
+    },
+    {
+      "category": "CPU",
+      "id": "amd-ryzen-7-7700-tray",
+      "name": "AMD Ryzen 7 7700 Tray",
+      "manufacturer": "AMD",
+      "verification": "VERIFIED",
+      "sourceUrl": "https://www.amd.com/en/products/processors/desktops/ryzen/7000-series/amd-ryzen-7-7700.html",
+      "mpn": "100-000000592",
+      "socket": "AM5",
+      "cores": 8,
+      "threads": 16,
+      "boostClockGhz": 5.3,
+      "tdpW": 65,
+      "memoryTypes": [
+        "DDR5"
+      ],
+      "integratedGraphics": true,
+      "boxCoolerIncluded": false
+    },
+    {
+      "category": "CPU",
+      "id": "amd-ryzen-7-7700x-box",
+      "name": "AMD Ryzen 7 7700X Box",
+      "manufacturer": "AMD",
+      "verification": "VERIFIED",
+      "sourceUrl": "https://www.amd.com/en/products/processors/desktops/ryzen/7000-series/amd-ryzen-7-7700x.html",
+      "mpn": "100-100000591WOF",
+      "socket": "AM5",
+      "cores": 8,
+      "threads": 16,
+      "boostClockGhz": 5.4,
+      "tdpW": 105,
+      "memoryTypes": [
+        "DDR5"
+      ],
+      "integratedGraphics": true,
+      "boxCoolerIncluded": false
+    },
+    {
+      "category": "CPU",
+      "id": "amd-ryzen-7-7800x3d-tray",
+      "name": "AMD Ryzen 7 7800X3D Tray",
+      "manufacturer": "AMD",
+      "verification": "VERIFIED",
+      "sourceUrl": "https://www.amd.com/en/products/processors/desktops/ryzen/7000-series/amd-ryzen-7-7800x3d.html",
+      "mpn": "100-000000910",
+      "socket": "AM5",
+      "cores": 8,
+      "threads": 16,
+      "boostClockGhz": 5.0,
+      "tdpW": 120,
+      "memoryTypes": [
+        "DDR5"
+      ],
+      "integratedGraphics": true,
+      "boxCoolerIncluded": false
+    },
+    {
+      "category": "CPU",
+      "id": "amd-ryzen-9-7900x-box",
+      "name": "AMD Ryzen 9 7900X Box",
+      "manufacturer": "AMD",
+      "verification": "VERIFIED",
+      "sourceUrl": "https://www.amd.com/en/products/processors/desktops/ryzen/7000-series/amd-ryzen-9-7900x.html",
+      "mpn": "100-100000589WOF",
+      "socket": "AM5",
+      "cores": 12,
+      "threads": 24,
+      "boostClockGhz": 5.6,
+      "tdpW": 170,
+      "memoryTypes": [
+        "DDR5"
+      ],
+      "integratedGraphics": true,
+      "boxCoolerIncluded": false
+    },
+    {
+      "category": "CPU",
+      "id": "amd-ryzen-5-9600x-tray",
+      "name": "AMD Ryzen 5 9600X Tray",
+      "manufacturer": "AMD",
+      "verification": "VERIFIED",
+      "sourceUrl": "https://www.amd.com/en/products/processors/desktops/ryzen/9000-series/amd-ryzen-5-9600x.html",
+      "mpn": "100-000001405",
+      "socket": "AM5",
+      "cores": 6,
+      "threads": 12,
+      "boostClockGhz": 5.4,
+      "tdpW": 65,
+      "memoryTypes": [
+        "DDR5"
+      ],
+      "integratedGraphics": true,
+      "boxCoolerIncluded": false
+    },
+    {
+      "category": "STORAGE",
+      "id": "samsung-mz-v9p1t0bw",
+      "name": "Samsung 990 PRO 1 TB",
+      "manufacturer": "Samsung",
+      "verification": "VERIFIED",
+      "sourceUrl": "https://download.semiconductor.samsung.com/resources/brochure/990_PRO_Series_Brouchure_Web_Version_1.0_230509.pdf#page=2",
+      "mpn": "MZ-V9P1T0BW",
+      "capacityGb": 1000,
+      "storageInterface": "NVME_M2"
+    },
+    {
+      "category": "STORAGE",
+      "id": "samsung-mz-v9p1t0cw",
+      "name": "Samsung 990 PRO 1 TB Heatsink",
+      "manufacturer": "Samsung",
+      "verification": "VERIFIED",
+      "sourceUrl": "https://download.semiconductor.samsung.com/resources/brochure/990_PRO_Series_Brouchure_Web_Version_1.0_230509.pdf#page=2",
+      "mpn": "MZ-V9P1T0CW",
+      "capacityGb": 1000,
+      "storageInterface": "NVME_M2"
+    },
+    {
+      "category": "STORAGE",
+      "id": "samsung-mz-v9p2t0bw",
+      "name": "Samsung 990 PRO 2 TB",
+      "manufacturer": "Samsung",
+      "verification": "VERIFIED",
+      "sourceUrl": "https://download.semiconductor.samsung.com/resources/brochure/990_PRO_Series_Brouchure_Web_Version_1.0_230509.pdf#page=2",
+      "mpn": "MZ-V9P2T0BW",
+      "capacityGb": 2000,
+      "storageInterface": "NVME_M2"
+    },
+    {
+      "category": "STORAGE",
+      "id": "samsung-mz-v9p2t0cw",
+      "name": "Samsung 990 PRO 2 TB Heatsink",
+      "manufacturer": "Samsung",
+      "verification": "VERIFIED",
+      "sourceUrl": "https://download.semiconductor.samsung.com/resources/brochure/990_PRO_Series_Brouchure_Web_Version_1.0_230509.pdf#page=2",
+      "mpn": "MZ-V9P2T0CW",
+      "capacityGb": 2000,
+      "storageInterface": "NVME_M2"
+    },
+    {
+      "category": "STORAGE",
+      "id": "samsung-mz-v9p4t0bw",
+      "name": "Samsung 990 PRO 4 TB",
+      "manufacturer": "Samsung",
+      "verification": "VERIFIED",
+      "sourceUrl": "https://download.semiconductor.samsung.com/resources/brochure/990_PRO_Series_Brouchure_Web_Version_1.0_230509.pdf#page=2",
+      "mpn": "MZ-V9P4T0BW",
+      "capacityGb": 4000,
+      "storageInterface": "NVME_M2"
+    },
+    {
+      "category": "STORAGE",
+      "id": "samsung-mz-v9p4t0cw",
+      "name": "Samsung 990 PRO 4 TB Heatsink",
+      "manufacturer": "Samsung",
+      "verification": "VERIFIED",
+      "sourceUrl": "https://download.semiconductor.samsung.com/resources/brochure/990_PRO_Series_Brouchure_Web_Version_1.0_230509.pdf#page=2",
+      "mpn": "MZ-V9P4T0CW",
+      "capacityGb": 4000,
+      "storageInterface": "NVME_M2"
+    },
+    {
+      "category": "STORAGE",
+      "id": "samsung-mz-77e500bw",
+      "name": "Samsung 870 EVO 500 GB",
+      "manufacturer": "Samsung",
+      "verification": "VERIFIED",
+      "sourceUrl": "https://download.semiconductor.samsung.com/resources/data-sheet/Samsung_SSD_870_EVO_Data_Sheet_Rev1.1_230509_10129505081200.pdf#page=4",
+      "mpn": "MZ-77E500BW",
+      "capacityGb": 500,
+      "storageInterface": "SATA_25"
+    },
+    {
+      "category": "STORAGE",
+      "id": "samsung-mz-77e1t0bw",
+      "name": "Samsung 870 EVO 1000 GB",
+      "manufacturer": "Samsung",
+      "verification": "VERIFIED",
+      "sourceUrl": "https://download.semiconductor.samsung.com/resources/data-sheet/Samsung_SSD_870_EVO_Data_Sheet_Rev1.1_230509_10129505081200.pdf#page=4",
+      "mpn": "MZ-77E1T0BW",
+      "capacityGb": 1000,
+      "storageInterface": "SATA_25"
+    },
+    {
+      "category": "STORAGE",
+      "id": "samsung-mz-77e2t0bw",
+      "name": "Samsung 870 EVO 2000 GB",
+      "manufacturer": "Samsung",
+      "verification": "VERIFIED",
+      "sourceUrl": "https://download.semiconductor.samsung.com/resources/data-sheet/Samsung_SSD_870_EVO_Data_Sheet_Rev1.1_230509_10129505081200.pdf#page=4",
+      "mpn": "MZ-77E2T0BW",
+      "capacityGb": 2000,
+      "storageInterface": "SATA_25"
+    },
+    {
+      "category": "MEMORY",
+      "id": "kingston-kf556c36bbek2-32",
+      "name": "Kingston FURY Beast 32 GB (KF556C36BBEK2-32)",
+      "manufacturer": "Kingston",
+      "verification": "VERIFIED",
+      "sourceUrl": "https://www.kingston.com/datasheets/KF556C36BBEK2-32.pdf",
+      "mpn": "KF556C36BBEK2-32",
+      "memoryType": "DDR5",
+      "modules": 2,
+      "capacityPerModuleGb": 16,
+      "speedMts": 5600
+    },
+    {
+      "category": "MEMORY",
+      "id": "kingston-kf556c36bbeak2-32",
+      "name": "Kingston FURY Beast 32 GB (KF556C36BBEAK2-32)",
+      "manufacturer": "Kingston",
+      "verification": "VERIFIED",
+      "sourceUrl": "https://www.kingston.com/datasheets/KF556C36BBEAK2-32.pdf",
+      "mpn": "KF556C36BBEAK2-32",
+      "memoryType": "DDR5",
+      "modules": 2,
+      "capacityPerModuleGb": 16,
+      "speedMts": 5600
+    },
+    {
+      "category": "MEMORY",
+      "id": "kingston-kf560c36bbe2k2-32",
+      "name": "Kingston FURY Beast 32 GB (KF560C36BBE2K2-32)",
+      "manufacturer": "Kingston",
+      "verification": "VERIFIED",
+      "sourceUrl": "https://www.kingston.com/datasheets/KF560C36BBE2K2-32.pdf",
+      "mpn": "KF560C36BBE2K2-32",
+      "memoryType": "DDR5",
+      "modules": 2,
+      "capacityPerModuleGb": 16,
+      "speedMts": 6000
+    },
+    {
+      "category": "MEMORY",
+      "id": "kingston-kf560c36bbek2-64",
+      "name": "Kingston FURY Beast 64 GB (KF560C36BBEK2-64)",
+      "manufacturer": "Kingston",
+      "verification": "VERIFIED",
+      "sourceUrl": "https://www.kingston.com/datasheets/KF560C36BBEK2-64.pdf",
+      "mpn": "KF560C36BBEK2-64",
+      "memoryType": "DDR5",
+      "modules": 2,
+      "capacityPerModuleGb": 32,
+      "speedMts": 6000
+    },
+    {
+      "category": "MEMORY",
+      "id": "kingston-kf560c36bbeak2-64",
+      "name": "Kingston FURY Beast 64 GB (KF560C36BBEAK2-64)",
+      "manufacturer": "Kingston",
+      "verification": "VERIFIED",
+      "sourceUrl": "https://www.kingston.com/datasheets/KF560C36BBEAK2-64.pdf",
+      "mpn": "KF560C36BBEAK2-64",
+      "memoryType": "DDR5",
+      "modules": 2,
+      "capacityPerModuleGb": 32,
+      "speedMts": 6000
+    },
+    {
+      "category": "MEMORY",
+      "id": "kingston-kf560c30bbek2-64",
+      "name": "Kingston FURY Beast 64 GB (KF560C30BBEK2-64)",
+      "manufacturer": "Kingston",
+      "verification": "VERIFIED",
+      "sourceUrl": "https://www.kingston.com/datasheets/KF560C30BBEK2-64.pdf",
+      "mpn": "KF560C30BBEK2-64",
+      "memoryType": "DDR5",
+      "modules": 2,
+      "capacityPerModuleGb": 32,
+      "speedMts": 6000
+    },
+    {
+      "category": "MEMORY",
+      "id": "kingston-kf560c30bbeak2-64",
+      "name": "Kingston FURY Beast 64 GB (KF560C30BBEAK2-64)",
+      "manufacturer": "Kingston",
+      "verification": "VERIFIED",
+      "sourceUrl": "https://www.kingston.com/datasheets/KF560C30BBEAK2-64.pdf",
+      "mpn": "KF560C30BBEAK2-64",
+      "memoryType": "DDR5",
+      "modules": 2,
+      "capacityPerModuleGb": 32,
+      "speedMts": 6000
+    },
+    {
+      "category": "MEMORY",
+      "id": "kingston-kf560c30bbeak2-16",
+      "name": "Kingston FURY Beast 16 GB (KF560C30BBEAK2-16)",
+      "manufacturer": "Kingston",
+      "verification": "VERIFIED",
+      "sourceUrl": "https://www.kingston.com/datasheets/KF560C30BBEAK2-16.pdf",
+      "mpn": "KF560C30BBEAK2-16",
+      "memoryType": "DDR5",
+      "modules": 2,
+      "capacityPerModuleGb": 8,
+      "speedMts": 6000
+    },
+    {
+      "category": "GPU",
+      "id": "msi-geforce-rtx-5050-8g-ventus-2x-oc",
+      "name": "MSI GeForce RTX 5050 8G VENTUS 2X OC",
+      "manufacturer": "MSI",
+      "verification": "VERIFIED",
+      "sourceUrl": "https://www.msi.com/Graphics-Card/GeForce-RTX-5050-8G-VENTUS-2X-OC/Specification",
+      "gpuChip": "GeForce RTX 5050",
+      "vramGb": 8,
+      "lengthMm": 197,
+      "boardPowerW": 130,
+      "powerConnectors": {
+        "PCIE_8PIN": 1
+      }
+    },
+    {
+      "category": "GPU",
+      "id": "msi-geforce-rtx-5060-8g-ventus-2x-oc",
+      "name": "MSI GeForce RTX 5060 8G VENTUS 2X OC",
+      "manufacturer": "MSI",
+      "verification": "VERIFIED",
+      "sourceUrl": "https://www.msi.com/Graphics-Card/GeForce-RTX-5060-8G-VENTUS-2X-OC/Specification",
+      "gpuChip": "GeForce RTX 5060",
+      "vramGb": 8,
+      "lengthMm": 197,
+      "boardPowerW": 145,
+      "powerConnectors": {
+        "PCIE_8PIN": 1
+      }
+    },
+    {
+      "category": "GPU",
+      "id": "msi-geforce-rtx-5060-ti-8g-ventus-2x-oc-plus",
+      "name": "MSI GeForce RTX 5060 Ti 8G VENTUS 2X OC PLUS",
+      "manufacturer": "MSI",
+      "verification": "VERIFIED",
+      "sourceUrl": "https://www.msi.com/Graphics-Card/GeForce-RTX-5060-Ti-8G-VENTUS-2X-OC-PLUS/Specification",
+      "gpuChip": "GeForce RTX 5060 Ti",
+      "vramGb": 8,
+      "lengthMm": 227,
+      "boardPowerW": 180,
+      "powerConnectors": {
+        "PCIE_8PIN": 1
+      }
+    },
+    {
+      "category": "GPU",
+      "id": "msi-geforce-rtx-5060-ti-16g-ventus-2x-oc-plus",
+      "name": "MSI GeForce RTX 5060 Ti 16G VENTUS 2X OC PLUS",
+      "manufacturer": "MSI",
+      "verification": "VERIFIED",
+      "sourceUrl": "https://www.msi.com/Graphics-Card/GeForce-RTX-5060-Ti-16G-VENTUS-2X-OC-PLUS/Specification",
+      "gpuChip": "GeForce RTX 5060 Ti",
+      "vramGb": 16,
+      "lengthMm": 227,
+      "boardPowerW": 180,
+      "powerConnectors": {
+        "PCIE_8PIN": 1
+      }
+    },
+    {
+      "category": "GPU",
+      "id": "msi-geforce-rtx-5070-12g-ventus-2x-oc",
+      "name": "MSI GeForce RTX 5070 12G VENTUS 2X OC",
+      "manufacturer": "MSI",
+      "verification": "VERIFIED",
+      "sourceUrl": "https://www.msi.com/Graphics-Card/GeForce-RTX-5070-12G-VENTUS-2X-OC/Specification",
+      "gpuChip": "GeForce RTX 5070",
+      "vramGb": 12,
+      "lengthMm": 236,
+      "boardPowerW": 250,
+      "powerConnectors": {
+        "PCIE_12V_2X6": 1
+      }
+    },
+    {
+      "category": "GPU",
+      "id": "msi-geforce-rtx-5070-ti-16g-ventus-3x-oc",
+      "name": "MSI GeForce RTX 5070 Ti 16G VENTUS 3X OC",
+      "manufacturer": "MSI",
+      "verification": "VERIFIED",
+      "sourceUrl": "https://www.msi.com/Graphics-Card/GeForce-RTX-5070-Ti-16G-VENTUS-3X-OC/Specification",
+      "gpuChip": "GeForce RTX 5070 Ti",
+      "vramGb": 16,
+      "lengthMm": 303,
+      "boardPowerW": 300,
+      "powerConnectors": {
+        "PCIE_12V_2X6": 1
+      }
+    },
+    {
+      "category": "GPU",
+      "id": "msi-geforce-rtx-5080-16g-ventus-3x-oc-plus",
+      "name": "MSI GeForce RTX 5080 16G VENTUS 3X OC PLUS",
+      "manufacturer": "MSI",
+      "verification": "VERIFIED",
+      "sourceUrl": "https://www.msi.com/Graphics-Card/GeForce-RTX-5080-16G-VENTUS-3X-OC-PLUS/Specification",
+      "gpuChip": "GeForce RTX 5080",
+      "vramGb": 16,
+      "lengthMm": 303,
+      "boardPowerW": 360,
+      "powerConnectors": {
+        "PCIE_12V_2X6": 1
+      }
+    },
+    {
+      "category": "CASE",
+      "id": "fractal-meshify-2-compact-black-tg",
+      "name": "Fractal Design Meshify 2 Compact Black TG",
+      "manufacturer": "Fractal Design",
+      "verification": "VERIFIED",
+      "sourceUrl": "https://www.fractal-design.com/products/cases/meshify-series/meshify-2-compact/meshify-2-compact-black-tg/",
+      "motherboardFormFactors": [
+        "ATX",
+        "MICRO_ATX",
+        "MINI_ITX"
+      ],
+      "psuFormFactors": [
+        "ATX"
+      ],
+      "maxGpuLengthMm": 341,
+      "maxCoolerHeightMm": 169,
+      "radiatorSizesMm": [
+        120,
+        140,
+        240,
+        280,
+        360
+      ]
+    },
+    {
+      "category": "CASE",
+      "id": "fractal-define-7-compact-black-solid",
+      "name": "Fractal Design Define 7 Compact Black Solid",
+      "manufacturer": "Fractal Design",
+      "verification": "VERIFIED",
+      "sourceUrl": "https://www.fractal-design.com/products/cases/define-series/define-7-compact/define-7-compact-black-solid/",
+      "motherboardFormFactors": [
+        "ATX",
+        "MICRO_ATX",
+        "MINI_ITX"
+      ],
+      "psuFormFactors": [
+        "ATX"
+      ],
+      "maxGpuLengthMm": 341,
+      "maxCoolerHeightMm": 169,
+      "radiatorSizesMm": [
+        120,
+        140,
+        240,
+        280,
+        360
+      ]
+    },
+    {
+      "category": "CASE",
+      "id": "fractal-pop-air-rgb-black-tg",
+      "name": "Fractal Design Pop Air RGB Black TG Clear Tint",
+      "manufacturer": "Fractal Design",
+      "verification": "VERIFIED",
+      "sourceUrl": "https://www.fractal-design.com/products/cases/pop-series/pop-air/pop-air-rgb-black-tg-clear-tint/",
+      "motherboardFormFactors": [
+        "ATX",
+        "MICRO_ATX",
+        "MINI_ITX"
+      ],
+      "psuFormFactors": [
+        "ATX"
+      ],
+      "maxGpuLengthMm": 405,
+      "maxCoolerHeightMm": 170,
+      "radiatorSizesMm": [
+        120,
+        240,
+        280
+      ]
+    },
+    {
+      "category": "CASE",
+      "id": "fractal-focus-2-black-solid",
+      "name": "Fractal Design Focus 2 Black Solid",
+      "manufacturer": "Fractal Design",
+      "verification": "VERIFIED",
+      "sourceUrl": "https://www.fractal-design.com/products/cases/focus-series/focus-2/focus-2-black-solid/",
+      "motherboardFormFactors": [
+        "ATX",
+        "MICRO_ATX",
+        "MINI_ITX"
+      ],
+      "psuFormFactors": [
+        "ATX"
+      ],
+      "maxGpuLengthMm": 405,
+      "maxCoolerHeightMm": 170,
+      "radiatorSizesMm": [
+        120,
+        140,
+        240,
+        280,
+        360
+      ]
+    },
+    {
+      "category": "CASE",
+      "id": "fractal-north-charcoal-black",
+      "name": "Fractal Design North Charcoal Black Mesh",
+      "manufacturer": "Fractal Design",
+      "verification": "VERIFIED",
+      "sourceUrl": "https://assets.fractal-design.com/files/uxzbxy2o/production/23a01a08f4b1cecd7b3efda20f85d8dcee09d891.pdf#page=6",
+      "motherboardFormFactors": [
+        "ATX",
+        "MICRO_ATX",
+        "MINI_ITX"
+      ],
+      "psuFormFactors": [
+        "ATX"
+      ],
+      "maxGpuLengthMm": 355,
+      "maxCoolerHeightMm": 170,
+      "radiatorSizesMm": [
+        120,
+        140,
+        240,
+        280,
+        360
+      ]
+    },
+    {
+      "category": "CASE",
+      "id": "fractal-torrent-black-solid",
+      "name": "Fractal Design Torrent Black Solid",
+      "manufacturer": "Fractal Design",
+      "verification": "VERIFIED",
+      "sourceUrl": "https://www.fractal-design.com/products/cases/torrent-series/torrent/torrent-black-solid/",
+      "motherboardFormFactors": [
+        "E_ATX",
+        "ATX",
+        "MICRO_ATX",
+        "MINI_ITX"
+      ],
+      "psuFormFactors": [
+        "ATX"
+      ],
+      "maxGpuLengthMm": 461,
+      "maxCoolerHeightMm": 188,
+      "radiatorSizesMm": [
+        120,
+        140,
+        240,
+        280,
+        360,
+        420
+      ]
+    },
+    {
+      "category": "CASE",
+      "id": "fractal-pop-mini-air-rgb",
+      "name": "Fractal Design Pop Mini Air RGB",
+      "manufacturer": "Fractal Design",
+      "verification": "VERIFIED",
+      "sourceUrl": "https://assets.fractal-design.com/files/uxzbxy2o/production/7bfbaea350f51ede3fb798612c886ee1571ad92b.pdf#page=6",
+      "motherboardFormFactors": [
+        "MICRO_ATX",
+        "MINI_ITX"
+      ],
+      "psuFormFactors": [
+        "ATX"
+      ],
+      "maxGpuLengthMm": 365,
+      "maxCoolerHeightMm": 170,
+      "radiatorSizesMm": [
+        120,
+        240
+      ]
+    },
+    {
+      "category": "MOTHERBOARD",
+      "id": "asus-rog-strix-b650e-e-gaming-wifi",
+      "name": "ASUS ROG STRIX B650E-E GAMING WIFI",
+      "manufacturer": "ASUS",
+      "verification": "VERIFIED",
+      "sourceUrl": "https://rog.asus.com/us/motherboards/rog-strix/rog-strix-b650e-e-gaming-wifi-model/spec/",
+      "socket": "AM5",
+      "chipset": "B650E",
+      "formFactor": "ATX",
+      "memoryType": "DDR5",
+      "memorySlots": 4,
+      "sataPorts": 4,
+      "m2Slots": 4,
+      "maxMemoryGb": 192,
+      "supportedCpuIds": [
+        "amd-ryzen-5-7500f-tray",
+        "amd-ryzen-5-7600-box",
+        "amd-ryzen-5-7600x-tray",
+        "amd-ryzen-5-9600x-tray",
+        "amd-ryzen-7-7700-tray",
+        "amd-ryzen-7-7700x-box",
+        "amd-ryzen-9-7900x-box"
+      ]
+    },
+    {
+      "category": "MOTHERBOARD",
+      "id": "asus-rog-strix-b650e-f-gaming-wifi",
+      "name": "ASUS ROG STRIX B650E-F GAMING WIFI",
+      "manufacturer": "ASUS",
+      "verification": "VERIFIED",
+      "sourceUrl": "https://rog.asus.com/us/motherboards/rog-strix/rog-strix-b650e-f-gaming-wifi-model/spec/",
+      "socket": "AM5",
+      "chipset": "B650E",
+      "formFactor": "ATX",
+      "memoryType": "DDR5",
+      "memorySlots": 4,
+      "sataPorts": 4,
+      "m2Slots": 3,
+      "maxMemoryGb": 192,
+      "supportedCpuIds": [
+        "amd-ryzen-5-7500f-tray",
+        "amd-ryzen-5-7600-box",
+        "amd-ryzen-5-7600x-tray",
+        "amd-ryzen-7-7700-tray",
+        "amd-ryzen-7-7700x-box",
+        "amd-ryzen-9-7900x-box"
+      ]
+    },
+    {
+      "category": "MOTHERBOARD",
+      "id": "asus-rog-strix-b650-a-gaming-wifi",
+      "name": "ASUS ROG STRIX B650-A GAMING WIFI",
+      "manufacturer": "ASUS",
+      "verification": "VERIFIED",
+      "sourceUrl": "https://rog.asus.com/us/motherboards/rog-strix/rog-strix-b650-a-gaming-wifi-model/spec/",
+      "socket": "AM5",
+      "chipset": "B650",
+      "formFactor": "ATX",
+      "memoryType": "DDR5",
+      "memorySlots": 4,
+      "sataPorts": 4,
+      "m2Slots": 3,
+      "maxMemoryGb": 192,
+      "supportedCpuIds": [
+        "amd-ryzen-5-7500f-tray",
+        "amd-ryzen-5-7600-box",
+        "amd-ryzen-5-7600x-tray",
+        "amd-ryzen-7-7700-tray",
+        "amd-ryzen-7-7700x-box",
+        "amd-ryzen-9-7900x-box"
+      ]
+    },
+    {
+      "category": "MOTHERBOARD",
+      "id": "asus-rog-strix-b650e-i-gaming-wifi",
+      "name": "ASUS ROG STRIX B650E-I GAMING WIFI",
+      "manufacturer": "ASUS",
+      "verification": "VERIFIED",
+      "sourceUrl": "https://rog.asus.com/us/motherboards/rog-strix/rog-strix-b650e-i-gaming-wifi-model/spec/",
+      "socket": "AM5",
+      "chipset": "B650E",
+      "formFactor": "MINI_ITX",
+      "memoryType": "DDR5",
+      "memorySlots": 2,
+      "sataPorts": 2,
+      "maxMemoryGb": 96,
+      "supportedCpuIds": [
+        "amd-ryzen-5-7500f-tray",
+        "amd-ryzen-5-7600-box",
+        "amd-ryzen-5-7600x-tray",
+        "amd-ryzen-5-9600x-tray",
+        "amd-ryzen-7-7700-tray",
+        "amd-ryzen-7-7700x-box",
+        "amd-ryzen-9-7900x-box"
+      ]
+    },
+    {
+      "category": "MOTHERBOARD",
+      "id": "asus-tuf-gaming-b650-plus-wifi",
+      "name": "ASUS TUF GAMING B650-PLUS WIFI",
+      "manufacturer": "ASUS",
+      "verification": "VERIFIED",
+      "sourceUrl": "https://www.asus.com/us/motherboards-components/motherboards/tuf-gaming/tuf-gaming-b650-plus-wifi/techspec/",
+      "socket": "AM5",
+      "chipset": "B650",
+      "formFactor": "ATX",
+      "memoryType": "DDR5",
+      "memorySlots": 4,
+      "sataPorts": 4,
+      "m2Slots": 3,
+      "maxMemoryGb": 256,
+      "supportedCpuIds": [
+        "amd-ryzen-5-7500f-tray",
+        "amd-ryzen-5-7600-box",
+        "amd-ryzen-5-7600x-tray",
+        "amd-ryzen-5-9600x-tray",
+        "amd-ryzen-7-7700-tray",
+        "amd-ryzen-7-7700x-box",
+        "amd-ryzen-9-7900x-box"
+      ]
+    },
+    {
+      "category": "MOTHERBOARD",
+      "id": "asus-tuf-gaming-b650-plus",
+      "name": "ASUS TUF GAMING B650-PLUS",
+      "manufacturer": "ASUS",
+      "verification": "VERIFIED",
+      "sourceUrl": "https://www.asus.com/motherboards-components/motherboards/tuf-gaming/tuf-gaming-b650-plus/techspec/",
+      "socket": "AM5",
+      "chipset": "B650",
+      "formFactor": "ATX",
+      "memoryType": "DDR5",
+      "memorySlots": 4,
+      "sataPorts": 4,
+      "m2Slots": 3,
+      "maxMemoryGb": 256,
+      "supportedCpuIds": [
+        "amd-ryzen-5-7500f-tray",
+        "amd-ryzen-5-7600-box",
+        "amd-ryzen-5-7600x-tray",
+        "amd-ryzen-5-9600x-tray",
+        "amd-ryzen-7-7700-tray",
+        "amd-ryzen-7-7700x-box",
+        "amd-ryzen-9-7900x-box"
+      ]
+    },
+    {
+      "category": "MOTHERBOARD",
+      "id": "asus-tuf-gaming-b650m-plus-wifi",
+      "name": "ASUS TUF GAMING B650M-PLUS WIFI",
+      "manufacturer": "ASUS",
+      "verification": "VERIFIED",
+      "sourceUrl": "https://www.asus.com/us/motherboards-components/motherboards/tuf-gaming/tuf-gaming-b650m-plus-wifi/techspec/",
+      "socket": "AM5",
+      "chipset": "B650",
+      "formFactor": "MICRO_ATX",
+      "memoryType": "DDR5",
+      "memorySlots": 4,
+      "sataPorts": 4,
+      "m2Slots": 2,
+      "maxMemoryGb": 256,
+      "supportedCpuIds": [
+        "amd-ryzen-5-7500f-tray",
+        "amd-ryzen-5-7600-box",
+        "amd-ryzen-5-7600x-tray",
+        "amd-ryzen-7-7700-tray",
+        "amd-ryzen-7-7700x-box",
+        "amd-ryzen-9-7900x-box"
+      ]
+    },
+    {
+      "category": "MOTHERBOARD",
+      "id": "asus-tuf-gaming-b650m-plus",
+      "name": "ASUS TUF GAMING B650M-PLUS",
+      "manufacturer": "ASUS",
+      "verification": "VERIFIED",
+      "sourceUrl": "https://www.asus.com/motherboards-components/motherboards/tuf-gaming/tuf-gaming-b650m-plus/techspec/",
+      "socket": "AM5",
+      "chipset": "B650",
+      "formFactor": "MICRO_ATX",
+      "memoryType": "DDR5",
+      "memorySlots": 4,
+      "sataPorts": 4,
+      "m2Slots": 2,
+      "maxMemoryGb": 256,
+      "supportedCpuIds": [
+        "amd-ryzen-5-7500f-tray",
+        "amd-ryzen-5-7600-box",
+        "amd-ryzen-5-7600x-tray",
+        "amd-ryzen-7-7700-tray",
+        "amd-ryzen-7-7700x-box",
+        "amd-ryzen-9-7900x-box"
+      ]
+    },
+    {
+      "category": "PSU",
+      "id": "corsair-rm650e-atx31",
+      "name": "Corsair RM650e ATX 3.1",
+      "manufacturer": "Corsair",
+      "verification": "VERIFIED",
+      "sourceUrl": "https://www.corsair.com/ca/en/explorer/diy-builder/power-supply-units/corsair-rme-series-2025/",
+      "mpn": "CP-9020302",
+      "wattage": 650,
+      "formFactor": "ATX",
+      "efficiency": "Cybenetics Gold",
+      "connectors": {
+        "PCIE_8PIN": 1,
+        "PCIE_12V_2X6": 1
+      }
+    },
+    {
+      "category": "PSU",
+      "id": "corsair-rm750e-atx31",
+      "name": "Corsair RM750e ATX 3.1",
+      "manufacturer": "Corsair",
+      "verification": "VERIFIED",
+      "sourceUrl": "https://www.corsair.com/ca/en/explorer/diy-builder/power-supply-units/corsair-rme-series-2025/",
+      "mpn": "CP-9020295",
+      "wattage": 750,
+      "formFactor": "ATX",
+      "efficiency": "Cybenetics Gold",
+      "connectors": {
+        "PCIE_8PIN": 2,
+        "PCIE_12V_2X6": 1
+      }
+    },
+    {
+      "category": "PSU",
+      "id": "corsair-rm850e-atx31",
+      "name": "Corsair RM850e ATX 3.1",
+      "manufacturer": "Corsair",
+      "verification": "VERIFIED",
+      "sourceUrl": "https://www.corsair.com/ca/en/explorer/diy-builder/power-supply-units/corsair-rme-series-2025/",
+      "mpn": "CP-9020296",
+      "wattage": 850,
+      "formFactor": "ATX",
+      "efficiency": "Cybenetics Gold",
+      "connectors": {
+        "PCIE_8PIN": 2,
+        "PCIE_12V_2X6": 1
+      }
+    },
+    {
+      "category": "PSU",
+      "id": "corsair-rm1000e-atx31",
+      "name": "Corsair RM1000e ATX 3.1",
+      "manufacturer": "Corsair",
+      "verification": "VERIFIED",
+      "sourceUrl": "https://www.corsair.com/ca/en/explorer/diy-builder/power-supply-units/corsair-rme-series-2025/",
+      "mpn": "CP-9020297",
+      "wattage": 1000,
+      "formFactor": "ATX",
+      "efficiency": "Cybenetics Gold",
+      "connectors": {
+        "PCIE_8PIN": 2,
+        "PCIE_12V_2X6": 1
+      }
+    },
+    {
+      "category": "PSU",
+      "id": "corsair-rm750x-atx31",
+      "name": "Corsair RM750x ATX 3.1",
+      "manufacturer": "Corsair",
+      "verification": "VERIFIED",
+      "sourceUrl": "https://www.corsair.com/us/en/explorer/diy-builder/power-supply-units/corsair-rmx-series/",
+      "wattage": 750,
+      "formFactor": "ATX",
+      "efficiency": "Cybenetics Gold",
+      "connectors": {
+        "PCIE_8PIN": 2,
+        "PCIE_12V_2X6": 1
+      }
+    },
+    {
+      "category": "PSU",
+      "id": "corsair-rm850x-atx31",
+      "name": "Corsair RM850x ATX 3.1",
+      "manufacturer": "Corsair",
+      "verification": "VERIFIED",
+      "sourceUrl": "https://www.corsair.com/us/en/explorer/diy-builder/power-supply-units/corsair-rmx-series/",
+      "mpn": "CP-9020270",
+      "wattage": 850,
+      "formFactor": "ATX",
+      "efficiency": "Cybenetics Gold",
+      "connectors": {
+        "PCIE_8PIN": 3,
+        "PCIE_12V_2X6": 1
+      }
+    },
+    {
+      "category": "PSU",
+      "id": "corsair-rm1000x-atx31",
+      "name": "Corsair RM1000x ATX 3.1",
+      "manufacturer": "Corsair",
+      "verification": "VERIFIED",
+      "sourceUrl": "https://www.corsair.com/us/en/explorer/diy-builder/power-supply-units/corsair-rmx-series/",
+      "mpn": "CP-9020271",
+      "wattage": 1000,
+      "formFactor": "ATX",
+      "efficiency": "Cybenetics Gold",
+      "connectors": {
+        "PCIE_8PIN": 4,
+        "PCIE_12V_2X6": 1
+      }
+    },
+    {
+      "category": "COOLER",
+      "id": "arctic-acfre00121a",
+      "name": "Arctic Freezer 36",
+      "manufacturer": "Arctic",
+      "verification": "VERIFIED",
+      "sourceUrl": "https://www.arctic.de/en/Freezer-36/ACFRE00121A",
+      "mpn": "ACFRE00121A",
+      "coolerType": "AIR",
+      "sockets": [
+        "AM5",
+        "AM4",
+        "LGA1700"
+      ],
+      "heightMm": 159
+    },
+    {
+      "category": "COOLER",
+      "id": "arctic-acfre00123a",
+      "name": "Arctic Freezer 36 Black",
+      "manufacturer": "Arctic",
+      "verification": "VERIFIED",
+      "sourceUrl": "https://www.arctic.de/en/Freezer-36-Black/ACFRE00123A",
+      "mpn": "ACFRE00123A",
+      "coolerType": "AIR",
+      "sockets": [
+        "AM5",
+        "AM4",
+        "LGA1700"
+      ],
+      "heightMm": 159
+    },
+    {
+      "category": "COOLER",
+      "id": "arctic-acfre00124a",
+      "name": "Arctic Freezer 36 A-RGB Black",
+      "manufacturer": "Arctic",
+      "verification": "VERIFIED",
+      "sourceUrl": "https://www.arctic.de/en/Freezer-36-A-RGB-Black/ACFRE00124A",
+      "mpn": "ACFRE00124A",
+      "coolerType": "AIR",
+      "sockets": [
+        "AM5",
+        "AM4",
+        "LGA1700"
+      ],
+      "heightMm": 159
+    },
+    {
+      "category": "COOLER",
+      "id": "arctic-acfre00134a",
+      "name": "Arctic Liquid Freezer III 240",
+      "manufacturer": "Arctic",
+      "verification": "VERIFIED",
+      "sourceUrl": "https://www.arctic.de/en/Liquid-Freezer-III-240/ACFRE00134A",
+      "mpn": "ACFRE00134A",
+      "coolerType": "AIO",
+      "sockets": [
+        "AM5",
+        "AM4",
+        "LGA1700"
+      ],
+      "radiatorSizeMm": 240
+    },
+    {
+      "category": "COOLER",
+      "id": "arctic-acfre00135a",
+      "name": "Arctic Liquid Freezer III 280",
+      "manufacturer": "Arctic",
+      "verification": "VERIFIED",
+      "sourceUrl": "https://www.arctic.de/en/Liquid-Freezer-III-280/ACFRE00135A",
+      "mpn": "ACFRE00135A",
+      "coolerType": "AIO",
+      "sockets": [
+        "AM5",
+        "AM4",
+        "LGA1700"
+      ],
+      "radiatorSizeMm": 280
+    },
+    {
+      "category": "COOLER",
+      "id": "arctic-acfre00136a",
+      "name": "Arctic Liquid Freezer III 360",
+      "manufacturer": "Arctic",
+      "verification": "VERIFIED",
+      "sourceUrl": "https://www.arctic.de/en/Liquid-Freezer-III-360/ACFRE00136A",
+      "mpn": "ACFRE00136A",
+      "coolerType": "AIO",
+      "sockets": [
+        "AM5",
+        "AM4",
+        "LGA1700"
+      ],
+      "radiatorSizeMm": 360
+    },
+    {
+      "category": "COOLER",
+      "id": "arctic-acfre00137a",
+      "name": "Arctic Liquid Freezer III 420",
+      "manufacturer": "Arctic",
+      "verification": "VERIFIED",
+      "sourceUrl": "https://www.arctic.de/en/Liquid-Freezer-III-420/ACFRE00137A",
+      "mpn": "ACFRE00137A",
+      "coolerType": "AIO",
+      "sockets": [
+        "AM5",
+        "AM4",
+        "LGA1700"
+      ],
+      "radiatorSizeMm": 420
+    }
+  ]
+}
