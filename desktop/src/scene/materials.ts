@@ -473,15 +473,17 @@ export function createForgeMaterialPalette(accentLighting: boolean): ForgeMateri
   const caseGlass = new THREE.MeshPhysicalMaterial({
     color: 0xcbdcf7,
     metalness: 0.02,
-    roughness: 0.12,
+    // Spread the point-light reflection before bloom without darkening the transmitted scene.
+    roughness: 0.26,
     transmission: 0.86,
     transparent: true,
     opacity: 0.195,
     ior: 1.48,
     thickness: 0.006,
     reflectivity: 0.32,
-    clearcoat: 0.28,
-    clearcoatRoughness: 0.12,
+    specularIntensity: 0.65,
+    clearcoat: 0.07,
+    clearcoatRoughness: 0.4,
     envMapIntensity: 0.58,
     depthWrite: false,
   });
