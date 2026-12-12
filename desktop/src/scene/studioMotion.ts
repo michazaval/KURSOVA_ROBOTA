@@ -80,7 +80,7 @@ export function computeIntroState(elapsedMs: number, targetExposure = 1.16): Stu
  * Per-slot physical installation travel vectors [dx, dy, dz] in meters:
  * - GPU: slides horizontally from the side into the PCIe slot
  * - MEMORY: drops straight down from above into the DIMM slots
- * - COOLER: seats onto the CPU socket from the front/above
+ * - COOLER: seats onto the CPU socket from the open side
  * - PSU: slides into the lower PSU bay from the rear
  * - CPU / MOTHERBOARD / STORAGE: seat along their mounting normal
  */
@@ -89,8 +89,8 @@ export const INSTALL_TRAVEL: Partial<Record<ComponentCategory, readonly [number,
   MOTHERBOARD: [0, 0.02, 0.095],
   MEMORY: [0, 0.09, 0.022],
   STORAGE: [0, 0.036, 0.052],
-  GPU: [0.014, 0.008, 0.145],
-  COOLER: [0, 0.036, 0.115],
+  GPU: [0, 0, 0.145],
+  COOLER: [0, 0, 0.115],
   PSU: [-0.15, 0, 0],
 };
 

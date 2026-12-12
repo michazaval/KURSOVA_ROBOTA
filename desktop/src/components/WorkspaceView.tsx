@@ -206,7 +206,7 @@ export const WorkspaceView: React.FC = () => {
                   onClick={() => updateFilters({ category: cat })}
                   className={`forge-pressable flex min-w-0 flex-1 items-center justify-between gap-1.5 rounded-[var(--radius-control)] border px-2 py-2 text-left text-[14px] xl:px-3 xl:text-[15px] ${
                     active
-                      ? 'border-[var(--accent-border)] bg-[var(--accent-muted)] text-[var(--text-primary)] shadow-[inset_3px_0_0_var(--accent)]'
+                      ? 'border-[var(--accent-border)] bg-[var(--accent-muted)] text-[var(--text-primary)]'
                       : 'border-transparent text-[var(--text-secondary)] hover:bg-[var(--bg-surface)] hover:text-[var(--text-primary)]'
                   }`}
                 >
@@ -854,7 +854,7 @@ export const WorkspaceView: React.FC = () => {
                 const badgeStyle =
                   compatStatus === 'CONFLICT'
                     ? {
-                        label: SEVERITY_STYLE.CONFLICT.label,
+                        label: SEVERITY_STYLE.CONFLICT.labelUk,
                         colorVar: '#fca5a5',
                         bgClass: 'border-red-400/50 bg-[color-mix(in_srgb,var(--bg-canvas)_78%,#ef4444_22%)]',
                       }
@@ -865,7 +865,7 @@ export const WorkspaceView: React.FC = () => {
                           bgClass: 'border-sky-400/40 bg-sky-400/12',
                         }
                       : {
-                          label: SEVERITY_STYLE.UNKNOWN.label,
+                          label: SEVERITY_STYLE.UNKNOWN.labelUk,
                           colorVar: '#cbd5e1',
                           bgClass: 'border-slate-400/40 bg-[color-mix(in_srgb,var(--bg-canvas)_82%,#94a3b8_18%)]',
                         };
@@ -883,7 +883,7 @@ export const WorkspaceView: React.FC = () => {
                     data-component-id={item.id}
                     className={`forge-surface forge-interactive flex flex-col gap-3 p-4 ${
                       isSelected
-                        ? 'border-[var(--accent-border)] bg-[color-mix(in_srgb,var(--accent)_9%,var(--bg-surface))] shadow-[inset_3px_0_0_var(--accent)]'
+                        ? 'border-[var(--accent-border)] bg-[color-mix(in_srgb,var(--accent)_9%,var(--bg-surface))]'
                         : ''
                     }`}
                   >
@@ -895,7 +895,7 @@ export const WorkspaceView: React.FC = () => {
                             {item.name}
                           </h2>
                           {isSelected && (
-                            <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-[var(--accent-border)] bg-[var(--accent-muted)] px-2 py-0.5 font-mono text-[12px] font-medium text-[var(--accent)]">
+                            <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-[var(--accent-border)] bg-[var(--accent-muted)] px-2 py-0.5 font-mono text-[12px] font-medium text-[var(--accent-hover)]">
                               <Check className="h-3 w-3" aria-hidden="true" />
                               У збірці
                             </span>
@@ -1034,7 +1034,7 @@ export const WorkspaceView: React.FC = () => {
                         onClick={() => selectComponent(item.category, item.id)}
                         className={`forge-btn !min-h-[36px] shrink-0 whitespace-nowrap !px-3.5 !py-1.5 text-[14px] ${
                           isSelected
-                            ? 'border-[var(--accent-border)] bg-[var(--accent-muted)] text-[var(--accent)]'
+                            ? 'border-[var(--accent-border)] bg-[var(--accent-muted)] text-[var(--accent-hover)]'
                             : ''
                         }`}
                       >
@@ -1405,7 +1405,9 @@ export const WorkspaceView: React.FC = () => {
                   ? `ціна станом на ${formatIsoDateShortUk(budgetEvaluation.oldestObservedAt)}`
                   : budgetEvaluation.weakestSource === 'MANUAL'
                     ? `ручні від ${formatIsoDateShortUk(budgetEvaluation.earliestManualEnteredAt)}`
-                    : (budgetEvaluation.weakestSource ?? 'UNKNOWN')}
+                    : budgetEvaluation.weakestSource === 'LIVE'
+                      ? 'онлайн-ціни'
+                      : 'джерело цін невідоме'}
                 {budgetEvaluation.unpricedLineCount > 0
                   ? ` · +${budgetEvaluation.unpricedLineCount} без ціни`
                   : ''}

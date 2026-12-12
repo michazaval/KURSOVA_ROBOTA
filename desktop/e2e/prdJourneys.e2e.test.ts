@@ -396,7 +396,8 @@ describe('FORGE Electron + Java Real E2E — PRD v1.2 Critical User Journeys', (
         const view = JSON.parse(viewRes.body);
         if (view?.build?.name !== ${JSON.stringify(customBuildName)}) return null;
         const javaOverall = view?.compatibility?.overall || '';
-        if (!javaOverall || !diagText.includes(javaOverall)) return null;
+        const overallUk = { PASS: 'Сумісно', WARNING: 'Попередження', CONFLICT: 'Конфлікт', UNKNOWN: 'Невідомо' }[javaOverall];
+        if (!overallUk || !diagText.includes(overallUk)) return null;
 
         const entries = doc?.build?.entries || [];
         return {
@@ -410,7 +411,7 @@ describe('FORGE Electron + Java Real E2E — PRD v1.2 Critical User Journeys', (
     expect(afterImport.inputName).toBe(customBuildName);
     expect(afterImport.importedEntries).toEqual(savedEntries);
     expect(afterImport.javaOverall).not.toBe('CONFLICT');
-    expect(afterImport.diagText).not.toContain('CONFLICT');
+    expect(afterImport.diagText).not.toContain('Конфлікт');
   });
 
   /**
@@ -570,7 +571,7 @@ describe('FORGE Electron + Java Real E2E — PRD v1.2 Critical User Journeys', (
         const diag = document.querySelector('section[aria-label="Діагностика сумісності"]');
         if (!diag) return null;
         const text = diag.innerText || '';
-        if (!text.includes('CONFLICT')) return null;
+        if (!text.includes('Конфлікт')) return null;
         const mentionsCpuSocket = text.includes(${JSON.stringify(pair.cpu.socket)});
         const mentionsBoardSocket = text.includes(${JSON.stringify(pair.incompatibleBoard.socket)});
         if (!mentionsCpuSocket || !mentionsBoardSocket) return null;
@@ -643,7 +644,7 @@ describe('FORGE Electron + Java Real E2E — PRD v1.2 Critical User Journeys', (
         if (
           !railText.includes(${JSON.stringify(pair.cpu.name)}) ||
           !railText.includes(${JSON.stringify(pair.incompatibleBoard.name)}) ||
-          !diagText.includes('CONFLICT')
+          !diagText.includes('Конфлікт')
         ) {
           return null;
         }
@@ -652,7 +653,7 @@ describe('FORGE Electron + Java Real E2E — PRD v1.2 Critical User Journeys', (
     );
     expect(studioAfterSwitch.railText).toContain(pair.cpu.name);
     expect(studioAfterSwitch.railText).toContain(pair.incompatibleBoard.name);
-    expect(studioAfterSwitch.diagText).toContain('CONFLICT');
+    expect(studioAfterSwitch.diagText).toContain('Конфлікт');
 
     // 9. Switch Studio -> Workspace again, verify compatibleOnly filter preserved, and resolve conflict using the compatible board
     await session.evaluate(`(() => {
@@ -698,12 +699,12 @@ describe('FORGE Electron + Java Real E2E — PRD v1.2 Critical User Journeys', (
         if (!diag) return null;
         const text = diag.innerText || '';
         if (text.includes('ОЧІКУВАННЯ') || text.includes('Синхронізація')) return null;
-        if (text.includes('CONFLICT')) return null;
+        if (text.includes('Конфлікт')) return null;
         if (text.includes(${JSON.stringify(pair.incompatibleBoard.socket)})) return null;
         return text;
       })()`,
     );
-    expect(resolvedReport).not.toContain('CONFLICT');
+    expect(resolvedReport).not.toContain('Конфлікт');
     expect(resolvedReport).not.toContain(pair.incompatibleBoard.socket);
 
     // A vanished conflict is not enough (dropping the board would do that): the alternative must be in the build

@@ -19,7 +19,7 @@ import {
   type ForgeMaterialPalette,
   type StudioEnvironmentHandle,
 } from './materials';
-import { buildAssembledPC, type AssembledPCResult } from './components3d';
+import { buildAssembledPC, buildPowerHarness, syncFrontIntakeFans, type AssembledPCResult } from './components3d';
 import { createStudioReflection } from './studioReflection';
 import {
   advanceStage,
@@ -61,7 +61,6 @@ const CAMERA_PRESETS: Record<
 };
 
 const STUDIO_EXPOSURE = 1.16;
-const STUDIO_BACKDROP_URL = new URL('./assets/studio-cyclorama.webp', import.meta.url).href;
 
 export interface SafeStageRect {
   left: number;
@@ -168,6 +167,13 @@ export function applySafeViewOffset(
   camera.updateProjectionMatrix();
 }
 
+function isBranchVisible(node: THREE.Object3D): boolean {
+  for (let parent: THREE.Object3D | null = node; parent; parent = parent.parent) {
+    if (!parent.visible) return false;
+  }
+  return true;
+}
+
 export function computeAssemblyBounds(
   assembled: AssembledPCResult,
   mode: 'assembled' | 'exploded' | 'interior' | 'gpu' | 'cpu',
@@ -209,14 +215,6 @@ export function computeAssemblyBounds(
         cur = cur.parent;
       }
       return false;
-    };
-    const isBranchVisible = (obj: THREE.Object3D): boolean => {
-      let cur: THREE.Object3D | null = obj;
-      while (cur && cur !== grp) {
-        if (!cur.visible) return false;
-        cur = cur.parent;
-      }
-      return true;
     };
     const skipSidePanel = mode !== 'assembled' || Boolean(options?.glassRemoved);
     grp.traverse((child) => {
@@ -434,7 +432,6 @@ interface CachedSlotEntry {
   basePos: THREE.Vector3;
   explodedOffset: THREE.Vector3;
   fans: THREE.Object3D[];
-  gpuPowerCable: THREE.Group | null;
   highlightMats: THREE.MeshStandardMaterial[];
   dispose: () => void;
 }
@@ -448,6 +445,19 @@ function collectSubtreeFans(root: THREE.Object3D, allFans: THREE.Object3D[]): TH
     if (fanSet.has(obj)) owned.push(obj);
   });
   return owned;
+}
+
+// Scale the entire travel curve, rather than clipping individual frames
+// (which would hold the part still until the last part of the animation).
+function seatingTravel(
+  group: THREE.Group, slot: ComponentCategory, offset: readonly [number, number, number], glass: number,
+): readonly [number, number, number] {
+  const limits = group.userData.seatClearance as [number, number] | undefined;
+  const travel = INSTALL_TRAVEL[slot];
+  if (!limits || !travel) return offset;
+  const dy = travel[1] ? Math.min(1, limits[0] / travel[1]) : 1;
+  const dz = travel[2] ? Math.min(1, (limits[1] + glass * 0.34) / travel[2]) : 1;
+  return [offset[0], offset[1] * dy, offset[2] * dz];
 }
 
 function disposeObjectGeometries(obj: THREE.Object3D): void {
@@ -692,10 +702,11 @@ export const ForgeViewport3D: React.FC<ForgeViewport3DProps> = ({
     }
 
     const scene = new THREE.Scene();
-    const fallbackBackdrop = createBackdropTexture();
-    scene.background = fallbackBackdrop;
+    const backdrop = createBackdropTexture(compact);
+    scene.background = backdrop;
     const envHandle = createStudioEnvironment(renderer);
     scene.environment = envHandle.texture;
+    scene.environmentIntensity = 0.78;
     envHandleRef.current = envHandle;
     sceneRef.current = scene;
 
@@ -707,26 +718,6 @@ export const ForgeViewport3D: React.FC<ForgeViewport3DProps> = ({
     const initialPreset = CAMERA_PRESETS[controlsStateRef.current.cameraPreset];
     camera.position.set(...(restored ? restored.pos : initialPreset.pos));
     cameraRef.current = camera;
-
-    const fitBackdrop = (texture: THREE.Texture) => {
-      const { width, height } = texture.image as HTMLImageElement;
-      const imageAspect = width / height;
-      const scaleX = Math.min(1, camera.aspect / imageAspect);
-      const scaleY = Math.min(1, imageAspect / camera.aspect);
-      texture.repeat.set(scaleX, scaleY);
-      const { w } = viewportSizeRef.current;
-      const shiftX = compact ? 0 : (safeRectRef.current.centerX - w * 0.5) / Math.max(w, 1);
-      const offsetX = THREE.MathUtils.clamp((1 - scaleX) * 0.5 - shiftX * scaleX, 0, Math.max(0, 1 - scaleX));
-      texture.offset.set(offsetX, 0); // Keep the photographic floor visible and aligned to clear stage center.
-    };
-    let disposed = false;
-    const studioBackdrop = compact ? null : new THREE.TextureLoader().load(STUDIO_BACKDROP_URL, (texture) => {
-      if (disposed) return;
-      texture.colorSpace = THREE.SRGBColorSpace;
-      fitBackdrop(texture);
-      scene.background = texture;
-      needsRenderRef.current = true;
-    });
 
     const rt = new THREE.WebGLRenderTarget(initW * dpr, initH * dpr, {
       type: THREE.HalfFloatType,
@@ -794,7 +785,7 @@ export const ForgeViewport3D: React.FC<ForgeViewport3DProps> = ({
     const hemi = new THREE.HemisphereLight(0xeaf0f8, 0x1a202c, 0.72);
     scene.add(hemi);
 
-    const keyLight = new THREE.DirectionalLight(0xf2f5fa, 1.42);
+    const keyLight = new THREE.DirectionalLight(0xf2f5fa, 1.16);
     keyLight.position.set(1.45, 2.55, 1.95);
     keyLight.castShadow = true;
     keyLight.shadow.mapSize.set(2048, 2048);
@@ -810,16 +801,16 @@ export const ForgeViewport3D: React.FC<ForgeViewport3DProps> = ({
     scene.add(keyLight);
 
     const fillLight = new THREE.DirectionalLight(0xdbe5f7, 0.78);
-    fillLight.position.set(-1.9, 1.15, 1.65);
+    fillLight.position.set(-2.6, 0.9, 1.45);
     scene.add(fillLight);
 
     // Neutral-cool silver rim behind rear-left — avoids beige Fresnel cast on horizontal bottom/PSU shroud in Front view
-    const rimLight = new THREE.DirectionalLight(0xdce6f5, 1.08);
+    const rimLight = new THREE.DirectionalLight(0xdce6f5, 0.62);
     rimLight.position.set(-2.1, 0.45, -1.8);
     scene.add(rimLight);
 
     // Crisp cool rim kicker behind right to separate front bezel & intake slats cleanly from dark graphite
-    const backRimLight = new THREE.DirectionalLight(0xe4edff, 1.24);
+    const backRimLight = new THREE.DirectionalLight(0xe4edff, 0.68);
     backRimLight.position.set(1.95, 0.95, -1.65);
     scene.add(backRimLight);
 
@@ -846,19 +837,6 @@ export const ForgeViewport3D: React.FC<ForgeViewport3DProps> = ({
     scene.add(floorMesh);
     floorMeshRef.current = floorMesh;
 
-    const shadowCatcherGeo = new THREE.PlaneGeometry(2.6, 2.6);
-    const shadowCatcherMat = new THREE.ShadowMaterial({
-      color: 0x05070c,
-      opacity: 0.36,
-      depthWrite: false,
-    });
-    const shadowCatcher = new THREE.Mesh(shadowCatcherGeo, shadowCatcherMat);
-    shadowCatcher.rotation.x = -Math.PI / 2;
-    shadowCatcher.position.y = 0.0014;
-    shadowCatcher.receiveShadow = true;
-    shadowCatcher.renderOrder = -1;
-    scene.add(shadowCatcher);
-
     const floorReflection = compact ? null : createStudioReflection(floorMesh);
     if (floorReflection) {
       floorReflection.mesh.renderOrder = -3;
@@ -881,7 +859,7 @@ export const ForgeViewport3D: React.FC<ForgeViewport3DProps> = ({
       const hits = raycaster.intersectObjects(assembled.root.children.filter((child) => child.visible), true);
       let fallbackCase: ComponentCategory | null = null;
       for (const hit of hits) {
-        if (!hit.object.visible) continue;
+        if (!isBranchVisible(hit.object)) continue;
         const slot = hit.object.userData.slot as ComponentCategory | undefined;
         if (!slot) continue;
         if (slot === 'CASE') {
@@ -983,7 +961,6 @@ export const ForgeViewport3D: React.FC<ForgeViewport3DProps> = ({
       const prevSafe = safeRectRef.current;
       safeRectRef.current = safe;
       applySafeViewOffset(camera, w, h, safe, compact);
-      if (studioBackdrop && scene.background === studioBackdrop) fitBackdrop(studioBackdrop);
       renderer.setSize(w, h, false);
       composer.setSize(w, h);
       const safeChanged =
@@ -1056,7 +1033,6 @@ export const ForgeViewport3D: React.FC<ForgeViewport3DProps> = ({
       }
       renderer.shadowMap.enabled = cfg.shadows;
       keyLight.castShadow = cfg.shadows;
-      shadowCatcher.visible = cfg.shadows;
       const baseDpr = Math.min(window.devicePixelRatio || 1, 2);
       const targetDpr = Math.max(0.75, Number((baseDpr * cfg.pixelRatioScale).toFixed(2)));
       if (Math.abs(renderer.getPixelRatio() - targetDpr) > 0.01) {
@@ -1196,10 +1172,11 @@ export const ForgeViewport3D: React.FC<ForgeViewport3DProps> = ({
             retire.group.scale.setScalar(1);
             retireAnimRef.current = null;
           } else {
+            const offset = seatingTravel(retire.group, retire.slot, retState.offset, glass);
             retire.group.position.set(
-              retire.basePos.x + retState.offset[0],
-              retire.basePos.y + retState.offset[1],
-              retire.basePos.z + retState.offset[2],
+              retire.basePos.x + offset[0],
+              retire.basePos.y + offset[1],
+              retire.basePos.z + offset[2],
             );
             retire.group.scale.setScalar(0.88 + 0.12 * retState.opacity);
           }
@@ -1215,7 +1192,7 @@ export const ForgeViewport3D: React.FC<ForgeViewport3DProps> = ({
           }
         }
         if (assembled.gpuPowerCable) {
-          assembled.gpuPowerCable.visible = parts === 0 && installAnimRef.current?.slot !== 'GPU';
+          assembled.gpuPowerCable.visible = parts === 0 && !installAnimRef.current && !retireAnimRef.current;
         }
         for (const cat of CATEGORY_ORDER) {
           const grp = assembled.slotGroups[cat];
@@ -1227,9 +1204,10 @@ export const ForgeViewport3D: React.FC<ForgeViewport3DProps> = ({
           let y = base.y + exp.y * parts;
           let z = base.z + exp.z * parts;
           if (cat === installAnimRef.current?.slot) {
-            x += installOffset[0];
-            y += installOffset[1];
-            z += installOffset[2];
+            const offset = seatingTravel(grp, cat, installOffset, glass);
+            x += offset[0];
+            y += offset[1];
+            z += offset[2];
           }
 
           grp.position.set(x, y, z);
@@ -1319,7 +1297,6 @@ export const ForgeViewport3D: React.FC<ForgeViewport3DProps> = ({
     rafId = requestAnimationFrame(animate);
 
     return () => {
-      disposed = true;
       saveCameraState();
       cancelAnimationFrame(rafId);
       resizeObserver.disconnect();
@@ -1339,10 +1316,7 @@ export const ForgeViewport3D: React.FC<ForgeViewport3DProps> = ({
       floorMat.dispose();
       floorMesh.geometry.dispose();
       floorMeshRef.current = null;
-      shadowCatcherMat.dispose();
-      shadowCatcherGeo.dispose();
-      studioBackdrop?.dispose();
-      fallbackBackdrop.dispose();
+      backdrop.dispose();
       slotCacheRef.current.forEach((entry) => entry.dispose());
       slotCacheRef.current.clear();
       prevResolvedRef.current = null;
@@ -1442,7 +1416,7 @@ export const ForgeViewport3D: React.FC<ForgeViewport3DProps> = ({
     const prevMoboFormKey = prev ? String(prev.MOTHERBOARD?.specs.formFactor ?? 'ATX') : null;
 
     const makeSlotCacheKey = (cat: ComponentCategory, compId: string) =>
-      `${caseKey}|${moboFormKey}|${cat}|${compId}|${cat === 'GPU' ? (resolvedComponents.PSU ? 'psu1' : 'psu0') : ''}`;
+      `${caseKey}|${moboFormKey}|${cat}|${compId}`;
 
     const putCacheEntry = (key: string, entry: CachedSlotEntry, activeGroups: Set<THREE.Object3D>) => {
       if (cache.has(key)) {
@@ -1484,13 +1458,7 @@ export const ForgeViewport3D: React.FC<ForgeViewport3DProps> = ({
           Object.values(existing.slotGroups).filter((g): g is THREE.Group => Boolean(g)),
         );
 
-        // If PSU toggled while GPU is installed, GPU power cable needs refreshing too
-        const slotsToRefresh = new Set<ComponentCategory>(changedSlots);
-        if (slotsToRefresh.has('PSU') && resolvedComponents.GPU) {
-          slotsToRefresh.add('GPU');
-        }
-
-        for (const cat of slotsToRefresh) {
+        for (const cat of changedSlots) {
           const oldGrp = existing.slotGroups[cat];
           const oldBase = existing.basePositions.get(cat)?.clone();
           const nextComp = resolvedComponents[cat];
@@ -1517,11 +1485,6 @@ export const ForgeViewport3D: React.FC<ForgeViewport3DProps> = ({
             }
           }
 
-          if (cat === 'GPU' && existing.gpuPowerCable) {
-            existing.root.remove(existing.gpuPowerCable);
-            existing.gpuPowerCable = null;
-          }
-
           if (!nextComp) {
             delete existing.slotGroups[cat];
             existing.basePositions.delete(cat);
@@ -1542,20 +1505,15 @@ export const ForgeViewport3D: React.FC<ForgeViewport3DProps> = ({
             if (cat === 'MOTHERBOARD' || cat === 'MEMORY' || cat === 'STORAGE' || cat === 'GPU') {
               minimal.MOTHERBOARD = resolvedComponents.MOTHERBOARD;
             }
-            if (cat === 'GPU' || cat === 'PSU') {
-              minimal.PSU = resolvedComponents.PSU;
-            }
             minimal[cat] = nextComp;
 
             const temp = buildAssembledPC(minimal, palette);
             const builtGrp = temp.slotGroups[cat];
             const builtBase = temp.basePositions.get(cat)?.clone() ?? new THREE.Vector3();
             const builtExp = temp.explodedOffsets[cat].clone();
-            const builtCable = cat === 'GPU' ? temp.gpuPowerCable : null;
 
             if (builtGrp) {
               temp.root.remove(builtGrp);
-              if (builtCable) temp.root.remove(builtCable);
               const fans = collectSubtreeFans(builtGrp, temp.spinningFans);
               const highlightMats = attachSlotHighlights(cat, builtGrp, palette);
               entry = {
@@ -1564,11 +1522,9 @@ export const ForgeViewport3D: React.FC<ForgeViewport3DProps> = ({
                 basePos: builtBase,
                 explodedOffset: builtExp,
                 fans,
-                gpuPowerCable: builtCable,
                 highlightMats,
                 dispose: () => {
                   disposeObjectGeometries(builtGrp);
-                  if (builtCable) disposeObjectGeometries(builtCable);
                   highlightMats.forEach((m) => m.dispose());
                 },
               };
@@ -1585,11 +1541,18 @@ export const ForgeViewport3D: React.FC<ForgeViewport3DProps> = ({
             existing.basePositions.set(cat, entry.basePos.clone());
             existing.explodedOffsets[cat] = entry.explodedOffset.clone();
             activeGroups.add(entry.group);
-            if (cat === 'GPU' && entry.gpuPowerCable) {
-              existing.root.add(entry.gpuPowerCable);
-              existing.gpuPowerCable = entry.gpuPowerCable;
-            }
           }
+        }
+
+        syncFrontIntakeFans(existing.slotGroups);
+
+        if (changedSlots.some(cat => cat !== 'CPU' && cat !== 'MEMORY')) {
+          if (existing.gpuPowerCable) {
+            existing.root.remove(existing.gpuPowerCable);
+            disposeObjectGeometries(existing.gpuPowerCable);
+          }
+          existing.gpuPowerCable = buildPowerHarness(resolvedComponents, palette, existing.slotGroups, existing.basePositions);
+          if (existing.gpuPowerCable) existing.root.add(existing.gpuPowerCable);
         }
 
         // Rebuild spinningFans list cleanly from active case + active slot groups
@@ -1626,7 +1589,6 @@ export const ForgeViewport3D: React.FC<ForgeViewport3DProps> = ({
       const cachedGroupSet = new Set<THREE.Object3D>();
       cache.forEach((e) => {
         cachedGroupSet.add(e.group);
-        if (e.gpuPowerCable) cachedGroupSet.add(e.gpuPowerCable);
       });
       for (const child of [...existing.root.children]) {
         if (cachedGroupSet.has(child)) existing.root.remove(child);
@@ -1646,7 +1608,6 @@ export const ForgeViewport3D: React.FC<ForgeViewport3DProps> = ({
       activeGroups.add(grp);
       const key = makeSlotCacheKey(cat, comp.id);
       if (!cache.has(key)) {
-        const cable = cat === 'GPU' ? assembled.gpuPowerCable : null;
         putCacheEntry(
           key,
           {
@@ -1655,11 +1616,9 @@ export const ForgeViewport3D: React.FC<ForgeViewport3DProps> = ({
             basePos: assembled.basePositions.get(cat)?.clone() ?? grp.position.clone(),
             explodedOffset: assembled.explodedOffsets[cat].clone(),
             fans: collectSubtreeFans(grp, assembled.spinningFans),
-            gpuPowerCable: cable,
             highlightMats,
             dispose: () => {
               disposeObjectGeometries(grp);
-              if (cable) disposeObjectGeometries(cable);
               highlightMats.forEach((m) => m.dispose());
             },
           },

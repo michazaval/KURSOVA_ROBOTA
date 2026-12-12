@@ -300,7 +300,9 @@ export const StudioView: React.FC = () => {
                     ? `ціна станом на ${formatIsoDateShortUk(budgetEvaluation.oldestObservedAt)}`
                     : budgetEvaluation.weakestSource === 'MANUAL'
                       ? `ручні ціни від ${formatIsoDateShortUk(budgetEvaluation.earliestManualEnteredAt)}`
-                      : (budgetEvaluation.weakestSource ?? 'UNKNOWN')}
+                      : budgetEvaluation.weakestSource === 'LIVE'
+                        ? 'онлайн-ціни'
+                        : 'джерело цін невідоме'}
                   {budgetEvaluation.unpricedLineCount > 0
                     ? ` · +${budgetEvaluation.unpricedLineCount} без ціни`
                     : ''}

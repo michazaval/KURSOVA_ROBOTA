@@ -340,7 +340,7 @@ export const UpgradePanel: React.FC = () => {
                       title={compatStyle.labelUk}
                     >
                       <SeverityIcon severity={prop.compatibilityStatus} sizeClass="h-3 w-3" />
-                      <span>{compatStyle.label}</span>
+                      <span>{compatStyle.labelUk}</span>
                     </span>
                   </div>
 

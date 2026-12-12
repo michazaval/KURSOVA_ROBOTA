@@ -3,6 +3,7 @@ import * as THREE from 'three';
 export interface ForgeMaterialPalette {
   caseChassis: THREE.MeshStandardMaterial;
   caseTrim: THREE.MeshStandardMaterial;
+  brushedFront: THREE.MeshStandardMaterial;
   caseChrome: THREE.MeshStandardMaterial;
   caseWoodSlat: THREE.MeshStandardMaterial;
   /** Perforated steel mesh (alpha cutout); one texture tile = 12 mm, scale UVs per panel. */
@@ -83,7 +84,7 @@ function createBrushedMetalTexture(): THREE.CanvasTexture {
     ctx.fillRect(0, 0, 512, 512);
     for (let y = 0; y < 512; y += 1) {
       const n = Math.sin(y * 0.9) * 10 + Math.cos(y * 3.1) * 7 + ((y * 53) % 15);
-      const v = Math.max(85, Math.min(185, Math.floor(126 + n)));
+      const v = Math.max(200, Math.min(255, Math.floor(228 + n)));
       ctx.fillStyle = `rgb(${v},${v},${v})`;
       ctx.fillRect(0, y, 512, 1);
     }
@@ -268,58 +269,38 @@ function createPumpDisplayTexture(): THREE.CanvasTexture {
   return tex;
 }
 
-export function createBackdropTexture(): THREE.CanvasTexture {
+export function createBackdropTexture(compact = false): THREE.CanvasTexture {
+  // Compute continuous luminance first. Quantize once with fixed, monochrome noise
+  // so the cove stays smooth in the shadows without shimmering during camera moves.
   const canvas = document.createElement('canvas');
-  canvas.width = 1024;
-  canvas.height = 1024;
+  const w = canvas.width = compact ? 640 : 1536;
+  const h = canvas.height = compact ? 480 : 960;
   const ctx = canvas.getContext('2d');
   if (ctx) {
-    // Cool midnight-graphite studio cyclorama matching #14161B UI chrome & studio-cyclorama.webp.
-    const wall = ctx.createLinearGradient(0, 0, 0, 1024);
-    wall.addColorStop(0, '#0d1015');
-    wall.addColorStop(0.45, '#20242e');
-    wall.addColorStop(0.65, '#191d26');
-    wall.addColorStop(0.685, '#272c38');
-    wall.addColorStop(0.76, '#1b1f28');
-    wall.addColorStop(1, '#0b0d12');
-    ctx.fillStyle = wall;
-    ctx.fillRect(0, 0, 1024, 1024);
-
-    // Sculpted graphite wall softbox behind the black chassis silhouette.
-    ctx.save();
-    ctx.translate(512, 450);
-    ctx.scale(1.1, 0.85);
-    const softbox = ctx.createRadialGradient(0, 0, 30, 0, 0, 440);
-    softbox.addColorStop(0, 'rgba(66, 72, 86, 0.52)');
-    softbox.addColorStop(0.48, 'rgba(46, 51, 63, 0.24)');
-    softbox.addColorStop(1, 'rgba(20, 22, 27, 0)');
-    ctx.fillStyle = softbox;
-    ctx.fillRect(-450, -450, 900, 900);
-    ctx.restore();
-
-    // Subtle satin-graphite floor sheen + restrained warm champagne whisper along horizon cove.
-    ctx.save();
-    ctx.translate(512, 720);
-    ctx.scale(1.25, 0.34);
-    const floorSheen = ctx.createRadialGradient(0, 0, 18, 0, 0, 380);
-    floorSheen.addColorStop(0, 'rgba(130, 140, 162, 0.20)');
-    floorSheen.addColorStop(0.5, 'rgba(72, 78, 94, 0.10)');
-    floorSheen.addColorStop(1, 'rgba(14, 16, 20, 0)');
-    ctx.fillStyle = floorSheen;
-    ctx.fillRect(-400, -400, 800, 800);
-    ctx.restore();
-
-    // Outer vignette framing the 3D hero cleanly against dark graphite UI panels.
-    const edge = ctx.createLinearGradient(0, 0, 1024, 0);
-    edge.addColorStop(0, 'rgba(9, 11, 15, 0.72)');
-    edge.addColorStop(0.28, 'rgba(9, 11, 15, 0)');
-    edge.addColorStop(0.72, 'rgba(9, 11, 15, 0)');
-    edge.addColorStop(1, 'rgba(9, 11, 15, 0.72)');
-    ctx.fillStyle = edge;
-    ctx.fillRect(0, 0, 1024, 1024);
+    const image = ctx.createImageData(w, h);
+    const falloff = Float32Array.from({ length: w }, (_, x) => Math.exp(-12 * (x / w - 0.49) ** 2));
+    let seed = 137;
+    for (let y = 0; y < h; y++) {
+      const v = y / h;
+      const wall = 34 * Math.exp(-10 * (v - 0.48) ** 2);
+      const cove = 21 * Math.exp(-115 * (v - 0.735) ** 2);
+      for (let x = 0; x < w; x++) {
+        seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+        const shade = (wall + cove) * falloff[x];
+        const base = 10 + (seed / 4294967296 - 0.5) * 3.2;
+        const i = (y * w + x) * 4;
+        image.data[i] = base + shade;
+        image.data[i + 1] = base + 2 + shade * 1.08;
+        image.data[i + 2] = base + 6 + shade * 1.26;
+        image.data[i + 3] = 255;
+      }
+    }
+    ctx.putImageData(image, 0, 0);
   }
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
+  tex.generateMipmaps = false;
+  tex.minFilter = THREE.LinearFilter;
   return tex;
 }
 
@@ -340,17 +321,17 @@ export function createFloorTexture(): THREE.CanvasTexture {
     ctx.fillStyle = pool;
     ctx.fillRect(0, 0, 1024, 1024);
 
-    // Tight, grounded dark contact shadow directly beneath the chassis footprint so reflection peeks cleanly around edges.
+    // One static, case-scaled contact mask instead of projecting the
+    // chassis silhouette onto a second floor plane. The wider lobe falls
+    // away from the key light, while the tight core anchors the feet.
     ctx.save();
-    ctx.translate(512, 512);
-    ctx.scale(1.42, 0.80);
-    const contact = ctx.createRadialGradient(0, 0, 14, 0, 0, 112);
-    contact.addColorStop(0, 'rgba(4, 6, 10, 0.94)');
-    contact.addColorStop(0.54, 'rgba(5, 7, 11, 0.68)');
-    contact.addColorStop(0.84, 'rgba(6, 8, 12, 0.20)');
-    contact.addColorStop(1, 'rgba(6, 8, 12, 0)');
-    ctx.fillStyle = contact;
-    ctx.fillRect(-116, -116, 232, 232);
+    ctx.fillStyle = '#04060b';
+    ctx.filter = 'blur(38px)';
+    ctx.globalAlpha = 0.55;
+    ctx.fillRect(389, 436, 210, 115);
+    ctx.filter = 'blur(12px)';
+    ctx.globalAlpha = 0.88;
+    ctx.fillRect(416, 465, 192, 94);
     ctx.restore();
   }
   const tex = new THREE.CanvasTexture(canvas);
@@ -409,19 +390,19 @@ export function createStudioEnvironment(renderer: THREE.WebGLRenderer): StudioEn
   };
 
   // Broad, soft overhead studio bank — keeps horizontal PSU shroud dark graphite (no beige tint, no harsh hotspot).
-  makeSoftbox(14.0, 9.0, 0xe8effa, 1.08, [0, 6.8, 0.2]);
+  makeSoftbox(14.0, 9.0, 0xe8effa, 0.84, [0, 6.8, 0.2]);
   // Wide front-left cool studio fill bank — smooth gradient across solid side panels & brushed metal.
-  makeSoftbox(8.5, 8.5, 0xe2ebfa, 0.96, [-6.2, 2.2, 4.2]);
+  makeSoftbox(8.5, 8.5, 0xe2ebfa, 0.75, [-6.2, 2.2, 4.2]);
   // Wide front-right neutral studio softbox — broad sheen across Define 7 / Focus 2 / Torrent front faces.
-  makeSoftbox(9.5, 7.5, 0xeef3fa, 0.82, [6.2, 2.2, 4.0]);
+  makeSoftbox(9.5, 7.5, 0xeef3fa, 0.64, [6.2, 2.2, 4.0]);
   // Rear-left cool titanium rim strip — keeps Front-view grazing reflection on PSU shroud & case floor pure graphite.
-  makeSoftbox(4.2, 5.4, 0xdfe8f6, 1.25, [-6.0, 0.75, -4.8]);
+  makeSoftbox(4.2, 5.4, 0xdfe8f6, 0.98, [-6.0, 0.75, -4.8]);
   // Restrained high-elevation warm-neutral edge hint — subtle studio warmth on top/rear bezels without tinting the floor.
-  makeSoftbox(3.8, 3.6, 0xf2eae0, 0.68, [-4.6, 3.4, -5.2]);
+  makeSoftbox(3.8, 3.6, 0xf2eae0, 0.53, [-4.6, 3.4, -5.2]);
   // Rear-right broad cool rim bank — clean silhouette separation on front-right bezel & intake slats.
-  makeSoftbox(4.8, 7.6, 0xe4edff, 1.55, [6.0, 1.9, -3.6]);
+  makeSoftbox(4.8, 7.6, 0xe4edff, 1.21, [6.0, 1.9, -3.6]);
   // Cool graphite floor bounce.
-  makeSoftbox(12.0, 12.0, 0x1a202c, 0.55, [0, -5, 0], [0, 0, 0]);
+  makeSoftbox(12.0, 12.0, 0x1a202c, 0.43, [0, -5, 0], [0, 0, 0]);
 
   const envRT = pmrem.fromScene(envScene, 0.06);
   pmrem.dispose();
@@ -455,17 +436,22 @@ export function createForgeMaterialPalette(accentLighting: boolean): ForgeMateri
   const caseChassis = new THREE.MeshStandardMaterial({
     color: 0x1b1e25,
     metalness: 0.35,
-    roughness: 0.55,
-    roughnessMap: brushedTex,
+    roughness: 0.74,
     envMapIntensity: 0.95,
   });
 
   const caseTrim = new THREE.MeshStandardMaterial({
     color: 0x3a3f4b,
     metalness: 0.6,
-    roughness: 0.34,
-    roughnessMap: brushedTex,
+    roughness: 0.64,
     envMapIntensity: 1.35,
+  });
+
+  const brushedFront = new THREE.MeshStandardMaterial({
+    color: 0x41444a,
+    map: brushedTex,
+    metalness: 0.69,
+    roughness: 0.54,
   });
 
   const caseChrome = new THREE.MeshStandardMaterial({
@@ -478,7 +464,7 @@ export function createForgeMaterialPalette(accentLighting: boolean): ForgeMateri
   const caseMesh = new THREE.MeshStandardMaterial({
     color: 0x1f232b,
     metalness: 0.45,
-    roughness: 0.5,
+    roughness: 0.68,
     alphaMap: perforationTex,
     alphaTest: 0.5,
     alphaToCoverage: true,
@@ -495,15 +481,17 @@ export function createForgeMaterialPalette(accentLighting: boolean): ForgeMateri
   const caseGlass = new THREE.MeshPhysicalMaterial({
     color: 0xcbdcf7,
     metalness: 0.02,
-    roughness: 0.12,
+    // Spread the point-light reflection before bloom without darkening the transmitted scene.
+    roughness: 0.26,
     transmission: 0.86,
     transparent: true,
     opacity: 0.195,
     ior: 1.48,
     thickness: 0.006,
     reflectivity: 0.32,
-    clearcoat: 0.28,
-    clearcoatRoughness: 0.12,
+    specularIntensity: 0.65,
+    clearcoat: 0.07,
+    clearcoatRoughness: 0.4,
     envMapIntensity: 0.58,
     depthWrite: false,
   });
@@ -516,30 +504,29 @@ export function createForgeMaterialPalette(accentLighting: boolean): ForgeMateri
 
   const pcbMatte = new THREE.MeshStandardMaterial({
     map: pcbTex,
-    color: 0x242a36,
+    color: 0xbfc6d1,
     metalness: 0.26,
-    roughness: 0.5,
+    roughness: 0.78,
     envMapIntensity: 1.0,
   });
 
   const pcbSubstrate = new THREE.MeshStandardMaterial({
     color: 0x164235,
     metalness: 0.25,
-    roughness: 0.4,
+    roughness: 0.71,
   });
 
   const heatsinkDark = new THREE.MeshStandardMaterial({
     color: 0x252a34,
     metalness: 0.88,
-    roughness: 0.61,
-    roughnessMap: brushedTex,
+    roughness: 0.68,
     envMapIntensity: 0.88,
   });
 
   const heatsinkBrushed = new THREE.MeshStandardMaterial({
     color: 0xa4acb9,
     metalness: 0.95,
-    roughness: 0.31,
+    roughness: 0.5,
     roughnessMap: brushedTex,
     envMapIntensity: 1.28,
   });
@@ -547,22 +534,21 @@ export function createForgeMaterialPalette(accentLighting: boolean): ForgeMateri
   const copperPipe = new THREE.MeshStandardMaterial({
     color: 0xd98a5e,
     metalness: 0.96,
-    roughness: 0.23,
+    roughness: 0.41,
     envMapIntensity: 1.58,
   });
 
   const nickelIhs = new THREE.MeshStandardMaterial({
     color: 0xd2d8e2,
     metalness: 0.97,
-    roughness: 0.32,
+    roughness: 0.43,
     envMapIntensity: 1.25,
   });
 
   const gpuShroud = new THREE.MeshStandardMaterial({
     color: 0x222731,
     metalness: 0.86,
-    roughness: 0.22,
-    roughnessMap: brushedTex,
+    roughness: 0.62,
     envMapIntensity: 1.7,
   });
 
@@ -570,23 +556,21 @@ export function createForgeMaterialPalette(accentLighting: boolean): ForgeMateri
     map: gpuBackTex,
     color: 0x68717d,
     metalness: 0.74,
-    roughness: 0.56,
-    roughnessMap: brushedTex,
+    roughness: 0.65,
     envMapIntensity: 0.73,
   });
 
   const gpuFinStack = new THREE.MeshStandardMaterial({
     color: 0x949ca9,
     metalness: 0.92,
-    roughness: 0.25,
+    roughness: 0.48,
     envMapIntensity: 1.6,
   });
 
   const ramSpread = new THREE.MeshStandardMaterial({
     color: 0x2a2f3b,
     metalness: 0.9,
-    roughness: 0.19,
-    roughnessMap: brushedTex,
+    roughness: 0.59,
     envMapIntensity: 1.75,
   });
 
@@ -599,9 +583,10 @@ export function createForgeMaterialPalette(accentLighting: boolean): ForgeMateri
   });
 
   const fanBlade = new THREE.MeshStandardMaterial({
-    color: 0x1b1f28,
+    color: 0x454b55,
+    side: THREE.DoubleSide,
     metalness: 0.02,
-    roughness: 0.58,
+    roughness: 0.66,
     envMapIntensity: 0.79,
   });
 
@@ -642,6 +627,7 @@ export function createForgeMaterialPalette(accentLighting: boolean): ForgeMateri
   const allMaterials: THREE.Material[] = [
     caseChassis,
     caseTrim,
+    brushedFront,
     caseChrome,
     caseWoodSlat,
     caseMesh,
@@ -674,6 +660,7 @@ export function createForgeMaterialPalette(accentLighting: boolean): ForgeMateri
   return {
     caseChassis,
     caseTrim,
+    brushedFront,
     caseChrome,
     caseWoodSlat,
     caseMesh,

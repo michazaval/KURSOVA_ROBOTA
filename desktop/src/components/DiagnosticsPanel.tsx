@@ -238,7 +238,7 @@ export const DiagnosticsPanel: React.FC<{ compact?: boolean }> = ({ compact = fa
             title={overall.labelUk}
           >
             <SeverityIcon severity={validation.overallStatus} sizeClass="h-3.5 w-3.5" />
-            <span>{overall.label}</span>
+            <span>{overall.labelUk}</span>
           </span>
         </div>
         <span className="font-mono text-[13px] text-[var(--text-secondary)]">
