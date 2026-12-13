@@ -336,7 +336,7 @@
           </div>
           <div class="shot-frame">
             <img src="assets/01-studio-hero.png" alt="FORGE Studio — 01 Obsidian Monolith з 3D-збіркою ПК" />
-            <div class="shot-caption">Реальний скриншот develop (8811798) + Java Core · 8/8 · ціни невідомі</div>
+            <div class="shot-caption">Реальний скриншот релізу v1.0 + Java Core · 8/8 · 236 616 ₴ за локальними цінами</div>
           </div>
         </div>
       </div>
@@ -567,12 +567,12 @@
           </div>
           <div class="shot-frame">
             <img src="assets/02-studio-exploded.png" alt="FORGE Studio — режим Exploded View з рознесеними вузлами ПК" />
-            <div class="shot-caption">Реальний скриншот develop (8811798): режим «Розбір» · 61-компонентний каталог</div>
+            <div class="shot-caption">Реальний скриншот релізу v1.0: режим «Розбір» · 61-компонентний каталог</div>
           </div>
         </div>
       </div>
       <div class="footer-note">
-        <span>На develop (8811798): InstancedMesh; додатковий batchStaticMeshes — PR #44 (знімок зроблено до його злиття)</span>
+        <span>Реліз v1.0: InstancedMesh + batchStaticMeshes, &lt; 85 мешів на збірку</span>
         <span>Шорткати: Alt+1 Студія · Alt+2 Робоча область</span>
       </div>
     </section>
@@ -596,7 +596,7 @@
           </div>
           <div class="shot-frame">
             <img src="assets/03-workspace-catalog.png" alt="FORGE Workspace — каталог, фільтри, бюджет Java FR09 та компактний 3D-перегляд" />
-            <div class="shot-caption">Реальний скриншот develop (8811798): Робоча область · RTX 5050–5080 · What-If Без CONFLICT / CONFLICT · PASS · ціни UNKNOWN</div>
+            <div class="shot-caption">Реальний скриншот релізу v1.0: Робоча область · процесори з цінами та датою · What-If-статуси · PASS</div>
           </div>
         </div>
       </div>
@@ -625,16 +625,16 @@
           <div style="display:flex;flex-direction:column;gap:8px;">
             <h3>Офлайн-гід та рекомендації Java Core (FR08 / FR09)</h3>
             <div class="shot-frame">
-              <img src="assets/05-beginner-guide.png" alt="Офлайн-гід BeginnerGuide із живим звітом Java Recommendation (GAMING)" style="max-height:clamp(190px,36vh,290px);" />
-              <div class="shot-caption">Реальний виклик POST /api/v1/recommendations (GAMING) на 61-компонентному каталозі: «бюджет не перевірено — немає цін»</div>
+              <img src="assets/05-beginner-guide.png" alt="Офлайн-гід BeginnerGuide із живим звітом Java Recommendation (BALANCED, 85 000 ₴)" style="max-height:clamp(190px,36vh,290px);" />
+              <div class="shot-caption">Реальний виклик POST /api/v1/recommendations (BALANCED, бюджет 85 000 ₴) на 61-компонентному каталозі: FITS, 79 074 ₴</div>
             </div>
-            <p>Чесна робота без файлу цін: система формує сумісну збірку та прямо повідомляє, що бюджет не перевірено.</p>
+            <p>FITS можливий лише тоді, коли відомі ціни всіх деталей; без файлу цін система прямо повідомляє, що бюджет не перевірено.</p>
           </div>
         </div>
       </div>
       <div class="footer-note">
-        <span>Обидва скриншоти знято на develop (8811798) + реальному Java desktop-api (0 моків)</span>
-        <span>FR14: панель апгрейдів — PR #59 (знімки зроблено до його злиття, без файлу цін)</span>
+        <span>Обидва скриншоти знято на релізі v1.0 + реальному Java desktop-api (0 моків)</span>
+        <span>FR14: панель апгрейдів — вкладка «Апгрейд» в інспекторі</span>
       </div>
     </section>
 
@@ -758,7 +758,7 @@
           </tbody>
         </table>
         <p style="font-size:11.5px;color:var(--text-muted);">
-          <strong>Примітка про набір даних:</strong> таблиця вище — заміри з <code>PERFORMANCE_PLAN.md</code> з <strong>PR #44</strong> на синтетичному 8-компонентному стенді (Exploded/Interior: 216 draws / 91 592 tris). Релізний каталог (§3.1а, RTX 2070, 60 Гц): 59–60 FPS, 226–234 draws. Контраст на багатошарових фонах потребує ручної перевірки (аудит #82).
+          <strong>Примітка про набір даних:</strong> таблиця вище — заміри з <code>PERFORMANCE_PLAN.md</code> з <strong>PR #44</strong> на синтетичному 8-компонентному стенді (Exploded/Interior: 216 draws / 91 592 tris). Релізний каталог (§3.1а, RTX 2070, 60 Гц): 59–60 FPS, 226–234 draws. Реліз v1.0 після фінальних правок 3D (13.12, замір Codex, PR #136): p95 16.7 мс, 76 мешів у збірці. Контраст на багатошарових фонах потребує ручної перевірки (аудит #82).
         </p>
       </div>
       <div class="footer-note">
@@ -792,13 +792,13 @@
               </tr>
               <tr>
                 <td><strong>Local API (<code>desktop-api/</code>)</strong></td>
-                <td><strong>4 класи / 26 тестів</strong> (18 Java-файлів)</td>
+                <td><strong>5 класів / 27 тестів</strong> (18 Java-файлів)</td>
                 <td><code>DesktopApiIntegrationTest</code>, <code>ApiGuardFilterTest</code> (токен/CORS), <code>NoOutboundNetworkTest</code>, <code>StdinWatchdogTest</code></td>
               </tr>
               <tr>
                 <td><strong>Desktop UI (<code>desktop/</code>)</strong></td>
-                <td><strong>12 наборів / 86 тестів</strong> + 2 E2E</td>
-                <td>Vitest: інтерфейс, IPC, збірки, гід, апгрейди; E2E: Electron + Java</td>
+                <td><strong>16 наборів / 146 тестів</strong> + 12 E2E</td>
+                <td>Vitest: інтерфейс, IPC, збірки, гід, апгрейди, матриця 3D-зіткнень; E2E: 12 сценаріїв PRD на Electron + Java</td>
               </tr>
               <tr>
                 <td><strong>Дані та Packaging</strong></td>
@@ -818,7 +818,7 @@
         </div>
       </div>
       <div class="footer-note">
-        <span>Тести: пробне злиття релізного ланцюжка (#33), 05.12.2026</span>
+        <span>Тести: релізний коміт 1792758 (v1.0), 13.12.2026, 0 збоїв</span>
         <span>Заборона ослаблення тестів і формального схвалення</span>
       </div>
     </section>
