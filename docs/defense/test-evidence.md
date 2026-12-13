@@ -4,7 +4,7 @@
 
 ## Середовище та команда прогону
 
-- **Дата прогону:** `2026-12-12`
+- **Дата прогону:** `2026-12-13`, релізний коміт `1792758` (тег `v1.0`)
 - **Стенд:** Linux (NVIDIA GeForce RTX 2070, Electron + реальний `desktop-api/target/forge-desktop-api-0.1.0-SNAPSHOT.jar`)
 - **Ізоляція:** кожен тест запускається з власною тимчасовою `FORGE_DATA_DIR`, `userDataDir` та `downloadDir`, без залежності від порядку виконання і без прихованих тестових хуків у релізному коді.
 - **Команди перевірки (`desktop/`):**
@@ -16,10 +16,10 @@
   ```
 - **Зведений результат:**
   - `npm run typecheck` — **PASS**
-  - `npm test` (Vitest unit/integration) — **16/16 файлів, 138/138 тестів PASS**
+  - `npm test` (Vitest unit/integration) — **16/16 файлів, 146/146 тестів PASS** (зокрема матриця 3D-зіткнень і жгутів кабелів)
   - `npm run build` — **PASS**
-  - Java-ядро та API (`mvn -B clean install`) — **172/172 тести JUnit PASS**
-  - Реальний Electron + Java E2E (`vitest.e2e.config.ts`) — **6/6 файлів, 12/12 тестів PASS (~75 с)**
+  - Java-ядро та API (`mvn -B clean install`) — **227/227 тестів JUnit PASS** (`core/` 200, `desktop-api/` 27)
+  - Реальний Electron + Java E2E (`vitest.e2e.config.ts`) — **6/6 файлів, 12/12 тестів PASS**
 
 ---
 
@@ -27,7 +27,7 @@
 
 | Вимога | Пріоритет | Опис перевірки | Автоматизований тест / Підтвердження | Результат | Дата прогону |
 |---|---|---|---|---|---|
-| **FR01** | P0 | Встановлення та запуск Windows-додатка із вбудованою Java (без IDE та окремої Java) | **Поза автотестами.** Portable ZIP із вбудованою Java 21 збирається скриптом `packaging/build-portable.sh`; запуск Java перевіряють unit-тести `resolveLaunch` у `src/__tests__/javaApi.test.ts`. На чистій Windows власник перевірив попередню збірку `v0.1-preview` 07.12.2026 ([#24](https://github.com/michazaval/KURSOVA_ROBOTA/issues/24)), ще до редизайну. Релізну збірку 1.0 треба перевірити так само за `docs/defense/windows-check.md`. | Збірка ZIP — PASS; Windows smoke для 1.0 — **очікується** | 2026-12-12 |
+| **FR01** | P0 | Встановлення та запуск Windows-додатка із вбудованою Java (без IDE та окремої Java) | **Поза автотестами.** Portable ZIP із вбудованою Java 21 збирається скриптом `packaging/build-portable.sh`; запуск Java перевіряють unit-тести `resolveLaunch` у `src/__tests__/javaApi.test.ts`. На чистій Windows власник перевірив попередню збірку `v0.1-preview` 07.12.2026 ([#24](https://github.com/michazaval/KURSOVA_ROBOTA/issues/24)), ще до редизайну. Релізний архів 1.0 опубліковано в [релізі v1.0](https://github.com/michazaval/KURSOVA_ROBOTA/releases/tag/v1.0) (SHA-256 `a664751779e859dbedd44ef70c584e732f4207ef76acc7f35af997a09a46b1ca`); його треба перевірити так само за `docs/defense/windows-check.md`. | Збірка ZIP — PASS; Windows smoke для 1.0 — **очікується** | 2026-12-13 |
 | **FR02** | P0 | CRUD каталогу: створення, валідація ID та `https`, відхилення дубліката ID (409), редагування, збереження після перезапуску, видалення | `desktop/e2e/catalogAndSearch.e2e.test.ts` → *FR02: creates, validates (ID & https), rejects duplicate ID, edits, persists across restart, and deletes a component* | **PASS** | 2026-12-12 |
 | **FR03** | P0 | Текстовий пошук, ≥2 фільтри категорії (VRAM + довжина GPU), сортування (`power_desc`), «Приховати несумісні» | `desktop/e2e/catalogAndSearch.e2e.test.ts` → *FR03: combines text search, >=2 category filters, sort order, and compatibleOnly against real Java catalog* | **PASS** | 2026-12-12 |
 | **FR04** | P0 | «Мої збірки» (перейменування, дублювання, перемикання, видалення), експорт/імпорт JSON, пошкоджений JSON без псування збірки, перезапуск | `desktop/e2e/buildsAndLayouts.e2e.test.ts` → *FR04: renames, duplicates, switches, deletes in "Мої збірки", rejects corrupted JSON safely, and persists across restart*; `desktop/e2e/prdJourneys.e2e.test.ts` → *Journey 1* (експорт/імпорт JSON + холодний перезапуск) | **PASS** | 2026-12-12 |
