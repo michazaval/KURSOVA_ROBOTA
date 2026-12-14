@@ -12,7 +12,7 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
 
-/** Versioned request/response shapes of API v1. Domain JSON (components, builds) is documented in CONTRACT.md. */
+/** Versioned request/response shapes of API v1. */
 public final class Dtos {
     private Dtos() {
     }

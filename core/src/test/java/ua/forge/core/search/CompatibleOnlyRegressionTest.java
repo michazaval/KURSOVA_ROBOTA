@@ -11,7 +11,7 @@ import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-/** P1-1 of the PR #6 review: existing conflicts must not empty unrelated categories in compatible-only search. */
+/** Existing conflicts must not empty unrelated categories in compatible-only search. */
 class CompatibleOnlyRegressionTest {
     final InMemoryCatalog catalog = new InMemoryCatalog(Fixtures.catalog());
     final SearchService search = new SearchService(catalog, CompatibilityEngine.withDefaultRules());

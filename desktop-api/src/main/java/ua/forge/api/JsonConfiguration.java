@@ -9,7 +9,7 @@ import ua.forge.core.persistence.JsonCodec;
 
 /**
  * Spring MVC uses the same strict JSON settings as file persistence, so API request DTOs reject unknown fields,
- * duplicate keys, truncated floats and coerced strings (CONTRACT.md "JSON is strict", NFR04). Applied as the last
+ * duplicate keys, truncated floats and coerced strings. Applied as the last
  * customizer of Boot's own mapper, so Boot's ProblemDetail support and other modules stay registered.
  */
 @Configuration

@@ -14,7 +14,6 @@ import static ua.forge.core.Fixtures.*;
 import static ua.forge.core.compatibility.CompatibilityRulesTest.build;
 import static ua.forge.core.compatibility.CompatibilityStatus.*;
 
-/** Regression tests for findings of the independent review of PR #6 (round 1). */
 class ReviewRegressionTest {
 
     static Motherboard boardWith(Integer memorySlots, Integer maxMemoryGb, Integer m2Slots, Integer sataPorts, Integer m2SataSlots) {

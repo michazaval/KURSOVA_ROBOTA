@@ -7,7 +7,7 @@ export type ExperienceMode = 'beginner' | 'expert';
 export type CameraPreset = 'hero' | 'front' | 'interior' | 'gpu' | 'cpu';
 
 /**
- * Catalog filters aligned with Claude PR #6 (`GET /api/v1/catalog/components`):
+ * Catalog filters for (`GET /api/v1/catalog/components`):
  * Components carry typed technical specifications only (no prices on Component; local prices are separate).
  * Every category provides >= 2 category-specific spec filters/ranges (FR03).
  */

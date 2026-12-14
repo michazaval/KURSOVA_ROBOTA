@@ -57,7 +57,7 @@ export function isAllowedNavigationUrl(
 }
 
 /**
- * Parses Claude's desktop-api stdout lifecycle lines (PR #6 CONTRACT.md):
+ * Parses desktop-api stdout lifecycle lines:
  * - `FORGE_API_READY port=<n>`
  * - `FORGE_API_FAILED reason=<text>`
  */

@@ -17,7 +17,7 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 /**
  * The shipped catalog with the shipped local prices must give a fully priced proposal for the documented demo budgets
- * (data/prices/demo-builds.md). Skipped while the curated catalog or the price file is not on this branch.
+ * Skipped when the catalog or price file is unavailable.
  */
 class CuratedBudgetFlowTest {
     static final Path CATALOG = Path.of("..", "data", "catalog", "catalog.json");

@@ -164,7 +164,7 @@ export function evaluateOfflineBudget(
         }
       }
       if (eff.source === 'MANUAL' && eff.timestamp) {
-        // Matches Claude PR #6 BudgetEvaluator.java:49 (`isBefore`) & CONTRACT.md:80
+        // Matches BudgetEvaluator.java:49 (`isBefore`)
         if (
           !earliestManualEnteredAt ||
           Date.parse(eff.timestamp) < Date.parse(earliestManualEnteredAt)

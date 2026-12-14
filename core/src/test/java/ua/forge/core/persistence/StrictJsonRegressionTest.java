@@ -15,7 +15,6 @@ import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-/** P2-2 and P2-7 of the PR #6 review. */
 class StrictJsonRegressionTest {
     final JsonCodec codec = new JsonCodec();
 

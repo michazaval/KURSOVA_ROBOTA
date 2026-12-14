@@ -24,7 +24,7 @@ import { ForgeWordmark } from './Icons';
 import { BuildLibraryDialog } from './BuildLibraryDialog';
 
 const MAX_JSON_IMPORT_BYTES = 1024 * 1024; // 1 MB guard against oversized JSON reads
-const MAX_CSV_IMPORT_BYTES = 4 * 1024 * 1024; // 4 MB limit matching Claude PR #6 PriceCsv.java
+const MAX_CSV_IMPORT_BYTES = 4 * 1024 * 1024; // 4 MB limit matching PriceCsv.java
 
 export const TopBar: React.FC = () => {
   const {

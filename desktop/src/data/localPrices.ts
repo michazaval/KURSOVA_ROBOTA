@@ -1,14 +1,14 @@
 import type { LocalPriceRecord } from '../types/domain';
 
 /**
- * PRD v1.2 FR10 — Local Price File & CSV Price Import aligned 1-to-1 with Claude PR #6
- * (`PriceCsv.java`, `LocalPriceStore.java`, `ResolvedPrice.java`, `docs/api/CONTRACT.md`):
+ * Local Price File & CSV Price Import for the local Java service
+ * (`PriceCsv.java`, `LocalPriceStore.java`, `ResolvedPrice.java`):
  * - UTF-8 (optional BOM allowed), `;` separator, header: `componentId;priceUah;seller;url;observedAt`
  * - Max 4 MB / 20,000 rows (`PriceCsv.java` / `LocalPriceStore.java`).
  * - `componentId` MUST exist in the loaded catalog.
  * - `priceUah` positive finite number (`<= 10_000_000` UAH, `Money.java`) accepting `.` or `,` decimal (<=2 decimals).
  * - `observedAt` strict ISO date `YYYY-MM-DD`, NOT more than 1 day in the future (UTC).
- * - `seller` case-sensitive (`CONTRACT.md` & `LocalPriceStore.java`).
+ * - `seller` case-sensitive (`LocalPriceStore.java`).
  * - `url` required in shipped file, optional in user CSVs; if present must be credential-free `https://`.
  * - Atomic validation: malformed input is rejected cleanly without damaging prior prices (FR09 case g).
  * - Merge rule: for same `(componentId, seller)` (case-sensitive), latest `observedAt` wins; across sellers, lowest price wins.
@@ -51,7 +51,7 @@ function isSafeHttpsUrl(raw: string): boolean {
 }
 
 /**
- * Matches Claude PR #6 `ResolvedPrice.java`:
+ * Matches `ResolvedPrice.java`:
  * `observedAt.isBefore(LocalDate.ofInstant(now, ZoneOffset.UTC).minusDays(30))`.
  */
 export function isPriceOlderThan30Days(isoDate: string | null, nowMs: number = Date.now()): boolean {
@@ -215,7 +215,7 @@ export function parsePriceCsv(
 }
 
 /**
- * PRD v1.2 FR10 & Claude `LocalPriceStore.java` merge rule:
+ * `LocalPriceStore.java` merge rule:
  * Within LOCAL, seller names are CASE-SENSITIVE; for the same `(componentId, seller)` pair,
  * the entry with the latest `observedAt` wins.
  */

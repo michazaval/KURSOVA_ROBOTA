@@ -27,8 +27,8 @@ afterEach(() => {
   delete window.forgeBridge;
 });
 
-describe('FR14 Upgrade Suggestions API client and UI (#54 + Claude #52)', () => {
-  it('parses exact Claude #52 UpgradeResult (replacementComponentId, costUah, price, gains, unpricedSkipped) without fabricating missing numbers', async () => {
+describe('FR14 Upgrade Suggestions API client and UI', () => {
+  it('parses exact UpgradeResult (replacementComponentId, costUah, price, gains, unpricedSkipped) without fabricating missing numbers', async () => {
     const parsed = parseJavaUpgradeSuggestions(
       {
         buildId: 'b-1',

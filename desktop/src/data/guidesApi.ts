@@ -2,8 +2,7 @@ import type { ComponentCategory } from '../types/domain';
 import { CATEGORY_ORDER } from '../types/domain';
 
 /**
- * Offline Guides & Glossary API client aligned 1-to-1 with Claude PR #34 (`GuideController.java`,
- * `Guide.java`, `GuideStep.java`, `GlossaryEntry.java`, `docs/api/CONTRACT.md`, FR08).
+ * Local API client for guides and glossary entries.
  */
 
 export type GuideAudience = 'BEGINNER' | 'EXPERT';
