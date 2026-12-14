@@ -11,7 +11,7 @@ import java.util.Optional;
 
 /**
  * One merchant offer for one catalog component, as observed at {@code observedAt}. Offers are kept separate from
- * components (ARCHITECTURE.md). Test fixtures may create offers, but they are never shipped as market data.
+ * components. Test fixtures may create offers, but they are never shipped as market data.
  */
 public record PriceOffer(String componentId, String merchant, BigDecimal priceUah, Availability availability,
                          String productUrl, Instant observedAt) {

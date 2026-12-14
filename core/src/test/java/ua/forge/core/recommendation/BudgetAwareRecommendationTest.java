@@ -131,7 +131,7 @@ class BudgetAwareRecommendationTest {
     }
 
     @Test
-    void aFullyPricedBuildWinsOverAnUnpricedOneEvenWhenItNeedsTheRetry() { // review of PR #49, P2-2
+    void aFullyPricedBuildWinsOverAnUnpricedOneEvenWhenItNeedsTheRetry() {
         List<Component> parts = new ArrayList<>(Fixtures.compatibleAm5Parts());
         parts.removeIf(c -> c.category() == ComponentCategory.CPU || c.category() == ComponentCategory.COOLER);
         parts.add(Fixtures.airCooler("t-cooler-tall", 200, Set.of("AM5")));   // priced, does not fit the 165 mm case
@@ -152,7 +152,7 @@ class BudgetAwareRecommendationTest {
     }
 
     @Test
-    void aFitThatDependsOnTheCpuIsStillFoundWhenTheSearchFailedOnlyAtThePsu() { // review of PR #49 (reviewer-2)
+    void aFitThatDependsOnTheCpuIsStillFoundWhenTheSearchFailedOnlyAtThePsu() {
         List<Component> parts = new ArrayList<>(Fixtures.compatibleAm5Parts());
         parts.removeIf(c -> c.category() == ComponentCategory.CPU || c.category() == ComponentCategory.PSU);
         for (int i = 0; i < 6; i++) { // hungry CPUs: only the expensive PSU carries them

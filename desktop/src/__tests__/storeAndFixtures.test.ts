@@ -20,7 +20,7 @@ import { TEST_CATALOG } from './testFixtures';
 
 const VALID_IDS = new Set(TEST_CATALOG.map((c) => c.id));
 
-describe('buildSchema & Strict PR #6 BuildDocument JSON Persistence (FR04 + P0-1)', () => {
+describe('buildSchema & Strict BuildDocument JSON Persistence (FR04 + P0-1)', () => {
   it('picks deterministic starter builds across balanced and flagship profiles', () => {
     const balanced = pickStarterSlotsFromCatalog(TEST_CATALOG, 'balanced');
     const flagship = pickStarterSlotsFromCatalog(TEST_CATALOG, 'flagship');
@@ -36,7 +36,7 @@ describe('buildSchema & Strict PR #6 BuildDocument JSON Persistence (FR04 + P0-1
     expect(flagship.COOLER).toBe('cooler-arctic-lf3-360');
   });
 
-  it('exports strict PR #6 BuildDocument (NO budgetUah in doc.build, prunes orphan manualPrices, preserves 2 decimals)', () => {
+  it('exports strict BuildDocument (NO budgetUah in doc.build, prunes orphan manualPrices, preserves 2 decimals)', () => {
     const slots = pickStarterSlotsFromCatalog(TEST_CATALOG, 'balanced');
     const build: PCBuildDto = {
       ...createEmptyBuild('FORGE Roundtrip'),

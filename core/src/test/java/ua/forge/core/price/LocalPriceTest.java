@@ -234,7 +234,7 @@ class LocalPriceTest {
     }
 
     @Test
-    void mergedImportsNeverExceedWhatTheStoreCanReopen(@TempDir Path dir) throws IOException { // Codex external review, P1
+    void mergedImportsNeverExceedWhatTheStoreCanReopen(@TempDir Path dir) throws IOException {
         Path file = dir.resolve("prices-user.csv");
         LocalPriceStore store = LocalPriceStore.open(Optional.empty(), file, CLOCK);
         StringBuilder rows = new StringBuilder();
@@ -257,7 +257,7 @@ class LocalPriceTest {
     }
 
     @Test
-    void headerOnlySeedMeansZeroPriceRecords(@TempDir Path dir) { // Codex external review, P2
+    void headerOnlySeedMeansZeroPriceRecords(@TempDir Path dir) {
         byte[] headerOnly = (PriceCsv.HEADER + "\n").getBytes(StandardCharsets.UTF_8);
         LocalPriceStore store = LocalPriceStore.open(Optional.of(headerOnly), dir.resolve("u.csv"), CLOCK);
         assertEquals(0, store.rowCount());

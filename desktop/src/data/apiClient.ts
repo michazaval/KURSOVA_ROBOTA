@@ -28,9 +28,7 @@ import { formatIsoDateShortUk } from './localPrices';
 import { parseBuildJson, VALID_BUILD_ID_RE } from './buildSchema';
 
 /**
- * Pure offline local Java `desktop-api` client aligned 1-to-1 with Claude PR #6 (`docs/api/CONTRACT.md`
- * & `openapi.json`), PR #21 (`window.forgeBridge.apiRequest`), and PRD v1.2 (zero external network calls,
- * zero DEMO_FIXTURE fallback in release).
+ * Offline client for the Java service exposed by the Electron bridge.
  */
 
 const VALID_CATEGORIES = new Set<string>(CATEGORY_ORDER);
@@ -133,7 +131,7 @@ async function invokeJavaBridge(req: {
 }
 
 /**
- * Builds query string strictly aligned with Claude PR #6 (`openapi.json` & `Component.putSpecs()`):
+ * Builds query string strictly aligned with `Component.putSpecs()`:
  * `GET /api/v1/catalog/components?q=&category=&range=attr:min:max&eq=attr:value&sort=&desc=&compatibleWith=`
  */
 export function buildCatalogSearchQuery(filters: CatalogFilters, buildId?: string): string {
@@ -271,7 +269,7 @@ export function isValidComponentDto(item: unknown): item is ComponentDto {
 }
 
 /**
- * Maps Claude PR #6 flat polymorphic `Component` JSON (`openapi.json` / `Component.java`)
+ * Maps flat polymorphic `Component` JSON
  * into the frontend `ComponentDto` shape. Components carry zero prices; offers start `UNAVAILABLE`.
  */
 export function parseJavaComponentToDto(raw: unknown): ComponentDto | null {
@@ -413,11 +411,11 @@ export function parseJavaComponentToDto(raw: unknown): ComponentDto | null {
 }
 
 /**
- * Validates Claude PR #6 `CompatibilityReport`:
+ * Validates `CompatibilityReport`:
  * Strictly enforces `verifiedCompatible === (overall === 'PASS' && complete && unverifiedComponentIds.length === 0)`
  * and reads authoritative Java `estimatedPowerDrawW` (`null` when any part's draw is unknown — NEVER fabricated).
  */
-export function parseClaudeCompatibilityReport(
+export function parseCompatibilityReport(
   payload: unknown,
   slots: BuildSlots,
   _catalog: ComponentDto[],
@@ -458,7 +456,7 @@ export function parseClaudeCompatibilityReport(
     if (id) idToSlot.set(id, cat);
   }
 
-  // Authoritative top-level `estimatedPowerDrawW` from Java PR #6 CompatibilityReport (`null` = unknown)
+  // Authoritative top-level `estimatedPowerDrawW` from Java CompatibilityReport (`null` = unknown)
   const hasTopLevelPower = 'estimatedPowerDrawW' in obj;
   let javaPowerDrawW: number | null =
     typeof obj.estimatedPowerDrawW === 'number' &&
@@ -577,7 +575,7 @@ export interface JavaHealthProbeResult {
 export const JAVA_BOOT_TIMEOUT_MS = 35_000;
 
 /**
- * Probes Claude's local desktop-api health (`GET /api/v1/health`) via Electron IPC proxy with a finite timeout,
+ * Probes local desktop-api health (`GET /api/v1/health`) via Electron IPC proxy with a finite timeout,
  * returning structured Ukrainian error details and optional log path without exposing auth tokens.
  */
 export async function probeLocalJavaCoreDetailed(
@@ -638,8 +636,8 @@ export async function probeLocalJavaCoreDetailed(
 }
 
 /**
- * Probes Claude's local desktop-api health (`GET /api/v1/health`) via Electron IPC proxy.
- * Per PR #6 `HealthController.java`, requires `status === "UP"` and `apiVersion === "1"` (or `1`).
+ * Probes local desktop-api health (`GET /api/v1/health`) via Electron IPC proxy.
+ * Per `HealthController.java`, requires `status === "UP"` and `apiVersion === "1"` (or `1`).
  */
 export async function probeLocalJavaCore(externalSignal?: AbortSignal): Promise<boolean> {
   const res = await probeLocalJavaCoreDetailed(externalSignal);
@@ -1185,7 +1183,7 @@ export interface ParsedBuildView {
 }
 
 /**
- * Strictly parses Claude PR #6 `BuildView` (`{ build: PCBuild, compatibility: CompatibilityReport }`).
+ * Strictly parses `BuildView` (`{ build: PCBuild, compatibility: CompatibilityReport }`).
  */
 export function parseBuildView(raw: unknown): ParsedBuildView | null {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
@@ -1248,7 +1246,7 @@ function parsePersistedBuildView(raw: unknown, catalog: ComponentDto[], expected
     { allowUnknownCatalogIds: true });
   if (!parsed.ok || parsed.build.id !== expectedId) return;
   const { build } = parsed;
-  const validation = parseClaudeCompatibilityReport(view.compatibility, build.slots, catalog, build.entries);
+  const validation = parseCompatibilityReport(view.compatibility, build.slots, catalog, build.entries);
   return validation ? { build, validation } : undefined;
 }
 
@@ -1408,7 +1406,7 @@ async function runSerializedBuildSync(
         };
       }
       const view = parseBuildView(JSON.parse(replacement.bodyText));
-      const validation = view && parseClaudeCompatibilityReport(view.compatibility, build.slots, catalog, build.entries);
+      const validation = view && parseCompatibilityReport(view.compatibility, build.slots, catalog, build.entries);
       if (!view || !validation) return { ok: false, errorUk: 'Некоректна відповідь BuildView після заміни.' };
       return { ok: true, validation, remoteBuildId: remoteId, remoteRevision: view.build.revision, replacedManualPrice };
     }
@@ -1592,7 +1590,7 @@ async function runSerializedBuildSync(
     }
 
     if (mutated && latestCompatibility) {
-      const mapped = parseClaudeCompatibilityReport(
+      const mapped = parseCompatibilityReport(
         latestCompatibility,
         build.slots,
         catalog,
@@ -1607,7 +1605,7 @@ async function runSerializedBuildSync(
     });
     if (compatRes.ok && !externalSignal?.aborted) {
       const raw: unknown = JSON.parse(compatRes.bodyText);
-      const mapped = parseClaudeCompatibilityReport(raw, build.slots, catalog, build.entries);
+      const mapped = parseCompatibilityReport(raw, build.slots, catalog, build.entries);
       if (mapped) return { ok: true, validation: mapped, remoteBuildId: remoteId, remoteRevision: serverRevision };
     }
     return {
@@ -1625,7 +1623,7 @@ async function runSerializedBuildSync(
 }
 
 /**
- * Serialized per-build sync into Claude PR #6 `desktop-api` parsing authentic `BuildView` wrappers.
+ * Serialized per-build sync into `desktop-api` parsing authentic `BuildView` wrappers.
  */
 export async function syncBuildAndFetchCompatibility(
   build: PCBuildDto,
@@ -1651,7 +1649,7 @@ export async function syncBuildAndFetchCompatibility(
 }
 
 /**
- * Queries Claude PR #6 `GET /api/v1/catalog/components?category=...&compatibleWith=<remoteBuildId>`
+ * Queries `GET /api/v1/catalog/components?category=...&compatibleWith=<remoteBuildId>`
  * via `buildCatalogSearchQuery()` so Java `SearchService.WhatIf` drives candidate compatibility.
  */
 export async function fetchJavaCompatibleIds(
@@ -1707,7 +1705,7 @@ export async function fetchJavaCompatibleIds(
 }
 
 /**
- * Calls Claude PR #6 `POST /api/v1/recommendations` (FR08/FR09):
+ * Calls `POST /api/v1/recommendations` (FR08/FR09):
  * `{ purpose: GAMING | WORKSTATION | BALANCED, budgetUah? }` → `{ recommendation, savedBuildId }`.
  */
 export async function requestJavaRecommendation(
@@ -1833,7 +1831,7 @@ function parseStrictOptionalNumber(val: unknown): number | null {
 }
 
 /**
- * Parses Java FR14 `POST /api/v1/builds/{id}/upgrades` response 1-to-1 with Claude #52 (`452eccd`:
+ * Parses Java FR14 `POST /api/v1/builds/{id}/upgrades` response (
  * `UpgradeResult.java`, `UpgradeProposal.java`, `AttributeGain.java`).
  * Never invents missing prices or totals (`null` remains `null` + `UNKNOWN`).
  */

@@ -1,5 +1,5 @@
 /**
- * Domain DTOs aligned 1-to-1 with Claude's Java Contract (PR #6: docs/api/CONTRACT.md & openapi.json)
+ * Domain types shared with the local Java API.
  * and PRD v1.2 (offline release, FR09 Offline Budget Flow, FR10 Local CSV Prices, B1/B2 extension points).
  */
 
@@ -187,7 +187,7 @@ export interface DiagnosticIssueDto {
 }
 
 /**
- * Mirrors Claude PR #6 `CompatibilityReport` (`openapi.json`):
+ * Mirrors `CompatibilityReport`:
  * `overall` (`CONFLICT > UNKNOWN > WARNING > PASS > NOT_APPLICABLE`),
  * `complete`, `missingCategories`, `results`, `unverifiedComponentIds`, `verifiedCompatible`.
  */
@@ -206,7 +206,7 @@ export interface BuildValidationDto {
 
 export type BuildSlots = Record<ComponentCategory, string | null>;
 
-/** Mirrors Claude PR #6 `BuildEntry`: `{ componentId, category, quantity }` */
+/** Mirrors `BuildEntry`: `{ componentId, category, quantity }` */
 export interface BuildEntryDto {
   componentId: string;
   category: ComponentCategory;
@@ -214,7 +214,7 @@ export interface BuildEntryDto {
 }
 
 /**
- * Mirrors Claude PR #6 `PCBuild` + PRD v1.2 FR09 offline budget fields (`budgetUah`, `manualPrices`).
+ * Mirrors `PCBuild` + offline budget fields (`budgetUah`, `manualPrices`).
  * Serialized with integer `schemaVersion: 1`.
  */
 export interface PCBuildDto {
@@ -261,7 +261,7 @@ export interface BudgetEvaluationDto {
   authority: 'JAVA_API' | 'LOCAL_SUMMARY';
 }
 
-/** Mirrors Claude PR #6 `POST /api/v1/recommendations` (`Purpose` & `RecommendationResult`) */
+/** Mirrors `POST /api/v1/recommendations` (`Purpose` & `RecommendationResult`) */
 export type RecommendationPurpose = 'GAMING' | 'WORKSTATION' | 'BALANCED';
 
 export interface RecommendationResultDto {
@@ -288,7 +288,7 @@ export interface GlossaryEntry {
 }
 
 /**
- * FR14 Upgrade Suggestions DTOs aligned 1-to-1 with Claude's Issue #52 (`452eccd`:
+ * Upgrade suggestions (
  * `UpgradeResult.java`, `UpgradeProposal.java`, `AttributeGain.java`, `POST /api/v1/builds/{id}/upgrades`)
  * and Issue #54 (Upgrade Suggestions UI).
  */
@@ -306,7 +306,7 @@ export interface UpgradeProposalDto {
   fromComponentId: string | null;
   toComponentId: string;
   quantity: number;
-  /** Full replacement cost (`unitPrice × quantity`) per Claude UpgradeProposal.java; resale of old part is never assumed. */
+  /** Full replacement cost (`unitPrice × quantity`) per UpgradeProposal.java; resale of old part is never assumed. */
   costUah: number | null;
   /** Optional price delta, only if the response carries one. */
   priceDeltaUah: number | null;

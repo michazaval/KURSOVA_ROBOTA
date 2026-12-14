@@ -14,7 +14,7 @@ export interface ApiResponse {
 }
 
 export interface ForgeElectronBridge {
-  /** Narrow IPC proxy to the local Java desktop-api (adds X-Forge-Token in main process; PR #6 & PR #21). */
+  /** Narrow IPC proxy to the local Java desktop-api (adds X-Forge-Token in main process). */
   apiRequest: (req: ApiRequest) => Promise<ApiResponse>;
   openExternalUrl: (url: string) => Promise<{ ok: boolean; reason?: string }>;
   platform: string;

@@ -29,7 +29,7 @@ export function stagePhase(progress: number, start: number, end: number) {
 }
 
 /**
- * Editorial ease-out curve aligned with docs/DESIGN.md (`cubic-bezier(0.22, 1, 0.36, 1)`):
+ * Editorial ease-out curve (`cubic-bezier(0.22, 1, 0.36, 1)`):
  * brisk departure with a long, weighted settle.
  */
 export function easeEditorial(t: number): number {
@@ -129,7 +129,7 @@ export function computeRetireOffset(
   };
 }
 
-/** Adaptive studio quality ladder (no user toggle per docs/DESIGN.md). */
+/** Adaptive studio quality ladder (no user toggle). */
 export interface AdaptiveQualityTierConfig {
   readonly tier: 0 | 1 | 2 | 3;
   readonly label: 'FULL' | 'NO_REFLECTION' | 'NO_SHADOWS' | 'LOW_DPR';

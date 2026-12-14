@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Builds the Windows portable zip (no installer): Electron + bundled JRE + Java API jar.
 # Runs on Linux (GNU userland) with: JDK 21, Maven, Node 22, curl, unzip, zip, sha256sum, python3. Not supported on macOS.
-# Usage: packaging/build-portable.sh [version-label]     (default: 0.1-preview)
+# Usage: packaging/build-portable.sh [version-label]     (default: 1.0)
 # Downloads (cached in packaging/.cache, SHA-256 verified before use): Temurin JRE for Windows (pinned release,
 # override with JRE_RELEASE) and Electron for win32-x64 (version from desktop/package-lock.json). The expected checksums
 # come from the same publishers (Adoptium API, Electron release SHASUMS256.txt) over HTTPS: this detects corruption,
@@ -10,7 +10,7 @@
 # ALLOW_UNWIRED_UI=1 permits an internal archive with an explicit -unwired label.
 set -euo pipefail
 
-VERSION="${1:-0.1-preview}"
+VERSION="${1:-1.0}"
 if [[ ! "$VERSION" =~ ^[0-9][0-9A-Za-z._-]*$ ]]; then
   echo "Invalid version label: use digits, letters, dots, underscores or hyphens, starting with a digit." >&2
   exit 2
@@ -132,7 +132,7 @@ if [ "$UI_STATUS" = "wired" ]; then
 else
   UI_NOTE="УВАГА (внутрішня збірка): інтерфейс поки показує демонстраційні дані та ще не підключений до Java-сервісу; Java запускається, але її результати в інтерфейсі не використовуються."
 fi
-cp "$ROOT/packaging/README-preview.txt" "$STAGE/README.txt"
+cp "$ROOT/packaging/README.txt" "$STAGE/README.txt"
 sed -i "s/@VERSION@/$VERSION/g" "$STAGE/README.txt"
 python3 - "$STAGE/README.txt" "$UI_NOTE" "$CATALOG_NOTE" "$PRICE_NOTE" <<'PY'
 import sys

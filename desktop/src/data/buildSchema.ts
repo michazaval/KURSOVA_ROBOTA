@@ -13,14 +13,14 @@ import { formatIsoDateShortUk, MAX_PRICE_UAH } from './localPrices';
 const ISO_INSTANT_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/;
 
 /**
- * Pure production schema, JSON persistence (FR04 + Claude PR #6 schemaVersion: 1),
+ * Pure production schema, JSON persistence (schemaVersion: 1),
  * formatting helpers, and offline hardware glossary (FR08).
  * Contains ZERO demo component fixtures or demo market prices (PRD v1.2 / Issue #2).
  */
 
 export const VALID_BUILD_ID_RE = /^[a-z0-9][a-z0-9-]{1,63}$/;
 
-// Exact Java BuildEntry.maxQuantity() limits (PR #6 core/domain/BuildEntry.java)
+// Exact Java BuildEntry.maxQuantity() limits (core/domain/BuildEntry.java)
 export const CATEGORY_MAX_QTY: Record<ComponentCategory, number> = {
   CPU: 1,
   MOTHERBOARD: 1,
@@ -168,7 +168,7 @@ export function pickStarterSlotsFromCatalog(
 }
 
 /**
- * Serializes build to strict Claude PR #6 `BuildDocument` (`schemaVersion: 1`, `build: PCBuild`).
+ * Serializes build to strict `BuildDocument` (`schemaVersion: 1`, `build: PCBuild`).
  * Per `JsonCodec.java` (`FAIL_ON_UNKNOWN_PROPERTIES`) and `PCBuild.java`, emits ONLY
  * `id, name, revision, createdAt, updatedAt, entries, manualPrices` (pruning any manualPrices keys
  * not present in `entries`; `budgetUah` is stored separately in local UI preferences, NEVER in `PCBuild`).
@@ -250,7 +250,7 @@ function parseManualPrices(
     ) {
       return { ok: false, errorUk: `Некоректна сума або дата ручної ціни для "${compId}".` };
     }
-    // Preserve up to 2 kopiyka decimal places per Claude Money.java & CONTRACT.md
+    // Preserve up to 2 kopiyka decimal places per Money.java
     out[compId] = {
       priceUah: Math.round(entry.priceUah * 100) / 100,
       enteredAt: new Date(entry.enteredAt).toISOString(),

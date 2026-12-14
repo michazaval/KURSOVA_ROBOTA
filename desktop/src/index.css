@@ -388,7 +388,7 @@ summary:focus-visible,
   animation: forgeToastEnter 200ms var(--ease-editorial) both;
 }
 
-/* Card & button hover / press micro-interactions (150 ms per DESIGN.md) */
+/* Card & button hover / press micro-interactions (150 ms) */
 @layer components {
   .forge-interactive {
     transition:

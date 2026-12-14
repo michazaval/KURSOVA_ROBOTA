@@ -8,7 +8,7 @@ import {
   loadJavaCatalog,
   loadJavaLocalPrices,
   parseBuildView,
-  parseClaudeCompatibilityReport,
+  parseCompatibilityReport,
   parseJavaBudgetEvaluation,
   parseJavaComponentToDto,
   probeLocalJavaCore,
@@ -138,7 +138,7 @@ describe('Electron Security & Local Loopback IPC Guards (P1-3)', () => {
   });
 });
 
-describe('Claude PR #6 Java Contract Alignment (Offline-Local Only)', () => {
+describe('Local Java API contract', () => {
   it('probes GET /api/v1/health strictly checking status === UP and apiVersion === "1"', async () => {
     expect(await probeLocalJavaCore()).toBe(false);
 
@@ -167,7 +167,7 @@ describe('Claude PR #6 Java Contract Alignment (Offline-Local Only)', () => {
     expect(await probeLocalJavaCore()).toBe(false);
   });
 
-  it('loads authentic flat polymorphic PR #6 catalog (incl. verification, storageInterface, capacityPerModuleGb) and fails cleanly without fallback', async () => {
+  it('loads authentic flat polymorphic catalog (incl. verification, storageInterface, capacityPerModuleGb) and fails cleanly without fallback', async () => {
     const noBridge = await loadJavaCatalog();
     expect(noBridge.ok).toBe(false);
 
@@ -327,7 +327,7 @@ describe('Claude PR #6 Java Contract Alignment (Offline-Local Only)', () => {
     expect(zeroParsed?.qualifierUk).toBe('бюджет не перевірено — немає цін');
   });
 
-  it('builds query strings matching exact PR #6 Component.putSpecs() keys incl. storageInterface', () => {
+  it('builds query strings matching exact Component.putSpecs() keys incl. storageInterface', () => {
     const ramQs = buildCatalogSearchQuery(
       { ...DEFAULT_FILTERS, category: 'MEMORY', memoryTypeFilter: 'DDR5', minRamCapacityGb: 32 },
       'b-1',
@@ -364,7 +364,7 @@ describe('Claude PR #6 Java Contract Alignment (Offline-Local Only)', () => {
     expect(parseBuildView({ id: 'flat-not-view', revision: 0 })).toBeNull();
 
     const slots = pickStarterSlotsFromCatalog(TEST_CATALOG, 'balanced');
-    const knownPower = parseClaudeCompatibilityReport(
+    const knownPower = parseCompatibilityReport(
       {
         overall: 'PASS',
         complete: true,
@@ -383,7 +383,7 @@ describe('Claude PR #6 Java Contract Alignment (Offline-Local Only)', () => {
     expect(knownPower?.verifiedCompatible).toBe(false);
 
     // When Java reports estimatedPowerDrawW: null, frontend MUST NOT invent a wattage
-    const unknownPower = parseClaudeCompatibilityReport(
+    const unknownPower = parseCompatibilityReport(
       {
         overall: 'UNKNOWN',
         complete: true,

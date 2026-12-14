@@ -16,7 +16,7 @@ import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-/** Round-5 review of PR #6: dead-ends, compatibility-first ranking, budget verification, stable order. */
+/** Dead ends, compatibility-first ranking, budget verification, stable order. */
 class RecommendationSearchTest {
     final Instant now = Instant.parse("2026-12-01T20:00:00Z");
 
@@ -181,7 +181,7 @@ class RecommendationSearchTest {
     }
 
     @Test
-    void aBoxedCoolerDoesNotDecideTheCpuChoice() { // review of PR #46, pre-existing P1
+    void aBoxedCoolerDoesNotDecideTheCpuChoice() {
         List<Component> parts = new ArrayList<>(Fixtures.compatibleAm5Parts());
         parts.removeIf(c -> c.category() == ComponentCategory.CPU);
         parts.add(new Processor("t-cpu-boxed-6", "Boxed 6-core", "T", null, null, null, "AM5", 6, 12, 5.0, 65,
@@ -200,7 +200,7 @@ class RecommendationSearchTest {
     }
 
     @Test
-    void theOnlyBoxedCpuIsStillFoundWhenNoCoolerFitsTheCase() { // review of PR #49, P2-1
+    void theOnlyBoxedCpuIsStillFoundWhenNoCoolerFitsTheCase() {
         List<Component> parts = new ArrayList<>(Fixtures.compatibleAm5Parts());
         parts.removeIf(c -> c.category() == ComponentCategory.CPU || c.category() == ComponentCategory.COOLER);
         parts.add(Fixtures.airCooler("t-cooler-tall", 200, Set.of("AM5"))); // the case allows 165 mm

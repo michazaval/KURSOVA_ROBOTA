@@ -118,7 +118,7 @@ export const BeginnerGuide: React.FC = () => {
   const [lastResultKey, setLastResultKey] = useState<string | null>(null);
   const priceSnapshotKey = useMemo(() => JSON.stringify(localPrices), [localPrices]);
 
-  // Guides API state (PR #34: /api/v1/guides, /api/v1/guides/{id}, /api/v1/guides/{id}/progress)
+  // Guides API state (/api/v1/guides, /api/v1/guides/{id}, /api/v1/guides/{id}/progress)
   const [guidesList, setGuidesList] = useState<GuideSummaryDto[]>([]);
   const [selectedGuideId, setSelectedGuideId] = useState<string | null>(null);
   const [activeGuide, setActiveGuide] = useState<GuideDto | null>(null);
@@ -134,7 +134,7 @@ export const BeginnerGuide: React.FC = () => {
   const [guidesErrorUk, setGuidesErrorUk] = useState<string | null>(null);
   const [guidesReloadNonce, setGuidesReloadNonce] = useState<number>(0);
 
-  // Glossary API state (PR #34: /api/v1/glossary?q=, /api/v1/glossary/{id})
+  // Glossary API state (/api/v1/glossary?q=, /api/v1/glossary/{id})
   const [glossaryQuery, setGlossaryQuery] = useState<string>('');
   const [glossaryItems, setGlossaryItems] = useState<ApiGlossaryEntryDto[]>([]);
   const [allGlossaryById, setAllGlossaryById] = useState<Map<string, ApiGlossaryEntryDto>>(

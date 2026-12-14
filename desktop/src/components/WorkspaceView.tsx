@@ -182,7 +182,7 @@ export const WorkspaceView: React.FC = () => {
 
   return (
     <main className="forge-panel-enter grid min-h-0 flex-1 grid-cols-[224px_minmax(0,1fr)_296px] overflow-hidden bg-[var(--bg-canvas)] xl:grid-cols-[236px_minmax(0,1fr)_352px] 2xl:grid-cols-[252px_minmax(0,1fr)_388px]">
-      {/* LEFT COLUMN: Categories + Technical Spec Filters for ALL 8 categories (FR03 + Claude PR #6) */}
+      {/* LEFT COLUMN: Categories + Technical Spec Filters for ALL 8 categories */}
       <aside
         aria-label="Категорії та фільтри каталогу"
         className="flex min-w-0 flex-col overflow-y-auto border-r border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 py-4 xl:px-4"
@@ -483,7 +483,7 @@ export const WorkspaceView: React.FC = () => {
             </>
           )}
 
-          {/* Storage Filters (Min Capacity + Storage Interface per Claude PR #6 Storage.java — FR03 >=2 filters) */}
+          {/* Storage Filters (Min Capacity + Storage Interface per Storage.java — FR03 >=2 filters) */}
           {filters.category === 'STORAGE' && (
             <>
               <div className="flex flex-col gap-1.5">

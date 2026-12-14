@@ -859,7 +859,7 @@ export const ForgeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           updatedAt: new Date().toISOString(),
           slots: nextSlots,
           entries: nextEntries,
-          // Purge manualPrices for removed/replaced parts (Claude PCBuild.java contract P0-1)
+          // Purge manualPrices for removed/replaced parts (PCBuild.java contract P0-1)
           manualPrices: pruneManualPrices(prev.manualPrices, nextEntries),
         };
       });
@@ -1094,7 +1094,7 @@ export const ForgeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       if (validPrice === null) {
         delete nextManual[componentId];
       } else {
-        // Preserve up to 2 kopiyka decimal places (Claude Money.java & CONTRACT.md)
+        // Preserve up to 2 kopiyka decimal places (Money.java)
         nextManual[componentId] = {
           priceUah: validPrice,
           enteredAt: new Date().toISOString(),

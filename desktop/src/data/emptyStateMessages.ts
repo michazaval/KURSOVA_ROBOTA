@@ -41,7 +41,7 @@ export interface NoUpgradeContext {
 
 /**
  * Standardized Ukrainian empty-state guidance when FR14 upgrade advisor returns 0 proposals.
- * Mirrors `UpgradeAdvisor.java` (PR #57) and `UpgradePanel.tsx` (PR #59) so every empty outcome
+ * Mirrors `UpgradeAdvisor.java` and `UpgradePanel.tsx` so every empty outcome
  * states an honest reason and a concrete next action.
  */
 export function describeNoUpgradeState(ctx: NoUpgradeContext): EmptyStateMessage {

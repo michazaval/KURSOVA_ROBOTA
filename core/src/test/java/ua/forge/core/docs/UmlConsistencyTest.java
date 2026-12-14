@@ -30,14 +30,14 @@ import java.util.stream.Stream;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * Keeps docs/UML.md honest. Checked: every class exists; {@code <|--}/{@code <|..} arrows are real inheritance or
+ * Keeps src/test/resources/UML.md honest. Checked: every class exists; {@code <|--}/{@code <|..} arrows are real inheritance or
  * realization; {@code *--}, {@code o--} and {@code -->} arrows are backed by a field, record component, constructor or
  * method signature (and, for {@code -->} only, by use inside the class body); listed methods exist with the same
  * parameter and result types (compared by simple type name); every concrete rule and Component subclass is diagrammed.
  * Not checked: multiplicities, arrow direction semantics, static markers and Mermaid syntax.
  */
 class UmlConsistencyTest {
-    static final Path DOC = Path.of("..", "docs", "UML.md");
+    static final Path DOC = Path.of("src", "test", "resources", "UML.md");
     static final Pattern CLASS = Pattern.compile("^\\s*class\\s+(\\w+)");
     static final Pattern METHOD = Pattern.compile("^\\s*\\+(\\w+)\\(([^)]*)\\)\\s*(\\S*)\\s*$");
     static final Pattern EXTENDS = Pattern.compile("^\\s*(\\w+)\\s+<\\|--\\s+(\\w+)\\s*$");
@@ -257,7 +257,7 @@ class UmlConsistencyTest {
                     && !type.isInterface() && !Modifier.isAbstract(type.getModifiers());
             boolean component = ua.forge.core.domain.Component.class.isAssignableFrom(type) && type != ua.forge.core.domain.Component.class;
             if (rule || component) {
-                assertTrue(doc.contains("class " + type.getSimpleName() + "\n"), type.getSimpleName() + " is missing from docs/UML.md");
+                assertTrue(doc.contains("class " + type.getSimpleName() + "\n"), type.getSimpleName() + " is missing from src/test/resources/UML.md");
             }
         }
     }

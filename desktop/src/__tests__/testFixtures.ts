@@ -8,8 +8,7 @@ import {
 import type { ComponentDto, LocalPriceRecord } from '../types/domain';
 
 /**
- * Test-only fixtures aligned 1-to-1 with Claude PR #6 (`data/samples/catalog.sample.json` &
- * `docs/api/openapi.json`). NEVER imported by runtime production code (PRD v1.2 / Issue #2).
+ * Test fixtures for the sample catalog and the local API. Keep these out of the production bundle.
  */
 
 export const RAW_JAVA_CATALOG_ITEMS: Array<Record<string, unknown>> = [
@@ -278,7 +277,7 @@ interface MockBuildRecord {
 }
 
 /**
- * In-memory simulator of Claude PR #6 Java `desktop-api` over `window.forgeBridge.localApiRequest`.
+ * In-memory simulator of Java `desktop-api` over `window.forgeBridge.localApiRequest`.
  */
 export function createMockJavaBridge(options?: {
   available?: boolean;

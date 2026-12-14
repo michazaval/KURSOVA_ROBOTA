@@ -195,7 +195,7 @@ app.whenReady().then(async () => {
   }
 
   /**
-   * Narrow IPC proxy to Claude's local Java desktop-api (PR #6 & PR #21):
+   * Narrow IPC proxy to local Java desktop-api:
    * - Offline-only loopback 127.0.0.1, zero external network calls (PRD v1.2)
    * - Strict route & method allowlist (blocks /api/v1/network* and unlisted routes; allows FR02 catalog CRUD/import/export)
    * - If Java failed to start, returns 503 so Obsidian renders its honest in-app error screen
